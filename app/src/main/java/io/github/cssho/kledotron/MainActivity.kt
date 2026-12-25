@@ -4,6 +4,7 @@ import android.graphics.Color.TRANSPARENT
 import android.media.AudioManager
 import android.os.Bundle
 import android.util.Log
+import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -26,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
                     }
                     delay(STATUS_POLL_MILLIS)
                 }
+            }
+            // 画面が消えると音も止まるので、再生中は消さない。
+            // Modifier.keepScreenOn は Android 12 の実機で解除されなかったため使わない。
+            LaunchedEffect(wantsSound) {
+                if (wantsSound) window.addFlags(FLAG_KEEP_SCREEN_ON) else window.clearFlags(FLAG_KEEP_SCREEN_ON)
             }
             MaterialTheme(colorScheme = darkColorScheme()) {
                 MainScreen(isPlaying = wantsSound, hasError = hasError, onToggle = ::toggle)
@@ -94,9 +99,7 @@ private fun MainScreen(isPlaying: Boolean, hasError: Boolean, onToggle: () -> Un
             .fillMaxSize()
             .background(Color.Black)
             .safeDrawingPadding()
-            .padding(24.dp)
-            // 画面が消えると音も止まるので、再生中は消さない。
-            .then(if (isPlaying) Modifier.keepScreenOn() else Modifier),
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically),
     ) {
