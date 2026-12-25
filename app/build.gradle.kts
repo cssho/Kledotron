@@ -1,0 +1,95 @@
+import javax.inject.Inject
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "io.github.cssho.kledotron"
+    compileSdk = 37
+    ndkVersion = libs.versions.ndk.get()
+
+    defaultConfig {
+        applicationId = "io.github.cssho.kledotron"
+        minSdk = 31
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+        ndk { abiFilters += "arm64-v8a" }
+    }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.activity.compose)
+}
+
+/** cargo-ndk で Rust の音声エンジンをビルドする。 */
+@CacheableTask
+abstract class CargoNdkBuild @Inject constructor(private val execOps: ExecOperations) : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val workspace: DirectoryProperty
+
+    @get:Internal
+    abstract val ndkDirectory: DirectoryProperty
+
+    @get:Input
+    abstract val ndkVersion: Property<String>
+
+    @get:Input
+    abstract val minSdk: Property<Int>
+
+    @get:Internal
+    abstract val cargoBin: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val exe = if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""
+        val searchPath = System.getenv("PATH").split(File.pathSeparator).map(::File) + cargoBin.get().asFile
+        val cargo = searchPath.map { it.resolve("cargo$exe") }.firstOrNull { it.isFile }
+            ?: throw GradleException("cargo が見つかりません。https://rustup.rs から Rust を入れてください。")
+        if (searchPath.none { it.resolve("cargo-ndk$exe").isFile }) {
+            throw GradleException("cargo-ndk が見つかりません。`cargo install cargo-ndk` を実行してください。")
+        }
+        execOps.exec {
+            workingDir = workspace.get().asFile
+            environment("ANDROID_NDK_HOME", ndkDirectory.get().asFile.path)
+            environment("PATH", searchPath.joinToString(File.pathSeparator))
+            // デバッグ版のアプリでも、音声が間に合うように Rust は常に最適化する。
+            commandLine(
+                cargo.path, "ndk",
+                "-t", "arm64-v8a",
+                "--platform", minSdk.get().toString(),
+                "-o", outputDirectory.get().asFile.path,
+                "build", "--release", "--locked", "-p", "engine-android",
+            )
+        }
+    }
+}
+
+val cargoNdkBuild = tasks.register<CargoNdkBuild>("cargoNdkBuild") {
+    val rust = rootProject.layout.projectDirectory.dir("rust")
+    workspace = rust
+    sources.from(rust.asFileTree.matching { exclude("target/**") })
+    ndkVersion = libs.versions.ndk
+    ndkDirectory = androidComponents.sdkComponents.ndkDirectory
+    minSdk = 31
+    cargoBin = File(System.getProperty("user.home"), ".cargo/bin")
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdkBuild, CargoNdkBuild::outputDirectory)
+    }
+}

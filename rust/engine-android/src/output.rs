@@ -42,6 +42,11 @@ static STATUS: AtomicU8 = AtomicU8::new(Status::Stopped as u8);
 static XRUNS: AtomicU32 = AtomicU32::new(0);
 
 pub fn send(command: Command) {
+    if matches!(command, Command::Start) {
+        // 再試行の直後に、呼び出し元が前回のエラーを読まないようにする。
+        let (error, stopped) = (Status::Error as u8, Status::Stopped as u8);
+        let _ = STATUS.compare_exchange(error, stopped, Ordering::Relaxed, Ordering::Relaxed);
+    }
     let sender = COMMANDS.get_or_init(|| {
         let (sender, receiver) = channel();
         thread::spawn(move || Controller::default().run(&receiver));

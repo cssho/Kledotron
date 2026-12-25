@@ -11,12 +11,21 @@
 
 ## コマンド
 
-フェーズ 1 でビルドが通ったら、実際のコマンドに書き直すこと。
+PowerShell で、リポジトリの直下から実行する。先に環境変数を設定する(PATH の Java は 11 で古く、adb は PATH にない)。
 
-- ビルドと実機インストール: `./gradlew installDebug`
-- 音楽ロジックのテスト(PC 上): Rust のフォルダで `cargo test`
-- 接続中の実機の確認: `adb devices`
-- 実機のログ: `adb logcat`
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
+```
+
+- ビルドと、接続中の全実機へのインストール: `.\gradlew installDebug`(Rust も cargo-ndk で一緒にビルドされる)
+- 音楽ロジックのテスト(PC 上): `cargo test --manifest-path rust/Cargo.toml -p engine-core`
+- Rust の静的チェック: `rust` フォルダで `cargo clippy -p engine-core --all-targets -- -D warnings` と `cargo clippy -p engine-android --target aarch64-linux-android -- -D warnings`
+- 接続中の実機の確認: `adb devices`(ワイヤレスデバッグで接続する)
+- 実機のログ: `adb -s <端末> logcat -s Kledotron`。画面を離れるたびに、音が途切れた回数を `xrunCount` として出す
+
+必要なもの: Rust(ターゲット `aarch64-linux-android`)、cargo-ndk、NDK 28.2.13676358。
 
 ## 進め方
 
