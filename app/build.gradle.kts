@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
+    testImplementation(libs.junit)
 }
 
 /** cargo-ndk で Rust の音声エンジンをビルドする。 */

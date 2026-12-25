@@ -4,4 +4,35 @@
     <string name="play">再生</string>
     <string name="stop">停止</string>
     <string name="audio_error">音声を出力できません。もう一度「再生」を押してください。</string>
+
+    <string name="source_touch_x">タッチ X</string>
+    <string name="source_touch_y">タッチ Y</string>
+    <string name="source_tilt_side">傾き(左右)</string>
+    <string name="source_tilt_forward">傾き(前後)</string>
+    <string name="source_shake">振り</string>
+    <string name="source_spin">回転</string>
+    <string name="source_light">照度</string>
+    <string name="source_proximity">近接</string>
+    <string name="source_pressure">気圧</string>
+    <string name="source_magnetic">磁気</string>
+    <string name="source_wifi_signal">WiFi 電波強度</string>
+    <string name="source_wifi_scan">周辺 WiFi</string>
+    <string name="source_cpu">CPU 周波数</string>
+    <string name="source_thermal">発熱</string>
+    <string name="source_battery">電池電流</string>
+    <string name="source_memory">メモリ使用</string>
+    <string name="source_traffic">通信量</string>
+    <string name="source_load">負荷(合成)</string>
+    <string name="source_waiting">取得待ち</string>
+    <string name="source_unavailable">利用不可</string>
+    <string name="source_enable">有効にする</string>
+    <string name="xy_pad">XY パッド</string>
+
+    <string name="wifi_scan_explain_title">周辺 WiFi を使う</string>
+    <string name="wifi_scan_explain">まわりにある WiFi の数を音の材料にします。Android では、WiFi を探すために「正確な位置情報」の許可が必要です。\n\n位置やネットワーク名は、保存も送信もしません。</string>
+    <string name="wifi_scan_continue">次へ</string>
+    <string name="wifi_scan_denied_title">周辺 WiFi は使えません</string>
+    <string name="wifi_scan_denied">「正確な位置情報」が許可されていません。ほかのソースはそのまま使えます。使う場合は、設定で許可してください。</string>
+    <string name="open_settings">設定を開く</string>
+    <string name="not_now">今はしない</string>
 </resources>

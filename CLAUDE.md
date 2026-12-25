@@ -20,6 +20,7 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 ```
 
 - ビルドと、接続中の全実機へのインストール: `.\gradlew installDebug`(Rust も cargo-ndk で一緒にビルドされる)
+- ソース層のテスト(PC 上): `.\gradlew testDebugUnitTest`
 - 音楽ロジックのテスト(PC 上): `cargo test --manifest-path rust/Cargo.toml -p engine-core`
 - Rust の静的チェック: `rust` フォルダで `cargo clippy -p engine-core --all-targets -- -D warnings` と `cargo clippy -p engine-android --target aarch64-linux-android -- -D warnings`
 - 接続中の実機の確認: `adb devices`(ワイヤレスデバッグで接続する)
@@ -38,7 +39,7 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 
 - 音声コールバックの中で、メモリ確保、ロック、JNI 呼び出し、ログ出力をしない。
 - ネットワーク通信をしない。INTERNET 権限を付けない。
-- 起動時に権限を求めない。位置情報は WiFi ソースを有効にする時だけ求める。
+- 起動時に権限を求めない。位置情報は周辺 WiFi のスキャンを有効にする時だけ求める。
 - minSdk は 31。Android 13 未満では AGSL を使わず、簡易グローに切り替える。
 - 音声出力は cpal(AAudio)。oboe クレートは使わない。
 - 課金、広告、寄付への導線をアプリに入れない。

@@ -9,35 +9,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.audio.EngineStatus
 import io.github.cssho.kledotron.audio.NativeEngine
+import io.github.cssho.kledotron.ui.MainScreen
+import io.github.cssho.kledotron.ui.rememberWifiScanPermissionFlow
 import kotlinx.coroutines.delay
 
 private const val STATUS_POLL_MILLIS = 200L
 private const val KEY_WANTS_SOUND = "wantsSound"
 
 class MainActivity : ComponentActivity() {
+    private val sources get() = (application as KledotronApp).sources
+
     /** ユーザーが鳴らしたいかどうか。自分で止めたら、画面に戻っても自動では鳴らさない。 */
     private var wantsSound by mutableStateOf(true)
     private var hasError by mutableStateOf(false)
@@ -64,17 +53,25 @@ class MainActivity : ComponentActivity() {
                 if (wantsSound) window.addFlags(FLAG_KEEP_SCREEN_ON) else window.clearFlags(FLAG_KEEP_SCREEN_ON)
             }
             MaterialTheme(colorScheme = darkColorScheme()) {
-                MainScreen(isPlaying = wantsSound, hasError = hasError, onToggle = ::toggle)
+                MainScreen(
+                    isPlaying = wantsSound,
+                    hasError = hasError,
+                    sources = sources,
+                    onToggle = ::toggle,
+                    onEnableWifiScan = rememberWifiScanPermissionFlow { sources.restart(sources.wifiScan) },
+                )
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
+        sources.start()
         if (wantsSound) NativeEngine.start()
     }
 
     override fun onStop() {
+        sources.stop()
         NativeEngine.stop()
         Log.i("Kledotron", "xrunCount=${NativeEngine.xrunCount()}")
         super.onStop()
@@ -89,34 +86,5 @@ class MainActivity : ComponentActivity() {
         wantsSound = !wantsSound
         hasError = false
         if (wantsSound) NativeEngine.start() else NativeEngine.stop()
-    }
-}
-
-@Composable
-private fun MainScreen(isPlaying: Boolean, hasError: Boolean, onToggle: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .safeDrawingPadding()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically),
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            color = Color.White,
-            style = MaterialTheme.typography.headlineLarge,
-        )
-        OutlinedButton(onClick = onToggle) {
-            Text(stringResource(if (isPlaying) R.string.stop else R.string.play))
-        }
-        if (hasError) {
-            Text(
-                text = stringResource(R.string.audio_error),
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
