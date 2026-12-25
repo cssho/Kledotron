@@ -1,0 +1,15 @@
+[package]
+name = "engine-android"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "kledotron"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+engine-core = { path = "../engine-core" }
+cpal = "0.18.2"
+jni = "0.22.5"
+ndk-context = "0.1.1"

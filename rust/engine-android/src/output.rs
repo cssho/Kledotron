@@ -1,0 +1,215 @@
+//! 音声ストリームの開始、停止、開き直し。
+//!
+//! ストリームは専用の制御スレッドが所有する。音声コールバックと外側は atomic だけで
+//! やり取りし、コールバックの中ではメモリ確保、ロック、JNI、ログ出力をしない。
+
+use crate::log;
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{BufferSize, ErrorKind, StreamConfig};
+use engine_core::{Engine, FADE_SECONDS};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const CHANNELS: u16 = 2;
+const MAX_FAILURES: u32 = 6;
+const HEALTH_CHECK_INTERVAL: Duration = Duration::from_millis(100);
+const RETRY_BASE_DELAY: Duration = Duration::from_millis(150);
+/// これだけ続けて鳴ったら、過去の失敗回数を忘れる。
+const STABLE_AFTER: Duration = Duration::from_secs(5);
+/// フェードの分に加えて、端末側のバッファに残った音が出切るのを待つ。
+const DRAIN_MARGIN: Duration = Duration::from_millis(50);
+
+pub enum Command {
+    Start,
+    Stop,
+}
+
+/// 値は Kotlin 側の `EngineStatus` の並びと一致させる。
+#[derive(Clone, Copy)]
+#[repr(u8)]
+pub enum Status {
+    Stopped = 0,
+    Playing = 1,
+    Error = 2,
+}
+
+static COMMANDS: OnceLock<Sender<Command>> = OnceLock::new();
+static STATUS: AtomicU8 = AtomicU8::new(Status::Stopped as u8);
+static XRUNS: AtomicU32 = AtomicU32::new(0);
+
+pub fn send(command: Command) {
+    let sender = COMMANDS.get_or_init(|| {
+        let (sender, receiver) = channel();
+        thread::spawn(move || Controller::default().run(&receiver));
+        sender
+    });
+    if sender.send(command).is_err() {
+        set_status(Status::Error);
+    }
+}
+
+pub fn status() -> u8 {
+    STATUS.load(Ordering::Relaxed)
+}
+
+/// アプリを起動してから音が途切れた回数。
+pub fn xrun_count() -> u32 {
+    XRUNS.load(Ordering::Relaxed)
+}
+
+fn set_status(status: Status) {
+    STATUS.store(status as u8, Ordering::Relaxed);
+}
+
+#[derive(Default)]
+struct Controller {
+    wants_sound: bool,
+    output: Option<Output>,
+    failures: u32,
+    retry_at: Option<Instant>,
+}
+
+impl Controller {
+    fn run(mut self, commands: &Receiver<Command>) {
+        loop {
+            // 鳴らしていない間は、命令が来るまで眠る。
+            let command = if self.wants_sound {
+                commands.recv_timeout(HEALTH_CHECK_INTERVAL)
+            } else {
+                commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            };
+            match command {
+                Ok(Command::Start) => self.start(),
+                Ok(Command::Stop) => self.stop(),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+            if self.wants_sound {
+                self.keep_alive();
+            }
+        }
+    }
+
+    fn start(&mut self) {
+        if !self.wants_sound {
+            self.wants_sound = true;
+            self.failures = 0;
+            self.retry_at = None;
+        }
+    }
+
+    fn stop(&mut self) {
+        self.wants_sound = false;
+        if let Some(output) = self.output.take() {
+            output.fade_out();
+        }
+        set_status(Status::Stopped);
+    }
+
+    /// ストリームがなければ開き、イヤホンの抜き差しなどで切れていたら開き直す。
+    fn keep_alive(&mut self) {
+        if let Some(output) = &self.output {
+            if !output.shared.failed.load(Ordering::Relaxed) {
+                if output.opened_at.elapsed() > STABLE_AFTER {
+                    self.failures = 0;
+                }
+                return;
+            }
+            self.output = None;
+            self.record_failure("stream lost");
+        }
+        if !self.wants_sound || self.retry_at.is_some_and(|at| Instant::now() < at) {
+            return;
+        }
+        match catch_unwind(AssertUnwindSafe(Output::open)) {
+            Ok(Ok(output)) => {
+                self.output = Some(output);
+                set_status(Status::Playing);
+            }
+            Ok(Err(error)) => self.record_failure(&error.to_string()),
+            Err(_) => self.record_failure("panic while opening the stream"),
+        }
+    }
+
+    fn record_failure(&mut self, reason: &str) {
+        self.failures += 1;
+        log::warn(&format!(
+            "audio output failed ({}): {reason}",
+            self.failures
+        ));
+        if self.failures >= MAX_FAILURES {
+            self.wants_sound = false;
+            set_status(Status::Error);
+        } else {
+            self.retry_at = Some(Instant::now() + RETRY_BASE_DELAY * self.failures);
+        }
+    }
+}
+
+/// 1 本のストリームについて、制御スレッドと音声コールバックが共有する値。
+struct Shared {
+    playing: AtomicBool,
+    failed: AtomicBool,
+}
+
+struct Output {
+    _stream: cpal::Stream,
+    shared: Arc<Shared>,
+    opened_at: Instant,
+}
+
+impl Output {
+    fn open() -> Result<Self, cpal::Error> {
+        let device = cpal::default_host()
+            .default_output_device()
+            .ok_or_else(|| cpal::Error::new(ErrorKind::DeviceNotAvailable))?;
+        let sample_rate = device.default_output_config()?.sample_rate();
+        let config = StreamConfig {
+            channels: CHANNELS,
+            sample_rate,
+            buffer_size: BufferSize::Default,
+        };
+
+        let shared = Arc::new(Shared {
+            playing: AtomicBool::new(true),
+            failed: AtomicBool::new(false),
+        });
+        let for_audio = Arc::clone(&shared);
+        let for_errors = Arc::clone(&shared);
+        let mut engine = Engine::new(sample_rate as f32);
+
+        let stream = device.build_output_stream(
+            config,
+            move |output: &mut [f32], _| {
+                engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
+                engine.render(output, usize::from(CHANNELS));
+            },
+            // Xrun は音声コールバックの中から届くので、ここでも atomic しか使わない。
+            move |error: cpal::Error| match error.kind() {
+                ErrorKind::Xrun => {
+                    XRUNS.fetch_add(1, Ordering::Relaxed);
+                }
+                // どちらも音は鳴り続けているので、開き直さない。
+                ErrorKind::RealtimeDenied | ErrorKind::DeviceChanged => {}
+                _ => for_errors.failed.store(true, Ordering::Relaxed),
+            },
+            None,
+        )?;
+        stream.play()?;
+        Ok(Self {
+            _stream: stream,
+            shared,
+            opened_at: Instant::now(),
+        })
+    }
+
+    /// 音を絞り切ってからストリームを閉じる。
+    fn fade_out(self) {
+        self.shared.playing.store(false, Ordering::Relaxed);
+        thread::sleep(Duration::from_secs_f32(FADE_SECONDS) + DRAIN_MARGIN);
+    }
+}
