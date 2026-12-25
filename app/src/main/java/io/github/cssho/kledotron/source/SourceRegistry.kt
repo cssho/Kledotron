@@ -27,15 +27,20 @@ private const val SLOW_SENSOR_MICROS = 200_000
 private const val LOAD_PERIOD_MILLIS = 1_000L
 private const val THERMAL_PERIOD_MILLIS = 10_000L
 
-/** 全ソースの一覧。ソースを足す時は、クラスを書いて [all] に加えるだけでよい。 */
-class SourceRegistry(context: Context) {
+/**
+ * 全ソースの一覧。ソースを足す時は、クラスを書いて [all] に加えるだけでよい。
+ *
+ * @param onContributions 全ソースの寄与を、[all] の並び順で受け取る。配列は使い回す。
+ */
+class SourceRegistry(context: Context, private val onContributions: (FloatArray) -> Unit) {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
 
-    val touchX = TouchSource(R.string.source_touch_x, touchNormalizer())
-    val touchY = TouchSource(R.string.source_touch_y, touchNormalizer())
+    val touchX = TouchSource("touch_x", R.string.source_touch_x, touchNormalizer())
+    val touchY = TouchSource("touch_y", R.string.source_touch_y, touchNormalizer())
 
     val wifiScan = WifiScanSource(
+        "wifi_scan",
         R.string.source_wifi_scan,
         Normalizer(minSpan = 5f, shrinkSeconds = 600f, slewSeconds = 2f, bounds = 0f..1000f),
         context,
@@ -44,48 +49,53 @@ class SourceRegistry(context: Context) {
     )
 
     private val loads = listOf(
-        load(R.string.source_cpu, minSpan = 0.2f, read = CpuFrequencyReader()),
+        load("cpu", R.string.source_cpu, minSpan = 0.2f, read = CpuFrequencyReader()),
         load(
+            "thermal",
             R.string.source_thermal,
             minSpan = 0.1f,
             periodMillis = THERMAL_PERIOD_MILLIS,
             read = thermalReader(context.getSystemService(PowerManager::class.java)),
         ),
         load(
+            "battery",
             R.string.source_battery,
             minSpan = 1f,
             read = batteryCurrentReader(context.getSystemService(BatteryManager::class.java)),
         ),
         load(
+            "memory",
             R.string.source_memory,
             minSpan = 0.05f,
             read = memoryReader(context.getSystemService(ActivityManager::class.java)),
         ),
-        load(R.string.source_traffic, minSpan = 3f, read = TrafficReader()),
+        load("traffic", R.string.source_traffic, minSpan = 3f, read = TrafficReader()),
     )
 
     val all: List<Source> = listOf(
         touchX,
         touchY,
-        motion(R.string.source_tilt_side, Sensor.TYPE_GRAVITY, tiltNormalizer()) {
+        motion("tilt_side", R.string.source_tilt_side, Sensor.TYPE_GRAVITY, tiltNormalizer(), restsAtCenter = true) {
             tiltSideways(it[0], it[1], display.rotation)
         },
-        motion(R.string.source_tilt_forward, Sensor.TYPE_GRAVITY, tiltNormalizer()) {
+        motion("tilt_forward", R.string.source_tilt_forward, Sensor.TYPE_GRAVITY, tiltNormalizer(), restsAtCenter = true) {
             tiltForward(it[0], it[1], display.rotation)
         },
-        motion(R.string.source_shake, Sensor.TYPE_LINEAR_ACCELERATION, motionNormalizer(minSpan = 4f), ::magnitude),
-        motion(R.string.source_spin, Sensor.TYPE_GYROSCOPE, motionNormalizer(minSpan = 2f), ::magnitude),
-        ambient(R.string.source_light, Sensor.TYPE_LIGHT, minSpan = 1f, slewSeconds = 0.15f) { ln(1f + it[0]) },
+        motion("shake", R.string.source_shake, Sensor.TYPE_LINEAR_ACCELERATION, motionNormalizer(4f), toRaw = ::magnitude),
+        motion("spin", R.string.source_spin, Sensor.TYPE_GYROSCOPE, motionNormalizer(2f), toRaw = ::magnitude),
+        ambient("light", R.string.source_light, Sensor.TYPE_LIGHT, minSpan = 1f, slewSeconds = 0.15f) { ln(1f + it[0]) },
         proximity(),
-        ambient(R.string.source_pressure, Sensor.TYPE_PRESSURE, minSpan = 0.5f, slewSeconds = 1f) { it[0] },
-        ambient(R.string.source_magnetic, Sensor.TYPE_MAGNETIC_FIELD, minSpan = 20f, slewSeconds = 0.3f, ::magnitude),
+        ambient("pressure", R.string.source_pressure, Sensor.TYPE_PRESSURE, minSpan = 0.5f, slewSeconds = 1f) { it[0] },
+        ambient("magnetic", R.string.source_magnetic, Sensor.TYPE_MAGNETIC_FIELD, minSpan = 20f, slewSeconds = 0.3f, ::magnitude),
         WifiSignalSource(
+            "wifi_signal",
             R.string.source_wifi_signal,
             Normalizer(minSpan = 10f, shrinkSeconds = 300f, slewSeconds = 1.5f),
             context.getSystemService(ConnectivityManager::class.java),
         ),
         wifiScan,
     ) + loads + PollingSource(
+        "load",
         R.string.source_load,
         Normalizer(minSpan = 0.3f, shrinkSeconds = 300f, slewSeconds = 0.5f, bounds = 0f..1f),
         LOAD_PERIOD_MILLIS,
@@ -94,6 +104,7 @@ class SourceRegistry(context: Context) {
     private val handler = Handler(
         HandlerThread("sources", Process.THREAD_PRIORITY_DEFAULT).apply { start() }.looper,
     )
+    private val contributions = FloatArray(all.size)
     private var lastTickMillis = 0L
 
     private val tick = object : Runnable {
@@ -101,7 +112,11 @@ class SourceRegistry(context: Context) {
             val now = SystemClock.uptimeMillis()
             val seconds = ((now - lastTickMillis) / 1000f).coerceAtMost(MAX_TICK_SECONDS)
             lastTickMillis = now
-            for (source in all) source.tick(seconds)
+            all.forEachIndexed { index, source ->
+                source.tick(seconds)
+                contributions[index] = source.contribution
+            }
+            onContributions(contributions)
             handler.postDelayed(this, TICK_MILLIS)
         }
     }
@@ -138,23 +153,33 @@ class SourceRegistry(context: Context) {
     private fun motionNormalizer(minSpan: Float) =
         Normalizer(minSpan, shrinkSeconds = 20f, slewSeconds = 0.05f, bounds = 0f..Float.POSITIVE_INFINITY)
 
-    private fun motion(label: Int, sensorType: Int, normalizer: Normalizer, toRaw: (FloatArray) -> Float) =
-        SensorSource(label, Origin.USER, normalizer, sensors, sensorType, FAST_SENSOR_MICROS, toRaw)
+    private fun motion(
+        id: String,
+        label: Int,
+        sensorType: Int,
+        normalizer: Normalizer,
+        restsAtCenter: Boolean = false,
+        toRaw: (FloatArray) -> Float,
+    ) = SensorSource(
+        id, label, Origin.USER, normalizer, sensors, sensorType, FAST_SENSOR_MICROS, restsAtCenter, toRaw,
+    )
 
     private fun ambient(
+        id: String,
         label: Int,
         sensorType: Int,
         minSpan: Float,
         slewSeconds: Float,
         toRaw: (FloatArray) -> Float,
     ) = SensorSource(
+        id,
         label,
         Origin.ENVIRONMENT,
         Normalizer(minSpan, shrinkSeconds = 120f, slewSeconds, bounds = 0f..Float.POSITIVE_INFINITY),
         sensors,
         sensorType,
         SLOW_SENSOR_MICROS,
-        toRaw,
+        toRaw = toRaw,
     )
 
     /**
@@ -162,6 +187,7 @@ class SourceRegistry(context: Context) {
      * 値の決め方は機種で違う(5 と 0、32769 と 32768 など)ので、距離の大小だけを使う。
      */
     private fun proximity() = SensorSource(
+        "proximity",
         R.string.source_proximity,
         Origin.ENVIRONMENT,
         Normalizer(minSpan = 1f, shrinkSeconds = 3600f, slewSeconds = 0.1f, restsAtLow = true),
@@ -171,11 +197,13 @@ class SourceRegistry(context: Context) {
     ) { -it[0] }
 
     private fun load(
+        id: String,
         label: Int,
         minSpan: Float,
         periodMillis: Long = LOAD_PERIOD_MILLIS,
         read: () -> Float?,
     ) = PollingSource(
+        id,
         label,
         Normalizer(minSpan, shrinkSeconds = 300f, slewSeconds = 0.5f, bounds = 0f..Float.POSITIVE_INFINITY),
         periodMillis,

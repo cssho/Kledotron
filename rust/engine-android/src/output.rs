@@ -6,7 +6,7 @@
 use crate::log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
-use engine_core::Engine;
+use engine_core::{Engine, ModMatrix};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -38,6 +38,9 @@ pub enum Status {
     Playing = 1,
     Error = 2,
 }
+
+/// ストリームを開き直しても接続が残るように、プロセス全体で 1 つだけ持つ。
+pub static MATRIX: ModMatrix = ModMatrix::new();
 
 static COMMANDS: OnceLock<Sender<Command>> = OnceLock::new();
 static STATUS: AtomicU8 = AtomicU8::new(Status::Stopped as u8);
@@ -204,7 +207,7 @@ impl Output {
             config,
             move |output: &mut [f32], _| {
                 engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
-                engine.render(output, usize::from(CHANNELS));
+                engine.render(output, usize::from(CHANNELS), &MATRIX);
                 for_audio
                     .silent
                     .store(engine.is_silent(), Ordering::Relaxed);

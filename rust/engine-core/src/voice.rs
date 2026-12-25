@@ -4,6 +4,8 @@ const ATTACK_SECONDS: f32 = 0.006;
 const DECAY_SECONDS: f32 = 0.28;
 const CUTOFF_MIN_HZ: f32 = 350.0;
 const CUTOFF_SWEEP_HZ: f32 = 2600.0;
+/// フィルターが安定して働く、サンプルレートに対する上限。
+const CUTOFF_MAX_RATIO: f32 = 0.45;
 const FILTER_DAMPING: f32 = 1.2;
 /// これより小さい余韻は 0 にして、非正規化数による負荷を避ける。
 const SILENCE: f32 = 1.0e-5;
@@ -42,10 +44,17 @@ impl Voice {
         self.attacking = true;
     }
 
-    pub fn next_sample(&mut self) -> f32 {
+    /// 最後に鳴らした音の周波数。まだ鳴らしていなければ `None`。
+    #[cfg(test)]
+    pub fn frequency(&self) -> Option<f32> {
+        (self.phase_step > 0.0).then_some(self.phase_step * self.sample_rate)
+    }
+
+    /// `brightness` は、フィルターの明るさをずらすオクターブ数。0 で元の音色。
+    pub fn next_sample(&mut self, brightness: f32) -> f32 {
         self.advance_envelope();
         let oscillator = self.next_saw();
-        self.low_pass(oscillator) * self.level
+        self.low_pass(oscillator, brightness) * self.level
     }
 
     fn advance_envelope(&mut self) {
@@ -83,8 +92,10 @@ impl Voice {
     }
 
     /// 音量に合わせて明るさが変わる、12 dB/oct の状態変数フィルター(TPT 形)。
-    fn low_pass(&mut self, input: f32) -> f32 {
-        let cutoff = CUTOFF_MIN_HZ + CUTOFF_SWEEP_HZ * self.level * self.level;
+    fn low_pass(&mut self, input: f32, brightness: f32) -> f32 {
+        let cutoff = ((CUTOFF_MIN_HZ + CUTOFF_SWEEP_HZ * self.level * self.level)
+            * brightness.exp2())
+        .min(self.sample_rate * CUTOFF_MAX_RATIO);
         let g = (PI * cutoff / self.sample_rate).tan();
         let a1 = 1.0 / (1.0 + g * (g + FILTER_DAMPING));
         let high_input = input - self.filter_low;

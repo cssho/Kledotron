@@ -12,10 +12,11 @@ private const val INVALID_RSSI = -127
 
 /** 接続中の WiFi の電波強度(dBm)。ネットワーク名は読まないので、位置情報の許可は要らない。 */
 class WifiSignalSource(
+    id: String,
     @StringRes label: Int,
     normalizer: Normalizer,
     private val connectivity: ConnectivityManager,
-) : Source(label, Origin.ENVIRONMENT, normalizer) {
+) : Source(id, label, Origin.ENVIRONMENT, normalizer) {
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     override fun start(handler: Handler) {

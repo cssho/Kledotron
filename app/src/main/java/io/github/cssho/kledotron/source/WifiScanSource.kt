@@ -14,12 +14,13 @@ private const val SCAN_PERIOD_MILLIS = 35_000L
 
 /** 周辺 WiFi のアクセスポイントの数。ネットワーク名などは読まない。位置情報の許可が要る。 */
 class WifiScanSource(
+    id: String,
     @StringRes label: Int,
     normalizer: Normalizer,
     private val context: Context,
     private val wifi: WifiManager,
     private val location: LocationManager,
-) : Source(label, Origin.ENVIRONMENT, normalizer) {
+) : Source(id, label, Origin.ENVIRONMENT, normalizer) {
     private var handler: Handler? = null
 
     private val results = object : WifiManager.ScanResultsCallback() {

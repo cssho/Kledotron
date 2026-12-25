@@ -1,5 +1,6 @@
 package io.github.cssho.kledotron.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -31,18 +33,45 @@ import kotlin.math.roundToInt
 
 val EnvironmentColor = Color(0xFF00E5FF)
 val UserColor = Color(0xFFFF9100)
+
+/** シアンは環境由来の信号、オレンジはユーザーの操作。 */
+val Origin.color get() = if (this == Origin.USER) UserColor else EnvironmentColor
+
 private val UnavailableColor = Color(0xFF757575)
 private val TrackColor = Color(0xFF1E1E1E)
 
 /** 棒の長さの刻み。これより小さい変化は見えないので、描き直さない。 */
 private const val METER_STEPS = 400
 
-/** [frame] が進むたびに値を確かめ、見た目が変わる時だけ棒を描き直す。 */
+/** 許可が必要なソースは、押すと許可を求める流れを始める。 */
 @Composable
 fun SourceMeter(source: Source, frame: LongState, onEnable: () -> Unit, modifier: Modifier = Modifier) {
+    // 段の高さをそろえるため、ボタンを置かずにメーター全体を押せるようにする。
+    val needsPermission = source.availability == Availability.NEEDS_PERMISSION
+    SourceMeterContent(
+        source,
+        frame,
+        permissionText = R.string.source_enable,
+        modifier = modifier.clickable(enabled = needsPermission, role = Role.Button, onClick = onEnable),
+    )
+}
+
+/**
+ * [frame] が進むたびに値を確かめ、見た目が変わる時だけ棒を描き直す。
+ *
+ * @param connectionCount 0 より大きければ、つながっている数を表示する。
+ */
+@Composable
+fun SourceMeterContent(
+    source: Source,
+    frame: LongState,
+    @StringRes permissionText: Int,
+    modifier: Modifier = Modifier,
+    connectionCount: Int = 0,
+) {
     val availability = source.availability
     val isActive = availability == Availability.ACTIVE
-    val color = if (source.origin == Origin.USER) UserColor else EnvironmentColor
+    val color = source.origin.color
 
     val level by remember(source) {
         derivedStateOf {
@@ -51,12 +80,7 @@ fun SourceMeter(source: Source, frame: LongState, onEnable: () -> Unit, modifier
         }
     }
 
-    // 段の高さをそろえるため、ボタンを置かずにメーター全体を押せるようにする。
-    val needsPermission = availability == Availability.NEEDS_PERMISSION
-    Column(
-        modifier.clickable(enabled = needsPermission, role = Role.Button, onClick = onEnable),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 36.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -68,10 +92,16 @@ fun SourceMeter(source: Source, frame: LongState, onEnable: () -> Unit, modifier
                 style = MaterialTheme.typography.bodyMedium,
             )
             when (availability) {
-                Availability.ACTIVE -> Unit
+                Availability.ACTIVE -> if (connectionCount > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.connection_count, connectionCount, connectionCount),
+                        color = color,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Availability.WAITING -> StatusText(R.string.source_waiting, UnavailableColor)
                 Availability.UNAVAILABLE -> StatusText(R.string.source_unavailable, UnavailableColor)
-                Availability.NEEDS_PERMISSION -> StatusText(R.string.source_enable, color)
+                Availability.NEEDS_PERMISSION -> StatusText(permissionText, color)
             }
         }
         Canvas(Modifier.fillMaxWidth().height(6.dp)) {

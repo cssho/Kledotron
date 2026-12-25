@@ -5,6 +5,23 @@
     <string name="stop">停止</string>
     <string name="audio_error">音声を出力できません。もう一度「再生」を押してください。</string>
 
+    <string name="tab_play">プレイ</string>
+    <string name="tab_connect">つなぐ</string>
+
+    <string name="connect_from">「%1$s」のつなぎ先</string>
+    <string name="connect_hint">つなぎ先をタップすると、つながります。</string>
+    <string name="connect_unavailable">このソースは今は取れないので、つないでも音は動きません。</string>
+    <string name="amount">量</string>
+    <string name="disconnect">外す</string>
+    <plurals name="connection_count">
+        <item quantity="other">%1$d 本</item>
+    </plurals>
+    <string name="destination_pitch">音高</string>
+    <string name="destination_volume">音量</string>
+    <string name="destination_brightness">明るさ</string>
+    <string name="destination_density">密度</string>
+    <string name="destination_tempo">テンポ</string>
+
     <string name="source_touch_x">タッチ X</string>
     <string name="source_touch_y">タッチ Y</string>
     <string name="source_tilt_side">傾き(左右)</string>
@@ -25,6 +42,7 @@
     <string name="source_load">負荷(合成)</string>
     <string name="source_waiting">取得待ち</string>
     <string name="source_unavailable">利用不可</string>
+    <string name="source_needs_permission">許可が必要</string>
     <string name="source_enable">有効にする</string>
     <string name="xy_pad">XY パッド</string>
 

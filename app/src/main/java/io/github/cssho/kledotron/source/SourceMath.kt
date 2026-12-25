@@ -21,6 +21,9 @@ fun tiltForward(x: Float, y: Float, rotation: Int): Float = when (rotation) {
     else -> y
 } / GRAVITY
 
+/** 0〜1 の値を、静止位置からの動きに直す。 */
+fun contributionOf(value: Float, restsAtCenter: Boolean): Float = if (restsAtCenter) value * 2f - 1f else value
+
 fun magnitude(v: FloatArray): Float = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
 
 /** 取れている値だけの平均。1 つもなければ null。 */

@@ -17,9 +17,13 @@ enum class Origin { ENVIRONMENT, USER }
  * [start]、[stop]、[tick] はソース用のスレッドから呼ばれる。
  */
 abstract class Source(
+    /** 接続の保存に使う。公開した後は変えない。 */
+    val id: String,
     @param:StringRes val label: Int,
     val origin: Origin,
     private val normalizer: Normalizer,
+    /** 静止位置が真ん中のソースか。そうでなければ 0 が静止位置。 */
+    private val restsAtCenter: Boolean = false,
 ) {
     @Volatile
     protected var raw = Float.NaN
@@ -31,6 +35,10 @@ abstract class Source(
 
     var availability by mutableStateOf(Availability.WAITING)
         protected set
+
+    /** 音をどれだけ動かすか(-1〜+1)。静止位置で 0 になる。取れないソースも 0。 */
+    val contribution: Float
+        get() = if (availability == Availability.ACTIVE) contributionOf(value, restsAtCenter) else 0f
 
     abstract fun start(handler: Handler)
 

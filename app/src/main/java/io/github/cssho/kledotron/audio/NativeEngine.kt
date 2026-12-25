@@ -21,6 +21,12 @@ object NativeEngine {
     /** 起動してから音が途切れた回数。 */
     external fun xrunCount(): Int
 
+    /** 全ソースの寄与(-1〜+1)を、[SourceRegistry][io.github.cssho.kledotron.source.SourceRegistry] の並び順で渡す。 */
+    external fun setContributions(values: FloatArray)
+
+    /** 接続の量(-1〜+1)。0 で切れる。[destination] は `Destination` の並び順。 */
+    external fun setAmount(source: Int, destination: Int, amount: Float)
+
     private external fun status(): Int
 
     val currentStatus: EngineStatus

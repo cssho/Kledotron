@@ -33,6 +33,12 @@ class SourceMathTest {
     }
 
     @Test
+    fun restingSourcesDoNotMoveTheSound() {
+        assertEquals(listOf(-1f, 0f, 1f), listOf(0f, 0.5f, 1f).map { contributionOf(it, restsAtCenter = true) })
+        assertEquals(listOf(0f, 0.5f, 1f), listOf(0f, 0.5f, 1f).map { contributionOf(it, restsAtCenter = false) })
+    }
+
+    @Test
     fun magnitudeOfVector() {
         assertEquals(7f, magnitude(floatArrayOf(2f, 3f, 6f)), 1e-5f)
     }

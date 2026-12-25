@@ -26,6 +26,7 @@ private const val KEY_WANTS_SOUND = "wantsSound"
 
 class MainActivity : ComponentActivity() {
     private val sources get() = (application as KledotronApp).sources
+    private val patchHolder get() = (application as KledotronApp).patchHolder
 
     /** ユーザーが鳴らしたいかどうか。自分で止めたら、画面に戻っても自動では鳴らさない。 */
     private var wantsSound by mutableStateOf(true)
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
                     isPlaying = wantsSound,
                     hasError = hasError,
                     sources = sources,
+                    patchHolder = patchHolder,
                     onToggle = ::toggle,
                     onEnableWifiScan = rememberWifiScanPermissionFlow { sources.restart(sources.wifiScan) },
                 )

@@ -9,14 +9,16 @@ import androidx.annotation.StringRes
 
 /** SensorManager のセンサー 1 つを使うソース。端末になければ「利用不可」になる。 */
 class SensorSource(
+    id: String,
     @StringRes label: Int,
     origin: Origin,
     normalizer: Normalizer,
     private val sensorManager: SensorManager,
     sensorType: Int,
     private val periodMicros: Int,
+    restsAtCenter: Boolean = false,
     private val toRaw: (FloatArray) -> Float,
-) : Source(label, origin, normalizer), SensorEventListener {
+) : Source(id, label, origin, normalizer, restsAtCenter), SensorEventListener {
     private val sensor: Sensor? = sensorManager.getDefaultSensor(sensorType)
 
     override fun start(handler: Handler) {

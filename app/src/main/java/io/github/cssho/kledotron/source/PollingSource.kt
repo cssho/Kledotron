@@ -8,11 +8,12 @@ private const val FAILURES_UNTIL_UNAVAILABLE = 3
 
 /** 一定の間隔で値を読みに行くソース。[read] は、取れない時に null か NaN を返す。 */
 class PollingSource(
+    id: String,
     @StringRes label: Int,
     normalizer: Normalizer,
     private val periodMillis: Long,
     private val read: () -> Float?,
-) : Source(label, Origin.ENVIRONMENT, normalizer) {
+) : Source(id, label, Origin.ENVIRONMENT, normalizer) {
     private var handler: Handler? = null
     private var failures = 0
 
