@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -93,7 +94,9 @@ private fun MainScreen(isPlaying: Boolean, hasError: Boolean, onToggle: () -> Un
             .fillMaxSize()
             .background(Color.Black)
             .safeDrawingPadding()
-            .padding(24.dp),
+            .padding(24.dp)
+            // 画面が消えると音も止まるので、再生中は消さない。
+            .then(if (isPlaying) Modifier.keepScreenOn() else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically),
     ) {

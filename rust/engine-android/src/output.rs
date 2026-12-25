@@ -6,7 +6,7 @@
 use crate::log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
-use engine_core::{Engine, FADE_SECONDS};
+use engine_core::Engine;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -20,8 +20,10 @@ const HEALTH_CHECK_INTERVAL: Duration = Duration::from_millis(100);
 const RETRY_BASE_DELAY: Duration = Duration::from_millis(150);
 /// これだけ続けて鳴ったら、過去の失敗回数を忘れる。
 const STABLE_AFTER: Duration = Duration::from_secs(5);
-/// フェードの分に加えて、端末側のバッファに残った音が出切るのを待つ。
-const DRAIN_MARGIN: Duration = Duration::from_millis(50);
+/// 無音になってから閉じるまでの時間。端末側のバッファに残った音を出し切る。
+const DRAIN_TIME: Duration = Duration::from_millis(200);
+/// 音声コールバックが止まっていて無音を確認できない場合に、閉じるまでの上限。
+const CLOSE_TIMEOUT: Duration = Duration::from_millis(1500);
 
 pub enum Command {
     Start,
@@ -81,8 +83,8 @@ struct Controller {
 impl Controller {
     fn run(mut self, commands: &Receiver<Command>) {
         loop {
-            // 鳴らしていない間は、命令が来るまで眠る。
-            let command = if self.wants_sound {
+            // ストリームがなく、開く必要もない間は、命令が来るまで眠る。
+            let command = if self.wants_sound || self.output.is_some() {
                 commands.recv_timeout(HEALTH_CHECK_INTERVAL)
             } else {
                 commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
@@ -95,6 +97,8 @@ impl Controller {
             }
             if self.wants_sound {
                 self.keep_alive();
+            } else if self.output.as_mut().is_some_and(Output::has_finished) {
+                self.output = None;
             }
         }
     }
@@ -104,13 +108,18 @@ impl Controller {
             self.wants_sound = true;
             self.failures = 0;
             self.retry_at = None;
+            // フェードの途中なら、同じストリームのまま音を戻す。
+            if let Some(output) = &mut self.output {
+                output.set_playing(true);
+                set_status(Status::Playing);
+            }
         }
     }
 
     fn stop(&mut self) {
         self.wants_sound = false;
-        if let Some(output) = self.output.take() {
-            output.fade_out();
+        if let Some(output) = &mut self.output {
+            output.set_playing(false);
         }
         set_status(Status::Stopped);
     }
@@ -158,6 +167,7 @@ impl Controller {
 /// 1 本のストリームについて、制御スレッドと音声コールバックが共有する値。
 struct Shared {
     playing: AtomicBool,
+    silent: AtomicBool,
     failed: AtomicBool,
 }
 
@@ -165,6 +175,8 @@ struct Output {
     _stream: cpal::Stream,
     shared: Arc<Shared>,
     opened_at: Instant,
+    stopped_at: Option<Instant>,
+    silent_since: Option<Instant>,
 }
 
 impl Output {
@@ -181,6 +193,7 @@ impl Output {
 
         let shared = Arc::new(Shared {
             playing: AtomicBool::new(true),
+            silent: AtomicBool::new(false),
             failed: AtomicBool::new(false),
         });
         let for_audio = Arc::clone(&shared);
@@ -192,6 +205,9 @@ impl Output {
             move |output: &mut [f32], _| {
                 engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
                 engine.render(output, usize::from(CHANNELS));
+                for_audio
+                    .silent
+                    .store(engine.is_silent(), Ordering::Relaxed);
             },
             // Xrun は音声コールバックの中から届くので、ここでも atomic しか使わない。
             move |error: cpal::Error| match error.kind() {
@@ -209,12 +225,29 @@ impl Output {
             _stream: stream,
             shared,
             opened_at: Instant::now(),
+            stopped_at: None,
+            silent_since: None,
         })
     }
 
-    /// 音を絞り切ってからストリームを閉じる。
-    fn fade_out(self) {
-        self.shared.playing.store(false, Ordering::Relaxed);
-        thread::sleep(Duration::from_secs_f32(FADE_SECONDS) + DRAIN_MARGIN);
+    fn set_playing(&mut self, playing: bool) {
+        self.shared.playing.store(playing, Ordering::Relaxed);
+        self.stopped_at = (!playing).then(Instant::now);
+        self.silent_since = None;
+    }
+
+    /// 停止の余韻が出切って、閉じても音が切れない状態になったか。
+    fn has_finished(&mut self) -> bool {
+        if self.shared.failed.load(Ordering::Relaxed)
+            || self
+                .stopped_at
+                .is_some_and(|at| at.elapsed() > CLOSE_TIMEOUT)
+        {
+            return true;
+        }
+        if !self.shared.silent.load(Ordering::Relaxed) {
+            return false;
+        }
+        self.silent_since.get_or_insert_with(Instant::now).elapsed() > DRAIN_TIME
     }
 }

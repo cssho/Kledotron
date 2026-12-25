@@ -1,4 +1,4 @@
-use engine_core::{Engine, FADE_SECONDS};
+use engine_core::Engine;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -101,19 +101,49 @@ fn all_channels_carry_the_same_signal() {
     assert!(out.iter().any(|s| *s != 0.0));
 }
 
+fn peak(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0, |m, s| m.max(s.abs()))
+}
+
+/// 発音の直前、直後、音の途中など、どの時点で止めても自然に消えること。
 #[test]
-fn stop_fades_to_silence_without_a_click() {
+fn stop_fades_out_smoothly_at_any_moment() {
     let rate = 48_000.0;
-    let mut engine = Engine::new(rate);
+    for stop_at in (24_000..72_000).step_by(997) {
+        let mut engine = Engine::new(rate);
+        engine.set_playing(true);
+        let mut before = vec![0.0; stop_at];
+        engine.render(&mut before, 1);
+        engine.set_playing(false);
+        let mut after = vec![0.0; 24_000];
+        engine.render(&mut after, 1);
+
+        assert!((after[0] - before[stop_at - 1]).abs() < 0.2);
+        // 発音の立ち上がりが終わった後は、新しい音が鳴らずに小さくなり続ける。
+        let peaks: Vec<f32> = after[480..].chunks(960).map(peak).collect();
+        assert!(
+            peaks.windows(2).all(|w| w[1] <= w[0] * 1.05),
+            "{stop_at}: {peaks:?}"
+        );
+        // すぐには消えず、0.3 秒後には完全な無音になる。
+        assert!(peak(&after[4_800..5_760]) > 0.0);
+        assert!(after[14_410..].iter().all(|s| *s == 0.0));
+        assert!(engine.is_silent());
+    }
+}
+
+#[test]
+fn restarting_during_the_fade_brings_the_sound_back() {
+    let mut engine = Engine::new(48_000.0);
+    let mut out = vec![0.0; 24_000];
     engine.set_playing(true);
-    let mut before = vec![0.0; 24_000];
-    engine.render(&mut before, 1);
+    engine.render(&mut out, 1);
     engine.set_playing(false);
-    let fade_frames = (rate * FADE_SECONDS) as usize + 2;
-    let mut after = vec![0.0; fade_frames + 1000];
-    engine.render(&mut after, 1);
-    assert!((after[0] - before[before.len() - 1]).abs() < 0.15);
-    assert!(after[fade_frames..].iter().all(|s| *s == 0.0));
+    engine.render(&mut out[..4_800], 1);
+    assert!(!engine.is_silent());
+    engine.set_playing(true);
+    engine.render(&mut out, 1);
+    assert!(peak(&out) > 0.2);
 }
 
 #[test]
