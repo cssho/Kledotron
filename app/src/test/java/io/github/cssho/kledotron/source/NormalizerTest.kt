@@ -50,6 +50,17 @@ class NormalizerTest {
         assertEquals(0f, n.hold(0f, 10f), 0.001f)
     }
 
+    /** 近接センサーの実機での値。AQUOS R9 Pro は 5 と 0、Yoga Tab 11 は 32769 と 32768。 */
+    @Test
+    fun proximityRestsAtZeroAndRisesWhenNear() {
+        for ((far, near) in listOf(5f to 0f, 32769f to 32768f)) {
+            val n = Normalizer(minSpan = 1f, shrinkSeconds = 3600f, slewSeconds = 0.1f, restsAtLow = true)
+            assertEquals(0f, n.hold(-far, 600f), 0.01f)
+            assertEquals(1f, n.hold(-near, 1f), 0.01f)
+            assertEquals(0f, n.hold(-far, 1f), 0.01f)
+        }
+    }
+
     @Test
     fun slewLimitsSuddenJumps() {
         val n = Normalizer(minSpan = 1f, shrinkSeconds = 1000f, slewSeconds = 0.5f, bounds = 0f..1f)

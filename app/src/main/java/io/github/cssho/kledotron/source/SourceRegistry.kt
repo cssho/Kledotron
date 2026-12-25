@@ -76,7 +76,7 @@ class SourceRegistry(context: Context) {
         motion(R.string.source_shake, Sensor.TYPE_LINEAR_ACCELERATION, motionNormalizer(minSpan = 4f), ::magnitude),
         motion(R.string.source_spin, Sensor.TYPE_GYROSCOPE, motionNormalizer(minSpan = 2f), ::magnitude),
         ambient(R.string.source_light, Sensor.TYPE_LIGHT, minSpan = 1f, slewSeconds = 0.15f) { ln(1f + it[0]) },
-        ambient(R.string.source_proximity, Sensor.TYPE_PROXIMITY, minSpan = 1f, slewSeconds = 0.1f) { it[0] },
+        proximity(),
         ambient(R.string.source_pressure, Sensor.TYPE_PRESSURE, minSpan = 0.5f, slewSeconds = 1f) { it[0] },
         ambient(R.string.source_magnetic, Sensor.TYPE_MAGNETIC_FIELD, minSpan = 20f, slewSeconds = 0.3f, ::magnitude),
         WifiSignalSource(
@@ -156,6 +156,19 @@ class SourceRegistry(context: Context) {
         SLOW_SENSOR_MICROS,
         toRaw,
     )
+
+    /**
+     * 近づくと 1 になる。多くの機種は「近い」と「遠い」の 2 値だけを、変わった時にだけ送る。
+     * 値の決め方は機種で違う(5 と 0、32769 と 32768 など)ので、距離の大小だけを使う。
+     */
+    private fun proximity() = SensorSource(
+        R.string.source_proximity,
+        Origin.ENVIRONMENT,
+        Normalizer(minSpan = 1f, shrinkSeconds = 3600f, slewSeconds = 0.1f, restsAtLow = true),
+        sensors,
+        Sensor.TYPE_PROXIMITY,
+        SLOW_SENSOR_MICROS,
+    ) { -it[0] }
 
     private fun load(
         label: Int,

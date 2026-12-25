@@ -9,12 +9,14 @@ import kotlin.math.exp
  * @param shrinkSeconds 範囲が現在値の側へ縮む速さ(時定数)。
  * @param slewSeconds 出力が目標値に追いつく速さ(時定数)。大きいほど滑らか。
  * @param bounds 生の値がとりうる範囲。最小幅を確保する時に、この外へ広げない。
+ * @param restsAtLow 静止時の値を 0 とみなす。false なら、動きがない間は真ん中に落ち着く。
  */
 class Normalizer(
     private val minSpan: Float,
     private val shrinkSeconds: Float,
     private val slewSeconds: Float,
     private val bounds: ClosedFloatingPointRange<Float> = Float.NEGATIVE_INFINITY..Float.POSITIVE_INFINITY,
+    private val restsAtLow: Boolean = false,
 ) {
     private var low = Float.NaN
     private var high = Float.NaN
@@ -44,6 +46,10 @@ class Normalizer(
 
     private fun keepMinSpan() {
         if (high - low >= minSpan) return
+        if (restsAtLow) {
+            high = low + minSpan
+            return
+        }
         val center = (low + high) / 2
         low = center - minSpan / 2
         high = center + minSpan / 2
