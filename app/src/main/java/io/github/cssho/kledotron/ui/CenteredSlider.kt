@@ -18,7 +18,6 @@ import kotlin.math.abs
 
 /** つまみをこれより 0 に近づけたら、ぴったり 0 にする。 */
 private const val SNAP_TO_ZERO = 0.04f
-private val TrackColor = Color(0xFF3A3A3A)
 
 /** -1〜+1 のスライダー。0 を中央に置き、そこからの向きと大きさを見せる。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,7 +46,7 @@ private fun CenteredTrack(value: Float, color: Color) {
     Canvas(Modifier.fillMaxWidth().height(4.dp)) {
         val y = size.height / 2
         val center = Offset(size.width / 2, y)
-        drawLine(TrackColor, Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
+        drawLine(QuietLine, Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
         drawLine(color, center, Offset(size.width * (value + 1f) / 2, y), size.height)
         drawCircle(Color.Gray, 4.dp.toPx(), center)
     }

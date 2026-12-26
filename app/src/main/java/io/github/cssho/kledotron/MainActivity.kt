@@ -9,14 +9,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.audio.EngineStatus
 import io.github.cssho.kledotron.audio.NativeEngine
+import io.github.cssho.kledotron.ui.KledotronTheme
 import io.github.cssho.kledotron.ui.MainScreen
 import io.github.cssho.kledotron.ui.rememberWifiScanPermissionFlow
 import kotlinx.coroutines.delay
@@ -53,7 +52,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(wantsSound) {
                 if (wantsSound) window.addFlags(FLAG_KEEP_SCREEN_ON) else window.clearFlags(FLAG_KEEP_SCREEN_ON)
             }
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            KledotronTheme {
                 MainScreen(
                     isPlaying = wantsSound,
                     hasError = hasError,

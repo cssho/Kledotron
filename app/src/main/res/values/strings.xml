@@ -29,7 +29,7 @@
     <string name="section_global">全体</string>
     <string name="section_with_count">%1$s %2$d</string>
 
-    <string name="patch_modified">%1$s(変更あり)</string>
+    <string name="patch_modified">変更あり</string>
     <string name="patch_choose">パッチを選ぶ</string>
     <string name="patch_presets">プリセット</string>
     <string name="patch_own">自分のパッチ</string>
@@ -60,9 +60,9 @@
     <string name="source_proximity">近接</string>
     <string name="source_pressure">気圧</string>
     <string name="source_magnetic">磁気</string>
-    <string name="source_wifi_signal">WiFi 電波強度</string>
+    <string name="source_wifi_signal">WiFi 電波</string>
     <string name="source_wifi_scan">周辺 WiFi</string>
-    <string name="source_cpu">CPU 周波数</string>
+    <string name="source_cpu">CPU 速度</string>
     <string name="source_thermal">発熱</string>
     <string name="source_battery">電池電流</string>
     <string name="source_memory">メモリ使用</string>

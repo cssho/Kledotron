@@ -128,6 +128,13 @@ impl Engine {
         !self.playing && self.fade == 0.0
     }
 
+    /// 今の小節の中での位置(0 以上 16 未満)。単位は 16 分音符。
+    pub fn bar_position(&self) -> f32 {
+        let position = self.clock.position() - self.song_start as f64;
+        // f32 に丸めた時に、小節の長さちょうどになるのを防ぐ。
+        position.rem_euclid(STEPS_PER_BAR as f64) as f32 % STEPS_PER_BAR as f32
+    }
+
     /// インターリーブ形式のバッファを埋める。1 チャンネルなら左右を混ぜる。
     pub fn render(&mut self, output: &mut [f32], channels: usize, controls: &Controls) {
         if let Some(patch) = controls.patch.load_newer(&mut self.patch_version) {

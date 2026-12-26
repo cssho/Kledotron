@@ -21,6 +21,9 @@ object NativeEngine {
     /** 起動してから音が途切れた回数。 */
     external fun xrunCount(): Int
 
+    /** 今の小節の中での位置(0 以上 16 未満)。単位は 16 分音符。 */
+    external fun barPosition(): Float
+
     private external fun takeLoad(): Int
 
     /** 前回読んでからの音の途切れと負荷。負荷は、音を作るのに使える時間に対する割合。 */

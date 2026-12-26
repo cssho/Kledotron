@@ -35,6 +35,11 @@ impl Clock {
         self.frames_per_step
     }
 
+    /// 鳴り始めから数えた、今の位置。整数の部分がステップ、小数の部分がその途中の割合。
+    pub fn position(&self) -> f64 {
+        self.next_step as f64 - self.frames_until_step.max(0.0) / self.frames_per_step
+    }
+
     /// 1 フレーム進める。ステップの先頭のフレームでだけ、その番号を返す。
     pub fn tick(&mut self) -> Option<u64> {
         let step = (self.frames_until_step <= 0.0).then(|| {

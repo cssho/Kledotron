@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -60,14 +61,22 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
     fun finishSaving(succeeded: Boolean, then: PatchEntry?) =
         finish(succeeded && (then == null || holder.select(then.id)))
 
-    OutlinedButton(onClick = { dialog = PickerDialog.Choose }, modifier) {
-        val name = holder.patch.name
-        Text(
-            if (holder.isModified) stringResource(R.string.patch_modified, name) else name,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    OutlinedButton(
+        onClick = { dialog = PickerDialog.Choose },
+        modifier,
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(holder.patch.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (holder.isModified) {
+                Text(
+                    stringResource(R.string.patch_modified),
+                    color = UserColor,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 
     when (val current = dialog) {
@@ -179,7 +188,7 @@ private fun SectionTitle(@StringRes text: Int) {
     Text(
         stringResource(text),
         Modifier.padding(top = 8.dp),
-        color = Color.Gray,
+        color = QuietText,
         style = MaterialTheme.typography.bodySmall,
     )
 }

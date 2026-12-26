@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
@@ -45,8 +44,6 @@ import io.github.cssho.kledotron.source.SourceRegistry
 import java.util.Locale
 
 private const val NEW_CONNECTION_AMOUNT = 0.5f
-private val DisconnectedColor = Color(0xFF3A3A3A)
-private val ItemShape = RoundedCornerShape(10.dp)
 
 /** ソースをタップし、次に送り先をタップするとつながる画面。 */
 @Composable
@@ -109,10 +106,9 @@ private fun SourceList(
     ) {
         items(sources.all) { source ->
             val isSelected = source.id == selectedId
-            SourceMeterContent(
+            SourceRow(
                 source,
                 frame,
-                permissionText = R.string.source_needs_permission,
                 connectionCount = holder.patch.countFrom(source.id),
                 modifier = Modifier
                     .clip(ItemShape)
@@ -137,7 +133,7 @@ private fun DestinationList(
         val isActive = source.availability == Availability.ACTIVE
         Text(
             stringResource(if (isActive) R.string.connect_hint else R.string.connect_unavailable),
-            color = Color.Gray,
+            color = QuietText,
             style = MaterialTheme.typography.bodySmall,
         )
         for (destination in Destination.entries.filter { it.section == section }) {
@@ -180,7 +176,7 @@ private fun DestinationItem(
         Modifier
             .fillMaxWidth()
             .clip(ItemShape)
-            .border(BorderStroke(1.dp, if (isConnected) color else DisconnectedColor), ItemShape)
+            .border(BorderStroke(1.dp, if (isConnected) color else QuietLine), ItemShape)
             .selectable(isConnected, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
     ) {
@@ -189,7 +185,7 @@ private fun DestinationItem(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(destination.label), color = if (isConnected) Color.White else Color.Gray)
+            Text(stringResource(destination.label), color = if (isConnected) Color.White else QuietText)
             if (amount != null) Text(formatAmount(amount), color = color)
         }
         if (isOpen && amount != null) {

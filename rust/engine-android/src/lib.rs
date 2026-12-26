@@ -68,6 +68,14 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_xrunCou
     output::xrun_count() as jint
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_barPosition<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jfloat {
+    output::bar_position()
+}
+
 /// 平均の負荷を上位 16 ビット、最大の負荷を下位 16 ビットに入れて返す。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeLoad<'local>(

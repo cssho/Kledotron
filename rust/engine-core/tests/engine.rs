@@ -269,3 +269,33 @@ fn render_does_not_touch_the_allocator() {
     render_with_jumps(&mut engine, &controls, &patches, &mut out);
     assert_eq!(ALLOCATIONS.with(Cell::get), before);
 }
+
+#[test]
+fn bar_position_follows_the_steps_and_restarts_with_a_patch() {
+    let controls = controls(BUSY);
+    let mut engine = playing_engine(RATE);
+    let mut out = [0.0; 128];
+    let per_frame = 104.0 * 4.0 / 60.0 / RATE;
+    let mut last = engine.bar_position();
+    assert_eq!(last, 0.0);
+    let mut run = |engine: &mut Engine, blocks: usize, per_frame: f32| {
+        let mut restarts = 0;
+        for _ in 0..blocks {
+            engine.render(&mut out, 2, &controls);
+            let now = engine.bar_position();
+            assert!((0.0..16.0).contains(&now), "{now}");
+            let moved = (now - last).rem_euclid(16.0);
+            if (moved - 64.0 * per_frame).abs() > 0.02 {
+                restarts += 1;
+            }
+            last = now;
+        }
+        restarts
+    };
+    assert_eq!(run(&mut engine, 6000, per_frame), 0);
+    // 切り替えは拍の頭で 1 回だけ。その前後は、それぞれのテンポで進む。
+    controls.set_patch(&Patch::from_json(CALM).unwrap());
+    let calm = 60.0 * 4.0 / 60.0 / RATE;
+    assert!(run(&mut engine, 1000, per_frame) <= 1);
+    assert_eq!(run(&mut engine, 3000, calm), 0);
+}

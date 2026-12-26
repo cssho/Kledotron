@@ -1,6 +1,5 @@
 package io.github.cssho.kledotron.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +15,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -35,16 +31,14 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val KnobSize = 72.dp
+private val KnobSize = 68.dp
 /** 端から端まで回すのに必要な、指の移動量。つまみより広く取り、細かく合わせられるようにする。 */
 private val FullTurn = 260.dp
 /** つまみの真上(-90 度)が真ん中。左右に 135 度ずつ回る。 */
-private const val HALF_SWEEP = 135f
 private const val TOP = -90f
 private const val CENTER = 0.5f
 /** 真ん中のそばでは、ぴったり真ん中に止める。 */
 private const val SNAP = 0.02f
-private val TrackColor = Color(0xFF3A3A3A)
 
 /** パッチごとに名前と効き方が変わる、3 つのつまみ。 */
 @Composable
@@ -113,7 +107,7 @@ private fun Knob(
                     true
                 }
             },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy((-10).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         KnobDial(position)
@@ -129,18 +123,15 @@ private fun Knob(
 
 @Composable
 private fun KnobDial(position: Float) {
-    Canvas(Modifier.size(KnobSize)) {
-        val stroke = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
-        val inset = stroke.width / 2
-        val topLeft = Offset(inset, inset)
-        val arcSize = Size(size.width - stroke.width, size.height - stroke.width)
-        val turn = (position - CENTER) * 2f * HALF_SWEEP
-        drawArc(TrackColor, TOP - HALF_SWEEP, 2f * HALF_SWEEP, useCenter = false, topLeft, arcSize, style = stroke)
-        if (turn != 0f) drawArc(UserColor, TOP, turn, useCenter = false, topLeft, arcSize, style = stroke)
+    val current by rememberUpdatedState(position)
+    GlowCanvas(changes = { current }, Modifier.size(KnobSize)) {
+        val radius = scope.size.minDimension / 2 - with(scope) { 6.dp.toPx() }
+        val turn = (current - CENTER) * DIAL_SWEEP
+        dialTrack(radius)
+        if (turn != 0f) arc(scope.center, radius, TOP, turn, UserColor, 1f, 3.dp)
 
         val angle = (TOP + turn) * PI.toFloat() / 180f
         val direction = Offset(cos(angle), sin(angle))
-        val radius = size.minDimension / 2
-        drawLine(UserColor, center + direction * (radius * 0.3f), center + direction * (radius * 0.7f), 4.dp.toPx(), StrokeCap.Round)
+        line(scope.center + direction * (radius * 0.35f), scope.center + direction * (radius * 0.75f), UserColor, 1f, 3.dp)
     }
 }
