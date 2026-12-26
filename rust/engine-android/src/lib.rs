@@ -3,6 +3,7 @@
 
 mod log;
 mod output;
+mod player;
 
 use engine_core::{Destination, Part, Patch, MAX_BLOCK, MAX_PAD_VOICES, MAX_SOURCES};
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};

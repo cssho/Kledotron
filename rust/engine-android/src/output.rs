@@ -4,11 +4,10 @@
 //! やり取りし、コールバックの中ではメモリ確保、ロック、JNI、ログ出力をしない。
 
 use crate::log;
+use crate::player::{Bridge, Player, Slot, CHANNELS};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
-use engine_core::{
-    bar_message, Controls, Engine, NoteQueue, PlaybackClock, SampleRing, MAX_BLOCK, RELEASE_ALL,
-};
+use engine_core::{Controls, NoteQueue, SampleRing, MAX_BLOCK};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -16,7 +15,13 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const CHANNELS: u16 = 2;
+/// 開き直した時に、波形の途中から鳴り始めて雑音にならないようにする長さ(秒)。
+const REJOIN_SECONDS: f32 = 0.02;
+/// 開いた直後は、音が耳に届く時刻がまだ分からない。分かるまで待つ長さの上限(秒)。
+const TIMING_WAIT_SECONDS: f32 = 0.4;
+/// 音が届くまでの遅れが、これだけ続けて、この幅に収まったら、時刻が定まったとみなす。
+const STEADY_CALLS: u32 = 12;
+const STEADY_NANOS: u64 = 4_000_000;
 const MAX_FAILURES: u32 = 6;
 const HEALTH_CHECK_INTERVAL: Duration = Duration::from_millis(100);
 const RETRY_BASE_DELAY: Duration = Duration::from_millis(150);
@@ -45,16 +50,16 @@ pub enum Status {
 pub static CONTROLS: Controls = Controls::new();
 
 /// MIDI で送る音。送り先がある間だけ書く。
-static NOTES: NoteQueue = NoteQueue::new();
-static SENDS_NOTES: AtomicBool = AtomicBool::new(false);
+pub(crate) static NOTES: NoteQueue = NoteQueue::new();
+pub(crate) static SENDS_NOTES: AtomicBool = AtomicBool::new(false);
 
 /// ショー画面の絵を動かす音。MIDI とは別のスレッドが読むので、列を分ける。
-static SHOW_NOTES: NoteQueue = NoteQueue::new();
-static SHOWS_NOTES: AtomicBool = AtomicBool::new(false);
+pub(crate) static SHOW_NOTES: NoteQueue = NoteQueue::new();
+pub(crate) static SHOWS_NOTES: AtomicBool = AtomicBool::new(false);
 
 /// 録音する音。録音している間だけ書く。
-static SAMPLES: SampleRing = SampleRing::new();
-static IS_RECORDING: AtomicBool = AtomicBool::new(false);
+pub(crate) static SAMPLES: SampleRing = SampleRing::new();
+pub(crate) static IS_RECORDING: AtomicBool = AtomicBool::new(false);
 static SAMPLE_RATE: AtomicU32 = AtomicU32::new(0);
 
 static COMMANDS: OnceLock<Sender<Command>> = OnceLock::new();
@@ -161,6 +166,8 @@ fn set_status(status: Status) {
 struct Controller {
     wants_sound: bool,
     output: Option<Output>,
+    /// 出力先が切れてから、次の出力先に渡すまでの演奏。
+    bridge: Option<Arc<Bridge>>,
     failures: u32,
     retry_at: Option<Instant>,
 }
@@ -203,6 +210,9 @@ impl Controller {
 
     fn stop(&mut self) {
         self.wants_sound = false;
+        if self.close_bridge() {
+            self.output = None;
+        }
         if let Some(output) = &mut self.output {
             output.set_playing(false);
         }
@@ -218,13 +228,18 @@ impl Controller {
                 }
                 return;
             }
+            let shared = Arc::clone(&output.shared);
             self.output = None;
+            if let Some(player) = shared.left.take() {
+                self.bridge = Some(Bridge::start(player));
+            }
             self.record_failure("stream lost");
         }
         if !self.wants_sound || self.retry_at.is_some_and(|at| Instant::now() < at) {
             return;
         }
-        match catch_unwind(AssertUnwindSafe(Output::open)) {
+        let bridge = self.bridge.clone().filter(|bridge| !bridge.is_over());
+        match catch_unwind(AssertUnwindSafe(|| Output::open(bridge))) {
             Ok(Ok(output)) => {
                 self.output = Some(output);
                 set_status(Status::Playing);
@@ -232,6 +247,14 @@ impl Controller {
             Ok(Err(error)) => self.record_failure(&error.to_string()),
             Err(_) => self.record_failure("panic while opening the stream"),
         }
+    }
+
+    /// まだ渡していない演奏があれば、終わらせる。
+    fn close_bridge(&mut self) -> bool {
+        self.bridge.take().is_some_and(|bridge| {
+            bridge.close();
+            !bridge.is_over()
+        })
     }
 
     fn record_failure(&mut self, reason: &str) {
@@ -242,6 +265,7 @@ impl Controller {
         ));
         if self.failures >= MAX_FAILURES {
             self.wants_sound = false;
+            self.close_bridge();
             set_status(Status::Error);
         } else {
             self.retry_at = Some(Instant::now() + RETRY_BASE_DELAY * self.failures);
@@ -254,6 +278,22 @@ struct Shared {
     playing: AtomicBool,
     silent: AtomicBool,
     failed: AtomicBool,
+    /// ストリームを閉じた後に、鳴らしていた演奏が残る場所。
+    left: Slot,
+}
+
+/// 音声コールバックが持つ演奏。ストリームが閉じると、制御スレッドへ返す。
+struct Held {
+    player: Option<Box<Player>>,
+    shared: Arc<Shared>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if let Some(player) = self.player.take() {
+            self.shared.left.put(player);
+        }
+    }
 }
 
 struct Output {
@@ -265,13 +305,14 @@ struct Output {
 }
 
 impl Output {
-    fn open() -> Result<Self, cpal::Error> {
+    /// `bridge` があれば、その演奏の続きから鳴らす。
+    fn open(bridge: Option<Arc<Bridge>>) -> Result<Self, cpal::Error> {
         let device = cpal::default_host()
             .default_output_device()
             .ok_or_else(|| cpal::Error::new(ErrorKind::DeviceNotAvailable))?;
         let sample_rate = device.default_output_config()?.sample_rate();
         let config = StreamConfig {
-            channels: CHANNELS,
+            channels: CHANNELS as u16,
             sample_rate,
             buffer_size: BufferSize::Default,
         };
@@ -280,67 +321,77 @@ impl Output {
             playing: AtomicBool::new(true),
             silent: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            left: Slot::new(),
         });
-        let for_audio = Arc::clone(&shared);
         let for_errors = Arc::clone(&shared);
-        let mut engine = Engine::new(sample_rate as f32);
-        let mut clock = PlaybackClock::new(sample_rate);
-        let mut is_first = true;
-        let mut did_show = false;
+        // 音の細かさが変わる時は、続きを作れないので、頭から始める。
+        let bridge = bridge.and_then(|bridge| {
+            let fits = bridge.sample_rate == sample_rate;
+            if !fits {
+                bridge.close();
+            }
+            fits.then_some(bridge)
+        });
+        let mut held = Held {
+            player: bridge.is_none().then(|| Box::new(Player::new(sample_rate))),
+            shared: Arc::clone(&shared),
+        };
+        let mut gain = if bridge.is_some() { 0.0 } else { 1.0 };
+        let gain_step = 1.0 / (REJOIN_SECONDS * sample_rate as f32);
+        let mut patience = (TIMING_WAIT_SECONDS * sample_rate as f32) as usize;
+        let (mut steady_calls, mut last_latency) = (0, 0);
         SAMPLE_RATE.store(sample_rate, Ordering::Relaxed);
 
         let stream = device.build_output_stream(
             config,
             move |output: &mut [f32], info| {
                 let started = Instant::now();
-                engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
+                // 構造体ごと持たないと、閉じた時に演奏が返らない。
+                let held = &mut held;
+                let timestamp = info.timestamp();
+                let playback = timestamp.playback.as_nanos() as u64;
+                let frames = output.len() / CHANNELS;
+                if held.player.is_none() {
+                    // cpal は、分からない間は、遅れのない時刻を返す。分かった直後も、しばらく動く。
+                    let now = timestamp.callback.as_nanos() as u64;
+                    let latency = playback.saturating_sub(now);
+                    let is_steady = latency > 0 && latency.abs_diff(last_latency) < STEADY_NANOS;
+                    steady_calls = if is_steady { steady_calls + 1 } else { 0 };
+                    last_latency = latency;
+                    patience = patience.saturating_sub(frames);
+                    if steady_calls >= STEADY_CALLS || patience == 0 {
+                        held.player = bridge.as_ref().and_then(|bridge| bridge.ask(playback));
+                    }
+                }
+                let player = match &mut held.player {
+                    Some(player) if !player.is_ahead_of(playback) => player,
+                    _ => {
+                        output.fill(0.0);
+                        return;
+                    }
+                };
+                let engine = &mut player.engine;
+                engine.set_playing(held.shared.playing.load(Ordering::Relaxed));
                 // 耳に届くのはバッファより後なので、進める前の位置を見せる。
-                let bar_position = engine.bar_position();
-                BAR_POSITION.store(bar_position.to_bits(), Ordering::Relaxed);
+                BAR_POSITION.store(engine.bar_position().to_bits(), Ordering::Relaxed);
                 SONG_STEP.store(engine.song_step(), Ordering::Relaxed);
                 STEPS_PER_SECOND.store(engine.steps_per_second().to_bits(), Ordering::Relaxed);
-                engine.render(output, usize::from(CHANNELS), &CONTROLS);
-                let frames = output.len() / usize::from(CHANNELS);
-                let playback = info.timestamp().playback;
-                clock.begin(playback.as_nanos() as u64, frames);
-                let start = clock.time_of(0);
-                let shows = SHOWS_NOTES.load(Ordering::Relaxed);
-                if shows && !did_show {
-                    // ショーを開く前から伸びている和音も、絵に出す。
-                    for message in engine.held_pad() {
-                        SHOW_NOTES.push(start, message);
+                player.mark_call(timestamp.callback.as_nanos() as u64);
+                player.render(output, playback);
+                if gain < 1.0 {
+                    for frame in output.chunks_mut(CHANNELS) {
+                        gain = (gain + gain_step).min(1.0);
+                        frame.iter_mut().for_each(|sample| *sample *= gain);
                     }
                 }
-                if shows {
-                    // 録画を小節に合わせるために、耳に届く時刻の付いた位置も渡す。
-                    SHOW_NOTES.push(start, bar_message(bar_position));
-                }
-                did_show = shows;
-                for (queue, is_used) in [(&NOTES, &SENDS_NOTES), (&SHOW_NOTES, &SHOWS_NOTES)] {
-                    if !is_used.load(Ordering::Relaxed) {
-                        continue;
-                    }
-                    if is_first {
-                        // 前のストリームが途中で切れていたら、その音が残っている。
-                        queue.push(start, RELEASE_ALL);
-                    }
-                    for event in engine.notes() {
-                        queue.push(clock.time_of(event.frame), event.message);
-                    }
-                }
-                if IS_RECORDING.load(Ordering::Relaxed) {
-                    SAMPLES.push(start, sample_rate, output);
-                }
-                is_first = false;
                 let available = frames as u64 * 1_000_000 / u64::from(sample_rate);
                 let busy = started.elapsed().as_micros() as u64;
                 BUSY_MICROS.fetch_add(busy, Ordering::Relaxed);
                 AVAILABLE_MICROS.fetch_add(available, Ordering::Relaxed);
                 let load = busy * 100 / available.max(1);
                 PEAK_LOAD.fetch_max(load as u32, Ordering::Relaxed);
-                for_audio
-                    .silent
-                    .store(engine.is_silent(), Ordering::Relaxed);
+                let is_silent = player.engine.is_silent();
+                held.shared.silent.store(is_silent, Ordering::Relaxed);
             },
             // Xrun は音声コールバックの中から届くので、ここでも atomic しか使わない。
             move |error: cpal::Error| match error.kind() {
