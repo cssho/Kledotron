@@ -39,6 +39,12 @@ class SourceMathTest {
     }
 
     @Test
+    fun wifiChordIsOrderedByStrength() {
+        assertEquals(listOf(1f, 1f, 0.2f), chordLevels(listOf(-95, -30, -35)).toList())
+        assertEquals(0, chordLevels(emptyList()).size)
+    }
+
+    @Test
     fun magnitudeOfVector() {
         assertEquals(7f, magnitude(floatArrayOf(2f, 3f, 6f)), 1e-5f)
     }

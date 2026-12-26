@@ -4,7 +4,7 @@
 mod log;
 mod output;
 
-use engine_core::{Destination, Patch, MAX_SOURCES};
+use engine_core::{Destination, Patch, MAX_PAD_VOICES, MAX_SOURCES};
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};
 use jni::objects::{JFloatArray, JObject, JString};
 use jni::sys::{jboolean, jfloat, jint};
@@ -68,12 +68,14 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_xrunCou
     output::xrun_count() as jint
 }
 
+/// 平均の負荷を上位 16 ビット、最大の負荷を下位 16 ビットに入れて返す。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takePeakLoad<'local>(
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeLoad<'local>(
     _env: EnvUnowned<'local>,
     _this: JObject<'local>,
 ) -> jint {
-    output::take_peak_load() as jint
+    let (average, peak) = output::take_load();
+    ((average.min(0x7FFF) << 16) | peak.min(0xFFFF)) as jint
 }
 
 /// パッチの `sound` の部分を渡す。読めなければ、今の音のままで `false` を返す。
@@ -114,6 +116,23 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setCont
         for (source, value) in buffer[..count].iter().enumerate() {
             output::CONTROLS.matrix.set_contribution(source, *value);
         }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// パッドの声部ごとの音量。空なら標準の和音に戻る。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setPadVoices<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    levels: JFloatArray<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let mut buffer = [0.0; MAX_PAD_VOICES];
+        let count = levels.len(env)?.min(MAX_PAD_VOICES);
+        levels.get_region(env, 0, &mut buffer[..count])?;
+        output::CONTROLS.set_pad_voices(&buffer[..count]);
         Ok(())
     })
     .resolve::<LogErrorAndDefault>()

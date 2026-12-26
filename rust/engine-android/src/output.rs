@@ -8,7 +8,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
 use engine_core::{Controls, Engine};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, OnceLock};
 use std::thread;
@@ -47,6 +47,9 @@ static STATUS: AtomicU8 = AtomicU8::new(Status::Stopped as u8);
 static XRUNS: AtomicU32 = AtomicU32::new(0);
 /// 音を作るのにかかった時間の、使える時間に対する割合の最大値(%)。
 static PEAK_LOAD: AtomicU32 = AtomicU32::new(0);
+/// 音を作るのにかかった時間と、使えた時間の合計(マイクロ秒)。
+static BUSY_MICROS: AtomicU64 = AtomicU64::new(0);
+static AVAILABLE_MICROS: AtomicU64 = AtomicU64::new(0);
 
 pub fn send(command: Command) {
     if matches!(command, Command::Start) {
@@ -73,9 +76,12 @@ pub fn xrun_count() -> u32 {
     XRUNS.load(Ordering::Relaxed)
 }
 
-/// 前回読んでからの、音声処理の負荷の最大値(%)。100 を超えると音が途切れる。
-pub fn take_peak_load() -> u32 {
-    PEAK_LOAD.swap(0, Ordering::Relaxed)
+/// 前回読んでからの、音声処理の負荷の平均と最大値(%)。
+pub fn take_load() -> (u32, u32) {
+    let busy = BUSY_MICROS.swap(0, Ordering::Relaxed);
+    let available = AVAILABLE_MICROS.swap(0, Ordering::Relaxed).max(1);
+    let average = (busy * 100 / available) as u32;
+    (average, PEAK_LOAD.swap(0, Ordering::Relaxed))
 }
 
 fn set_status(status: Status) {
@@ -217,8 +223,11 @@ impl Output {
                 engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
                 engine.render(output, usize::from(CHANNELS), &CONTROLS);
                 let frames = output.len() / usize::from(CHANNELS);
-                let available = frames as f32 / sample_rate as f32;
-                let load = started.elapsed().as_secs_f32() / available * 100.0;
+                let available = frames as u64 * 1_000_000 / u64::from(sample_rate);
+                let busy = started.elapsed().as_micros() as u64;
+                BUSY_MICROS.fetch_add(busy, Ordering::Relaxed);
+                AVAILABLE_MICROS.fetch_add(available, Ordering::Relaxed);
+                let load = busy * 100 / available.max(1);
                 PEAK_LOAD.fetch_max(load as u32, Ordering::Relaxed);
                 for_audio
                     .silent

@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         sources.stop()
         NativeEngine.stop()
-        Log.i("Kledotron", "xrunCount=${NativeEngine.xrunCount()} peakLoad=${NativeEngine.takePeakLoad()}%")
+        Log.i("Kledotron", NativeEngine.takeReport())
         super.onStop()
     }
 

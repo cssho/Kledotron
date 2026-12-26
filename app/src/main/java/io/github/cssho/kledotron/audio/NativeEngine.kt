@@ -21,8 +21,13 @@ object NativeEngine {
     /** 起動してから音が途切れた回数。 */
     external fun xrunCount(): Int
 
-    /** 前回読んでからの、音声処理の負荷の最大値(%)。100 を超えると音が途切れる。 */
-    external fun takePeakLoad(): Int
+    private external fun takeLoad(): Int
+
+    /** 前回読んでからの音の途切れと負荷。負荷は、音を作るのに使える時間に対する割合。 */
+    fun takeReport(): String {
+        val load = takeLoad()
+        return "xrunCount=${xrunCount()} averageLoad=${load shr 16}% peakLoad=${load and 0xFFFF}%"
+    }
 
     /** パッチの `sound` の部分を JSON で渡す。次の拍から切り替わる。読めなければ false。 */
     external fun setSound(json: String): Boolean
@@ -30,7 +35,10 @@ object NativeEngine {
     /** 全ソースの寄与(-1〜+1)を、[SourceRegistry][io.github.cssho.kledotron.source.SourceRegistry] の並び順で渡す。 */
     external fun setContributions(values: FloatArray)
 
-    /** 接続の量(-1〜+1)。0 で切れる。[destination] は `Destination.index`。 */
+    /** パッドの声部ごとの音量(0〜1)。渡した数が声部の数になり、空なら標準の和音に戻る。 */
+    external fun setPadVoices(levels: FloatArray)
+
+    /** 接続の量(-1〜+1)。0 で切れる。[destination] は `Destination` の並び順。 */
     external fun setAmount(source: Int, destination: Int, amount: Float)
 
     private external fun status(): Int

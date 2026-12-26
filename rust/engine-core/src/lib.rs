@@ -18,5 +18,6 @@ mod voice;
 
 pub use controls::Controls;
 pub use engine::Engine;
+pub use harmony::MAX_PAD_VOICES;
 pub use modulation::{Destination, ModMatrix, MAX_SOURCES};
 pub use patch::Patch;

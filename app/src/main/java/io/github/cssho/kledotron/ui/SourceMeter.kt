@@ -37,6 +37,10 @@ val UserColor = Color(0xFFFF9100)
 /** シアンは環境由来の信号、オレンジはユーザーの操作。 */
 val Origin.color get() = if (this == Origin.USER) UserColor else EnvironmentColor
 
+/** パッチが付けた名前か、決まった名前。 */
+val Source.displayName: String
+    @Composable get() = customName ?: stringResource(label)
+
 private val UnavailableColor = Color(0xFF757575)
 private val TrackColor = Color(0xFF1E1E1E)
 
@@ -87,7 +91,7 @@ fun SourceMeterContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(source.label),
+                source.displayName,
                 color = if (isActive) Color.White else UnavailableColor,
                 style = MaterialTheme.typography.bodyMedium,
             )

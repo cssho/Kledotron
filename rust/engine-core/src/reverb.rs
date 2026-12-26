@@ -1,4 +1,4 @@
-use crate::dsp::flush;
+use crate::dsp::{flush, silent_buffer};
 use std::f32::consts::TAU;
 
 const LINES: usize = 8;
@@ -21,7 +21,7 @@ struct Ring {
 impl Ring {
     fn new(frames: f32) -> Self {
         Self {
-            buffer: vec![0.0; frames as usize],
+            buffer: silent_buffer(frames as usize),
             position: 0,
         }
     }

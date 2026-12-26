@@ -1,0 +1,89 @@
+{
+  "version": 2,
+  "name": "漂流",
+  "sound": {
+    "tempo": 58,
+    "root": "C#",
+    "mode": "dorian",
+    "chords": [
+      {"degree": 1, "tones": 5, "bars": 3},
+      {"degree": 4, "tones": 4, "bars": 2},
+      {"degree": 3, "tones": 4, "bars": 3}
+    ],
+    "patterns": {
+      "arp": "0 . . 3+ . . . . . 5 . . . . 2 . . . . . 4 . . . . . . 1+ . . 6 .",
+      "kick": "o...............................",
+      "snare": "......................o.........",
+      "hat": "......o.............o......o...."
+    },
+    "pad": {
+      "level": 0.62,
+      "attack": 1.4,
+      "release": 3.0,
+      "cutoff": 700,
+      "damping": 0.8,
+      "register": 57,
+      "detune": 0.3,
+      "soft": 0.15,
+      "delay": 0.2,
+      "reverb": 0.55
+    },
+    "arp": {
+      "level": 0.7,
+      "attack": 0.006,
+      "decay": 0.8,
+      "cutoff": 700,
+      "sweep": 2200,
+      "damping": 0.6,
+      "register": 69,
+      "soft": 0.5,
+      "sub": 0.2,
+      "width": 1.0,
+      "delay": 0.7,
+      "reverb": 0.5
+    },
+    "drums": {
+      "level": 0.7,
+      "cutoff": 5000,
+      "kick": 0.7,
+      "snare": 0.5,
+      "hat": 0.6,
+      "kick_decay": 0.5,
+      "snare_decay": 0.3,
+      "hat_decay": 0.12,
+      "delay": 0.6,
+      "reverb": 0.7
+    },
+    "effects": {
+      "delay_steps": 5,
+      "delay_feedback": 0.68,
+      "delay_cutoff": 2200,
+      "reverb_level": 0.8,
+      "reverb_seconds": 7.5,
+      "reverb_cutoff": 3600
+    }
+  },
+  "macros": [
+    {"name": "潮位", "position": 0.5},
+    {"name": "ざわめき", "position": 0.5},
+    {"name": "深さ", "position": 0.5}
+  ],
+  "connections": [
+    {"source": "macro_1", "destination": "pad_pitch", "amount": 0.6},
+    {"source": "macro_1", "destination": "pad_brightness", "amount": 0.6},
+    {"source": "macro_2", "destination": "arp_density", "amount": 0.8},
+    {"source": "macro_2", "destination": "drum_density", "amount": 0.6},
+    {"source": "macro_3", "destination": "reverb_depth", "amount": 0.7},
+    {"source": "macro_3", "destination": "arp_send", "amount": 0.5},
+    {"source": "touch_x", "destination": "arp_pitch", "amount": 1.0},
+    {"source": "touch_y", "destination": "arp_brightness", "amount": 0.8},
+    {"source": "shake", "destination": "arp_density", "amount": 0.9},
+    {"source": "tilt_side", "destination": "pad_pitch", "amount": 0.7},
+    {"source": "tilt_forward", "destination": "arp_send", "amount": 0.6},
+    {"source": "light", "destination": "arp_pitch", "amount": 0.5},
+    {"source": "wifi_signal", "destination": "pad_brightness", "amount": 0.5},
+    {"source": "load", "destination": "drum_density", "amount": 0.4},
+    {"source": "battery", "destination": "arp_density", "amount": 0.35},
+    {"source": "memory", "destination": "arp_pitch", "amount": -0.4}
+  ]
+}

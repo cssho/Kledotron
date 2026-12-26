@@ -20,8 +20,36 @@
     <string name="destination_volume">音量</string>
     <string name="destination_brightness">明るさ</string>
     <string name="destination_density">密度</string>
+    <string name="destination_send">エフェクト送り</string>
     <string name="destination_tempo">テンポ</string>
+    <string name="destination_reverb_depth">リバーブの深さ</string>
+    <string name="section_pad">パッド</string>
+    <string name="section_arpeggio">アルペジオ</string>
+    <string name="section_drums">打楽器</string>
+    <string name="section_global">全体</string>
+    <string name="section_with_count">%1$s %2$d</string>
 
+    <string name="patch_modified">%1$s(変更あり)</string>
+    <string name="patch_choose">パッチを選ぶ</string>
+    <string name="patch_presets">プリセット</string>
+    <string name="patch_own">自分のパッチ</string>
+    <string name="patch_save_as">名前を付けて保存</string>
+    <string name="patch_overwrite">上書き保存</string>
+    <string name="patch_name">名前</string>
+    <string name="patch_rename">名前を変える</string>
+    <string name="patch_delete">削除</string>
+    <string name="patch_delete_confirm">「%1$s」を削除しますか？元に戻せません。</string>
+    <string name="patch_unsaved_title">変更を保存しますか？</string>
+    <string name="patch_unsaved">「%1$s」の接続を変えています。別のパッチを選ぶと、変更は失われます。</string>
+    <string name="patch_save">保存する</string>
+    <string name="patch_discard">捨てる</string>
+    <string name="patch_error">保存や読み込みができませんでした。</string>
+    <string name="cancel">やめる</string>
+    <string name="close">閉じる</string>
+
+    <string name="source_macro_1">マクロ 1</string>
+    <string name="source_macro_2">マクロ 2</string>
+    <string name="source_macro_3">マクロ 3</string>
     <string name="source_touch_x">タッチ X</string>
     <string name="source_touch_y">タッチ Y</string>
     <string name="source_tilt_side">傾き(左右)</string>
@@ -47,7 +75,7 @@
     <string name="xy_pad">XY パッド</string>
 
     <string name="wifi_scan_explain_title">周辺 WiFi を使う</string>
-    <string name="wifi_scan_explain">まわりにある WiFi の数を音の材料にします。Android では、WiFi を探すために「正確な位置情報」の許可が必要です。\n\n位置やネットワーク名は、保存も送信もしません。</string>
+    <string name="wifi_scan_explain">まわりにある WiFi の数と電波の強さで、その場所の和音を作ります。Android では、WiFi を探すために「正確な位置情報」の許可が必要です。\n\n位置やネットワーク名は、保存も送信もしません。</string>
     <string name="wifi_scan_continue">次へ</string>
     <string name="wifi_scan_denied_title">周辺 WiFi は使えません</string>
     <string name="wifi_scan_denied">「正確な位置情報」が許可されていません。ほかのソースはそのまま使えます。使う場合は、設定で許可してください。</string>

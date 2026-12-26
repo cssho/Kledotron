@@ -31,10 +31,21 @@ private const val THERMAL_PERIOD_MILLIS = 10_000L
  * 全ソースの一覧。ソースを足す時は、クラスを書いて [all] に加えるだけでよい。
  *
  * @param onContributions 全ソースの寄与を、[all] の並び順で受け取る。配列は使い回す。
+ * @param onWifiLevels 周辺 WiFi の電波の強さを、強い順に受け取る。
  */
-class SourceRegistry(context: Context, private val onContributions: (FloatArray) -> Unit) {
+class SourceRegistry(
+    context: Context,
+    private val onContributions: (FloatArray) -> Unit,
+    onWifiLevels: (FloatArray) -> Unit,
+) {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+
+    val macros = listOf(
+        MacroSource("macro_1", R.string.source_macro_1),
+        MacroSource("macro_2", R.string.source_macro_2),
+        MacroSource("macro_3", R.string.source_macro_3),
+    )
 
     val touchX = TouchSource("touch_x", R.string.source_touch_x, touchNormalizer())
     val touchY = TouchSource("touch_y", R.string.source_touch_y, touchNormalizer())
@@ -46,6 +57,7 @@ class SourceRegistry(context: Context, private val onContributions: (FloatArray)
         context,
         context.getSystemService(WifiManager::class.java),
         context.getSystemService(LocationManager::class.java),
+        onWifiLevels,
     )
 
     private val loads = listOf(
@@ -72,7 +84,8 @@ class SourceRegistry(context: Context, private val onContributions: (FloatArray)
         load("traffic", R.string.source_traffic, minSpan = 3f, read = TrafficReader()),
     )
 
-    val all: List<Source> = listOf(
+    /** つまみを除いた、値の動きを見せるソース。 */
+    val metered: List<Source> = listOf(
         touchX,
         touchY,
         motion("tilt_side", R.string.source_tilt_side, Sensor.TYPE_GRAVITY, tiltNormalizer(), restsAtCenter = true) {
@@ -100,6 +113,8 @@ class SourceRegistry(context: Context, private val onContributions: (FloatArray)
         Normalizer(minSpan = 0.3f, shrinkSeconds = 300f, slewSeconds = 0.5f, bounds = 0f..1f),
         LOAD_PERIOD_MILLIS,
     ) { averageOfAvailable(loads.map { load -> load.value.takeIf { load.availability == Availability.ACTIVE } }) }
+
+    val all: List<Source> = macros + metered
 
     private val handler = Handler(
         HandlerThread("sources", Process.THREAD_PRIORITY_DEFAULT).apply { start() }.looper,

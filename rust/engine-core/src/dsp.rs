@@ -98,6 +98,16 @@ impl Filter {
     }
 }
 
+/// 遅延用のバッファ。
+///
+/// `vec![0.0; n]` は、初めて触るまで OS がメモリを割り当てない。音声処理の途中で
+/// 待たされないように、ここで全体に書き込んでおく。
+pub fn silent_buffer<T: Copy + Default>(frames: usize) -> Vec<T> {
+    let mut buffer = Vec::with_capacity(frames);
+    buffer.resize_with(frames, || std::hint::black_box(T::default()));
+    buffer
+}
+
 pub fn flush(value: f32) -> f32 {
     if value.abs() < 1.0e-15 {
         0.0

@@ -1,13 +1,11 @@
 package io.github.cssho.kledotron.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -17,10 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,27 +30,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.Destination
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Route
+import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.source.Availability
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import java.util.Locale
-import kotlin.math.abs
 
 private const val NEW_CONNECTION_AMOUNT = 0.5f
-/** つまみをこれより 0 に近づけたら、ぴったり 0 にする。 */
-private const val SNAP_TO_ZERO = 0.04f
 private val DisconnectedColor = Color(0xFF3A3A3A)
 private val ItemShape = RoundedCornerShape(10.dp)
 
@@ -67,6 +59,7 @@ fun ConnectScreen(
 ) {
     var sourceId by rememberSaveable { mutableStateOf(sources.all.first().id) }
     var destination by rememberSaveable { mutableStateOf<Destination?>(null) }
+    var section by rememberSaveable { mutableStateOf(Section.PAD) }
     val source = sources.all.first { it.id == sourceId }
 
     val sourceList = @Composable { listModifier: Modifier ->
@@ -76,7 +69,15 @@ fun ConnectScreen(
         }
     }
     val destinationList = @Composable { listModifier: Modifier ->
-        DestinationList(source, holder, destination, listModifier) { destination = it }
+        Column(listModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.connect_from, source.displayName),
+                color = source.origin.color,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            SectionTabs(source, holder, section) { section = it }
+            DestinationList(source, section, holder, destination, Modifier.weight(1f)) { destination = it }
+        }
     }
     if (isWide) {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -126,24 +127,20 @@ private fun SourceList(
 @Composable
 private fun DestinationList(
     source: Source,
+    section: Section,
     holder: PatchHolder,
     selected: Destination?,
     modifier: Modifier,
     onSelect: (Destination) -> Unit,
 ) {
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.connect_from, stringResource(source.label)),
-            color = source.origin.color,
-            style = MaterialTheme.typography.titleMedium,
-        )
         val isActive = source.availability == Availability.ACTIVE
         Text(
             stringResource(if (isActive) R.string.connect_hint else R.string.connect_unavailable),
             color = Color.Gray,
             style = MaterialTheme.typography.bodySmall,
         )
-        for (destination in Destination.entries) {
+        for (destination in Destination.entries.filter { it.section == section }) {
             val route = Route(source.id, destination)
             val amount = holder.patch.connections[route]
             DestinationItem(
@@ -154,12 +151,12 @@ private fun DestinationList(
                 onClick = {
                     if (amount == null) {
                         holder.connect(route, NEW_CONNECTION_AMOUNT)
-                        holder.save()
+                        holder.saveLastState()
                     }
                     onSelect(destination)
                 },
                 onChange = { holder.connect(route, it) },
-                onChangeFinished = holder::save,
+                onChangeFinished = holder::saveLastState,
                 onDisconnect = { holder.disconnect(route) },
             )
         }
@@ -197,43 +194,46 @@ private fun DestinationItem(
         }
         if (isOpen && amount != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AmountSlider(amount, color, onChange, onChangeFinished, Modifier.weight(1f))
+                CenteredSlider(
+                    amount,
+                    stringResource(R.string.amount),
+                    color,
+                    onChange,
+                    onChangeFinished,
+                    Modifier.weight(1f),
+                )
                 TextButton(onClick = onDisconnect) { Text(stringResource(R.string.disconnect), color = Color.White) }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AmountSlider(
-    amount: Float,
-    color: Color,
-    onChange: (Float) -> Unit,
-    onChangeFinished: () -> Unit,
-    modifier: Modifier,
-) {
-    val label = stringResource(R.string.amount)
-    Slider(
-        value = amount,
-        onValueChange = { onChange(if (abs(it) < SNAP_TO_ZERO) 0f else it) },
-        onValueChangeFinished = onChangeFinished,
-        valueRange = -1f..1f,
-        colors = SliderDefaults.colors(thumbColor = color),
-        track = { CenteredTrack(amount, color) },
-        modifier = modifier.semantics { contentDescription = label },
-    )
-}
-
-/** 0 を中央に置き、そこからの向きと大きさを見せる。 */
-@Composable
-private fun CenteredTrack(amount: Float, color: Color) {
-    Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-        val y = size.height / 2
-        val center = Offset(size.width / 2, y)
-        drawLine(DisconnectedColor, Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
-        drawLine(color, center, Offset(size.width * (amount + 1f) / 2, y), size.height)
-        drawCircle(Color.Gray, 4.dp.toPx(), center)
+private fun SectionTabs(source: Source, holder: PatchHolder, selected: Section, onSelect: (Section) -> Unit) {
+    SecondaryTabRow(
+        selected.ordinal,
+        containerColor = Color.Black,
+        contentColor = Color.White,
+        indicator = {
+            TabRowDefaults.SecondaryIndicator(
+                Modifier.tabIndicatorOffset(selected.ordinal),
+                color = source.origin.color,
+            )
+        },
+    ) {
+        for (section in Section.entries) {
+            val name = stringResource(section.label)
+            val count = holder.patch.countFrom(source.id, section)
+            Tab(selected = section == selected, onClick = { onSelect(section) }) {
+                Text(
+                    if (count > 0) stringResource(R.string.section_with_count, name, count) else name,
+                    Modifier.padding(vertical = 12.dp),
+                    color = if (count > 0) source.origin.color else Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

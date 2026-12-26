@@ -1,4 +1,4 @@
-use crate::dsp::flush;
+use crate::dsp::{flush, silent_buffer};
 use std::f32::consts::TAU;
 
 const MAX_SECONDS: f32 = 4.0;
@@ -23,7 +23,7 @@ impl Delay {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             sample_rate,
-            buffer: vec![[0.0; 2]; (MAX_SECONDS * sample_rate) as usize],
+            buffer: silent_buffer((MAX_SECONDS * sample_rate) as usize),
             position: 0,
             frames: sample_rate * 0.3,
             old_frames: 0.0,

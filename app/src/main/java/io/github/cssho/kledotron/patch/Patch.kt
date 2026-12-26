@@ -1,36 +1,30 @@
 package io.github.cssho.kledotron.patch
 
-import androidx.annotation.StringRes
-import io.github.cssho.kledotron.R
-
-/** 変調の送り先。[index] は Rust 側の `Destination` の値と一致させる。[id] は保存に使うので変えない。 */
-enum class Destination(val id: String, val index: Int, @param:StringRes val label: Int) {
-    PITCH("pitch", 5, R.string.destination_pitch),
-    VOLUME("volume", 6, R.string.destination_volume),
-    BRIGHTNESS("brightness", 7, R.string.destination_brightness),
-    DENSITY("density", 8, R.string.destination_density),
-    TEMPO("tempo", 14, R.string.destination_tempo),
-}
-
 /** ソースと送り先の組。同じ組の接続は 1 本だけ。 */
 data class Route(val sourceId: String, val destination: Destination)
 
-/** 接続の一覧。値は量(-1〜+1)。 */
-data class Patch(val connections: Map<Route, Float> = emptyMap()) {
-    fun with(route: Route, amount: Float) = Patch(connections + (route to amount.coerceIn(-1f, 1f)))
+/** マクロつまみの名前と位置(0〜1、真ん中が「変化なし」)。 */
+data class Macro(val name: String, val position: Float = 0.5f)
 
-    fun without(route: Route) = Patch(connections - route)
+/**
+ * 1 曲分の設定。
+ *
+ * @param sound 進行、リズム、音色の JSON。中身は Rust 側だけが読む。
+ * @param connections 接続の一覧。値は量(-1〜+1)。
+ */
+data class Patch(
+    val name: String,
+    val sound: String,
+    val macros: List<Macro> = emptyList(),
+    val connections: Map<Route, Float> = emptyMap(),
+) {
+    fun with(route: Route, amount: Float) = copy(connections = connections + (route to amount.coerceIn(-1f, 1f)))
 
-    fun countFrom(sourceId: String): Int = connections.keys.count { it.sourceId == sourceId }
+    fun without(route: Route) = copy(connections = connections - route)
 
-    companion object {
-        /** 何も設定しなくても演奏できるように、最初からつないでおくもの。 */
-        val INITIAL = Patch(
-            mapOf(
-                Route("touch_x", Destination.PITCH) to 1f,
-                Route("touch_y", Destination.BRIGHTNESS) to 1f,
-                Route("shake", Destination.DENSITY) to 1f,
-            ),
-        )
-    }
+    fun countFrom(sourceId: String, section: Section? = null): Int =
+        connections.keys.count { it.sourceId == sourceId && (section == null || it.destination.section == section) }
+
+    /** 保存するかどうかを確かめるべき違いがあるか。つまみの位置は演奏で動くので、違いに数えない。 */
+    fun differsFrom(other: Patch): Boolean = sound != other.sound || connections != other.connections
 }

@@ -40,6 +40,9 @@ abstract class Source(
     val contribution: Float
         get() = if (availability == Availability.ACTIVE) contributionOf(value, restsAtCenter) else 0f
 
+    /** パッチが付けた名前。なければ [label] を使う。 */
+    open val customName: String? get() = null
+
     abstract fun start(handler: Handler)
 
     abstract fun stop()

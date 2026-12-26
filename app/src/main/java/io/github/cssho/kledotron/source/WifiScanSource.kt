@@ -12,7 +12,11 @@ import androidx.annotation.StringRes
 /** フォアグラウンドのスキャンは 2 分に 4 回まで。 */
 private const val SCAN_PERIOD_MILLIS = 35_000L
 
-/** 周辺 WiFi のアクセスポイントの数。ネットワーク名などは読まない。位置情報の許可が要る。 */
+/**
+ * 周辺 WiFi のアクセスポイントの数。ネットワーク名などは読まない。位置情報の許可が要る。
+ *
+ * @param onLevels 電波の強さ(0〜1)を強い順に受け取る。取れない時は空。その場所の和音になる。
+ */
 class WifiScanSource(
     id: String,
     @StringRes label: Int,
@@ -20,6 +24,7 @@ class WifiScanSource(
     private val context: Context,
     private val wifi: WifiManager,
     private val location: LocationManager,
+    private val onLevels: (FloatArray) -> Unit,
 ) : Source(id, label, Origin.ENVIRONMENT, normalizer) {
     private var handler: Handler? = null
 
@@ -56,7 +61,9 @@ class WifiScanSource(
 
     @SuppressLint("MissingPermission") // start で確認済み。取り消されるとプロセスごと終了する。
     private fun readResults() {
-        report(if (location.isLocationEnabled) wifi.scanResults.size.toFloat() else null)
+        val levels = if (location.isLocationEnabled) wifi.scanResults.map { it.level } else null
+        report(levels?.size?.toFloat())
+        onLevels(chordLevels(levels.orEmpty()))
     }
 
     companion object {

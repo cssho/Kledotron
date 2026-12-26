@@ -1,0 +1,108 @@
+package io.github.cssho.kledotron.patch
+
+import android.content.res.AssetManager
+import android.util.AtomicFile
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/** 選べるパッチ。[id] は保存に使うので変えない。 */
+data class PatchEntry(val id: String, val name: String, val isPreset: Boolean)
+
+/** パッチの置き場所。テストで差し替えられるように、読み書きだけを切り出す。 */
+interface PatchFiles {
+    fun readPreset(name: String): String
+
+    fun userFiles(): List<String>
+
+    fun readUser(name: String): String?
+
+    /** 書けたかどうかを返す。途中で失敗しても、前の中身は残る。 */
+    fun writeUser(name: String, text: String): Boolean
+
+    fun deleteUser(name: String)
+}
+
+/** 内蔵プリセットと、ユーザーが保存したパッチ。 */
+class PatchLibrary(private val files: PatchFiles, private val knownSources: Set<String>) {
+    fun entries(): List<PatchEntry> {
+        val presets = PRESETS.mapNotNull { file -> entry(PRESET_PREFIX + file) }
+        val own = files.userFiles().mapNotNull { file -> entry(USER_PREFIX + file) }
+        return presets + own.sortedBy { it.name }
+    }
+
+    fun load(id: String): Patch? {
+        val text = when {
+            id.startsWith(PRESET_PREFIX) -> id.removePrefix(PRESET_PREFIX).takeIf { it in PRESETS }?.let(files::readPreset)
+            id.startsWith(USER_PREFIX) -> files.readUser(id.removePrefix(USER_PREFIX))
+            else -> null
+        }
+        return text?.let { patchFromJson(it, knownSources) }
+    }
+
+    /** 新しいパッチとして保存し、その ID を返す。書けなければ null。 */
+    fun add(patch: Patch): String? {
+        val id = USER_PREFIX + UUID.randomUUID()
+        return id.takeIf { overwrite(id, patch) }
+    }
+
+    /** 内蔵プリセットは上書きできない。 */
+    fun overwrite(id: String, patch: Patch): Boolean =
+        id.startsWith(USER_PREFIX) && files.writeUser(id.removePrefix(USER_PREFIX), patch.toJson())
+
+    fun delete(id: String) {
+        if (id.startsWith(USER_PREFIX)) files.deleteUser(id.removePrefix(USER_PREFIX))
+    }
+
+    private fun entry(id: String): PatchEntry? =
+        load(id)?.let { PatchEntry(id, it.name, isPreset = id.startsWith(PRESET_PREFIX)) }
+
+    companion object {
+        private const val PRESET_PREFIX = "preset:"
+        private const val USER_PREFIX = "user:"
+
+        /** 一覧に出す順。先頭が、初めて起動した時に鳴る曲。 */
+        val PRESETS = listOf("neon", "dawn", "rain", "circuit", "drift")
+        val FIRST = PRESET_PREFIX + PRESETS.first()
+    }
+}
+
+class AndroidPatchFiles(private val assets: AssetManager, private val folder: File) : PatchFiles {
+    override fun readPreset(name: String): String =
+        assets.open("presets/$name.json").bufferedReader().use { it.readText() }
+
+    override fun userFiles(): List<String> =
+        folder.list().orEmpty().filter { it.endsWith(SUFFIX) }.map { it.removeSuffix(SUFFIX) }
+
+    override fun readUser(name: String): String? = try {
+        file(name).readFully().decodeToString()
+    } catch (_: IOException) {
+        null
+    }
+
+    override fun writeUser(name: String, text: String): Boolean {
+        folder.mkdirs()
+        val file = file(name)
+        return try {
+            val stream = file.startWrite()
+            try {
+                stream.write(text.encodeToByteArray())
+                file.finishWrite(stream)
+                true
+            } catch (_: IOException) {
+                file.failWrite(stream)
+                false
+            }
+        } catch (_: IOException) {
+            false
+        }
+    }
+
+    override fun deleteUser(name: String) = file(name).delete()
+
+    private fun file(name: String) = AtomicFile(File(folder, name + SUFFIX))
+
+    private companion object {
+        const val SUFFIX = ".json"
+    }
+}

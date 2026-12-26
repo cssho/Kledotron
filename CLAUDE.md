@@ -24,7 +24,8 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 - 音楽ロジックのテスト(PC 上): `cargo test --manifest-path rust/Cargo.toml -p engine-core`
 - Rust の静的チェック: `rust` フォルダで `cargo clippy -p engine-core --all-targets -- -D warnings` と `cargo clippy -p engine-android --target aarch64-linux-android -- -D warnings`
 - 接続中の実機の確認: `adb devices`(ワイヤレスデバッグで接続する)
-- 実機のログ: `adb -s <端末> logcat -s Kledotron`。画面を離れるたびに、音が途切れた回数を `xrunCount` として出す
+- 実機のログ: `adb -s <端末> logcat -s Kledotron`。画面を離れるたびに、音が途切れた回数(`xrunCount`)と、音声処理の負荷の平均と最大を出す
+- プリセットの音量を PC で比べる: `rust` フォルダで `cargo run --release -p engine-core --example render -- ..\app\src\main\assets\presets\neon.json`
 
 必要なもの: Rust(ターゲット `aarch64-linux-android`)、cargo-ndk、NDK 28.2.13676358。
 

@@ -21,6 +21,17 @@ fun tiltForward(x: Float, y: Float, rotation: Int): Float = when (rotation) {
     else -> y
 } / GRAVITY
 
+private const val WEAKEST_DBM = -90f
+private const val STRONGEST_DBM = -35f
+/** 弱い電波の声部も、消えずに薄く鳴らす。 */
+private const val QUIETEST_VOICE = 0.2f
+
+/** 電波の強さ(dBm)を、強い順の声部の音量に直す。 */
+fun chordLevels(dbm: List<Int>): FloatArray = dbm
+    .sortedDescending()
+    .map { ((it - WEAKEST_DBM) / (STRONGEST_DBM - WEAKEST_DBM)).coerceIn(QUIETEST_VOICE, 1f) }
+    .toFloatArray()
+
 /** 0〜1 の値を、静止位置からの動きに直す。 */
 fun contributionOf(value: Float, restsAtCenter: Boolean): Float = if (restsAtCenter) value * 2f - 1f else value
 

@@ -1,44 +1,224 @@
 package io.github.cssho.kledotron.patch
 
+import java.io.File
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** SourceRegistry の ID と同じもの。プリセットが使う ID の書き間違いを見つける。 */
+private val SOURCES = setOf(
+    "macro_1", "macro_2", "macro_3", "touch_x", "touch_y", "tilt_side", "tilt_forward", "shake", "spin",
+    "light", "proximity", "pressure", "magnetic", "wifi_signal", "wifi_scan",
+    "cpu", "thermal", "battery", "memory", "traffic", "load",
+)
+private val PRESET_FOLDER = File("src/main/assets/presets")
+private val TILT = Route("tilt_side", Destination.PAD_BRIGHTNESS)
+
+private class FakeFiles : PatchFiles {
+    val user = mutableMapOf<String, String>()
+    var isFull = false
+
+    override fun readPreset(name: String) = File(PRESET_FOLDER, "$name.json").readText()
+
+    override fun userFiles() = user.keys.toList()
+
+    override fun readUser(name: String) = user[name]
+
+    override fun writeUser(name: String, text: String): Boolean {
+        if (!isFull) user[name] = text
+        return !isFull
+    }
+
+    override fun deleteUser(name: String) {
+        user.remove(name)
+    }
+}
+
+private class FakeOutput : PatchOutput {
+    val amounts = mutableMapOf<Route, Float>()
+    var sound = ""
+    var shownMacros = emptyList<Macro>()
+
+    override fun setSound(json: String): Boolean {
+        if ("broken" in json) return false
+        sound = json
+        return true
+    }
+
+    override fun setAmount(route: Route, amount: Float) {
+        if (amount == 0f) amounts.remove(route) else amounts[route] = amount
+    }
+
+    override fun setMacros(macros: List<Macro>) {
+        shownMacros = macros
+    }
+}
+
+private class FakeState(override var patch: String? = null, override var entryId: String? = null) : LastState
+
 class PatchTest {
-    private val tiltToBrightness = Route("tilt_side", Destination.BRIGHTNESS)
-    private val known = setOf("tilt_side", "touch_x", "touch_y", "shake")
+    private val files = FakeFiles()
+    private val output = FakeOutput()
+    private val state = FakeState()
 
-    @Test
-    fun connectChangeAndDisconnect() {
-        val connected = Patch().with(tiltToBrightness, 0.5f).with(Route("tilt_side", Destination.TEMPO), 0.2f)
-        assertEquals(2, connected.countFrom("tilt_side"))
-        // 同じ組をもう一度つなぐと、増えずに量が変わる。
-        val changed = connected.with(tiltToBrightness, -3f)
-        assertEquals(2, changed.countFrom("tilt_side"))
-        assertEquals(-1f, changed.connections[tiltToBrightness])
-        assertEquals(1, changed.without(tiltToBrightness).countFrom("tilt_side"))
+    private fun holder() = PatchHolder(PatchLibrary(files, SOURCES), state, output, SOURCES)
+
+    private fun assertOutputMatches(patch: Patch) {
+        assertEquals(patch.connections, output.amounts)
+        assertEquals(patch.sound, output.sound)
+        assertEquals(patch.macros, output.shownMacros)
     }
 
     @Test
-    fun savedPatchComesBackUnchanged() {
-        for (patch in listOf(Patch(), Patch.INITIAL, Patch.INITIAL.with(tiltToBrightness, -0.35f))) {
-            assertEquals(patch, patchFromJson(patch.toJson(), known))
+    fun everyPresetIsListedAndFullyUnderstood() {
+        assertEquals(PatchLibrary.PRESETS.toSet(), PRESET_FOLDER.list()!!.map { it.removeSuffix(".json") }.toSet())
+        for (file in PatchLibrary.PRESETS) {
+            val text = files.readPreset(file)
+            val patch = checkNotNull(patchFromJson(text, SOURCES)) { file }
+            assertEquals(file, JSONObject(text).getJSONArray("connections").length(), patch.connections.size)
+            assertEquals(file, 3, patch.macros.size)
+            for (macro in 1..3) assertTrue("$file macro $macro", patch.countFrom("macro_$macro") > 0)
+            assertEquals("$file uses proximity", 0, patch.countFrom("proximity"))
+            assertEquals(file, patch, patchFromJson(patch.toJson(), SOURCES))
         }
     }
 
     @Test
-    fun unknownItemsAreSkipped() {
-        val json = """{"version":1,"connections":[
-            {"source":"tilt_side","destination":"brightness","amount":0.5},
-            {"source":"future","destination":"pitch","amount":0.5},
+    fun brokenDataIsRejectedAndUnknownItemsAreSkipped() {
+        for (json in listOf("", "{", "[]", """{"version":2,"name":"a"}""", """{"sound":{},"connections":[]}""")) {
+            assertNull(json, patchFromJson(json, SOURCES))
+        }
+        val json = """{"version":2,"name":"a","sound":{},"connections":[
+            {"source":"tilt_side","destination":"pad_brightness","amount":3},
+            {"source":"future","destination":"tempo","amount":0.5},
             {"source":"shake","destination":"future","amount":0.5}]}"""
-        assertEquals(Patch(mapOf(tiltToBrightness to 0.5f)), patchFromJson(json, known))
+        assertEquals(mapOf(TILT to 1f), patchFromJson(json, SOURCES)?.connections)
     }
 
     @Test
-    fun brokenDataIsRejected() {
-        for (json in listOf("", "{", "[]", """{"connections":[{"source":"shake"}]}""")) {
-            assertNull(json, patchFromJson(json, known))
+    fun connectionsCanBeAddedChangedAndRemoved() {
+        val holder = holder()
+        val before = holder.patch
+        val spin = Route("spin", Destination.TEMPO)
+        holder.connect(spin, 0.5f)
+        holder.connect(spin, -3f)
+        assertEquals(-1f, holder.patch.connections[spin])
+        assertEquals(1, holder.patch.countFrom("spin", Section.GLOBAL))
+        assertTrue(holder.isModified)
+        assertOutputMatches(holder.patch)
+        holder.disconnect(spin)
+        assertEquals(before, holder.patch)
+        assertFalse(holder.isModified)
+        assertOutputMatches(before)
+    }
+
+    @Test
+    fun switchingReplacesEverything() {
+        val holder = holder()
+        for (entry in holder.entries + holder.entries.first()) {
+            assertTrue(holder.select(entry.id))
+            assertEquals(entry.name, holder.patch.name)
+            assertFalse(holder.isModified)
+            assertOutputMatches(holder.patch)
         }
+    }
+
+    @Test
+    fun lastStateSurvivesRestart() {
+        val first = holder()
+        first.select("preset:rain")
+        first.connect(TILT, -0.35f)
+        first.setMacroPosition(1, 0.8f)
+        first.saveLastState()
+        val second = holder()
+        assertEquals(first.patch, second.patch)
+        assertEquals("preset:rain", second.currentId)
+        assertTrue(second.isModified)
+        assertOutputMatches(first.patch)
+    }
+
+    @Test
+    fun turningAMacroIsNotAnUnsavedChange() {
+        val holder = holder()
+        holder.setMacroPosition(0, 1f)
+        assertFalse(holder.isModified)
+        assertEquals(1f, holder.patch.macros[0].position)
+    }
+
+    @Test
+    fun savingRenamingAndDeleting() {
+        val holder = holder()
+        assertFalse(holder.canOverwrite)
+        assertFalse(holder.overwrite())
+        holder.connect(TILT, 0.9f)
+        assertTrue(holder.saveAs("わたしの曲"))
+        val id = checkNotNull(holder.currentId)
+        assertFalse(holder.isModified)
+        assertTrue(holder.canOverwrite)
+        assertEquals("わたしの曲", holder.entries.last().name)
+
+        holder.connect(TILT, 0.1f)
+        assertTrue(holder.overwrite())
+        assertTrue(holder.rename(id, "新しい名前"))
+        holder.select(PatchLibrary.FIRST)
+        assertTrue(holder.select(id))
+        assertEquals("新しい名前", holder.patch.name)
+        assertEquals(0.1f, holder.patch.connections[TILT])
+
+        val playing = holder.patch
+        holder.delete(id)
+        assertEquals(playing, holder.patch)
+        assertTrue(holder.isModified)
+        assertFalse(holder.canOverwrite)
+        assertTrue(holder.entries.all { it.isPreset })
+        assertFalse(holder.select(id))
+        assertTrue(holder().isModified)
+    }
+
+    @Test
+    fun failedSaveKeepsTheChangeUnsaved() {
+        val holder = holder()
+        holder.connect(TILT, 0.9f)
+        files.isFull = true
+        assertFalse(holder.saveAs("a"))
+        assertTrue(holder.isModified)
+        assertEquals(PatchLibrary.FIRST, holder.currentId)
+    }
+
+    @Test
+    fun brokenLastStateFallsBackToTheFirstPreset() {
+        val brokenSound = """{"version":2,"name":"a","sound":{"broken":1},"connections":[]}"""
+        for (json in listOf("{", "", brokenSound)) {
+            state.patch = json
+            val holder = holder()
+            assertEquals("ネオン", holder.patch.name)
+            assertFalse(holder.isModified)
+            assertOutputMatches(holder.patch)
+        }
+    }
+
+    private fun version1(vararg items: String) = """{"version":1,"connections":[${items.joinToString()}]}"""
+
+    @Test
+    fun version1ConnectionsAreInherited() {
+        val initial = arrayOf(
+            """{"source":"touch_x","destination":"pitch","amount":1}""",
+            """{"source":"touch_y","destination":"brightness","amount":1}""",
+            """{"source":"shake","destination":"density","amount":1}""",
+        )
+        state.patch = version1(*initial, """{"source":"tilt_side","destination":"brightness","amount":0.5}""")
+        val holder = holder()
+        assertEquals(4, holder.patch.connections.size)
+        assertEquals(0.5f, holder.patch.connections[Route("tilt_side", Destination.ARP_BRIGHTNESS)])
+        assertTrue(holder.isModified)
+        assertNotNull(patchFromJson(state.patch!!, SOURCES))
+
+        // 何も変えていなかった人には、新しいプリセットをそのまま聴かせる。
+        state.patch = version1(*initial)
+        assertFalse(holder().isModified)
     }
 }

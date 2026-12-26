@@ -71,14 +71,18 @@ fun MainScreen(
             Header(isPlaying, hasError, onToggle)
             Tabs(page, onSelect = { page = it })
             when (page) {
-                Page.PLAY -> if (isWide) {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Meters(sources, frame, onEnableWifiScan, Modifier.weight(3f))
-                        XyPad(sources.touchX, sources.touchY, Modifier.weight(2f).fillMaxHeight())
+                Page.PLAY -> {
+                    PatchPicker(patchHolder)
+                    MacroKnobs(sources.macros, patchHolder)
+                    if (isWide) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Meters(sources, frame, onEnableWifiScan, Modifier.weight(3f))
+                            XyPad(sources.touchX, sources.touchY, Modifier.weight(2f).fillMaxHeight())
+                        }
+                    } else {
+                        Meters(sources, frame, onEnableWifiScan, Modifier.weight(1f))
+                        XyPad(sources.touchX, sources.touchY, Modifier.fillMaxWidth().height(padHeight))
                     }
-                } else {
-                    Meters(sources, frame, onEnableWifiScan, Modifier.weight(1f))
-                    XyPad(sources.touchX, sources.touchY, Modifier.fillMaxWidth().height(padHeight))
                 }
                 Page.CONNECT -> ConnectScreen(sources, patchHolder, frame, isWide, Modifier.weight(1f))
             }
@@ -131,7 +135,7 @@ private fun Meters(sources: SourceRegistry, frame: LongState, onEnableWifiScan: 
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(sources.all) { source -> SourceMeter(source, frame, onEnableWifiScan) }
+        items(sources.metered) { source -> SourceMeter(source, frame, onEnableWifiScan) }
     }
 }
 
