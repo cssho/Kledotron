@@ -17,8 +17,10 @@ class ModulationTest {
 
     @Test
     fun aLinkShowsItsLargestMovement() {
-        assertEquals(0.4f, patch.linkLevel("a", Section.PAD, -0.5f), 1e-6f)
-        assertEquals(0f, patch.linkLevel("a", Section.GLOBAL, 1f), 0f)
+        // 量がマイナスの送り先は、ソースと逆に動く。
+        assertEquals(0.4f, patch.linkMovement("a", Section.PAD, -0.5f), 1e-6f)
+        assertEquals(-0.8f, patch.linkMovement("a", Section.PAD, 1f), 1e-6f)
+        assertEquals(0f, patch.linkMovement("a", Section.GLOBAL, 1f), 0f)
     }
 
     @Test

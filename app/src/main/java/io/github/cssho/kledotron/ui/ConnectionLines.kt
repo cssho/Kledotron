@@ -16,19 +16,26 @@ import io.github.cssho.kledotron.patch.Patch
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Route
 import io.github.cssho.kledotron.patch.Section
-import io.github.cssho.kledotron.patch.linkLevel
+import io.github.cssho.kledotron.patch.linkMovement
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.withSign
 
 private val LineWidth = 1.25.dp
 private val DotGap = 44.dp
 private val Corner = 5.dp
 /** 動いていない接続の明るさ。 */
 private const val QUIET = 0.13f
+/** 灰色の線と受け口の枠は、光の広がりを狭くして、芯を見せる。 */
+const val MERGED_HALO = 0.45f
+val MergedColor = Color(0xFFC4C4C4)
+val MergedWidth = 1.25.dp
+/** これより小さい動きには、向きを付けない。 */
+private const val LEAST_MOVEMENT = 0.01f
 private const val SMOOTHING_SECONDS = 0.12f
 private const val LONGEST_GAP_SECONDS = 0.25f
 
@@ -44,8 +51,9 @@ private class LineMotion {
     fun advance(nowNanos: Long) {
         seconds = ((nowNanos - lastNanos) / 1e9f).coerceIn(0f, LONGEST_GAP_SECONDS)
         lastNanos = nowNanos
+        if (levels.isEmpty()) return
         // 大きく動いているほど、速く流れる。
-        travelledDp = (travelledDp + (20f + 170f * (levels.values.maxOrNull() ?: 0f)) * seconds) % DotGap.value
+        travelledDp = (travelledDp + (20f + 170f * levels.values.maxOf(::abs)) * seconds) % DotGap.value
     }
 
     fun level(key: Any, target: Float, isAnimated: Boolean): Float {
@@ -57,16 +65,26 @@ private class LineMotion {
     fun offset(density: Density) = with(density) { travelledDp.dp.toPx() }
 }
 
-/** @param before この線より手前までの長さ。粒の間隔を、枝分かれの前後でそろえるのに使う。 */
-private fun GlowScope.glowPath(points: List<Offset>, color: Color, level: Float, motion: LineMotion, before: Float) {
+/**
+ * プラスの動きは明るい粒、マイナスの動きは暗い切れ目を流して見分ける。
+ *
+ * @param movement 動きの大きさと向き(-1〜1)。
+ * @param before この線より手前までの長さ。粒の間隔を、枝分かれの前後でそろえるのに使う。
+ */
+private fun GlowScope.glowPath(points: List<Offset>, color: Color, movement: Float, motion: LineMotion, before: Float) {
     // 小さな動きも見分けられるように、暗い側を持ち上げる。
-    val light = level.pow(0.6f)
-    val gap = with(scope) { DotGap.toPx() }
+    val light = abs(movement).pow(0.6f)
+    // 切れ目は細かく並べて、破線に見せる。
+    val gap = with(scope) { DotGap.toPx() } / if (movement < 0f) 3 else 1
     var travelled = before
     for (i in 1 until points.size) {
         val a = points[i - 1]
         val b = points[i]
-        val flow = if (level > 0.01f) Flow(motion.offset(scope) - travelled, gap, light) else null
+        val flow = if (abs(movement) > LEAST_MOVEMENT) {
+            Flow(motion.offset(scope) - travelled, gap, light, isDark = movement < 0f)
+        } else {
+            null
+        }
         line(a, b, color, QUIET + (1f - QUIET) * light, LineWidth, flow)
         travelled += (b - a).getDistance()
     }
@@ -91,16 +109,20 @@ private class PlayMotion {
         levels[link] = before + (target - before) * rate
     }
 
-    fun levelOf(route: LineRoute): Float {
-        var level = 0f
-        for (i in route.links.indices) level = maxOf(level, levels[route.links[i]] ?: 0f)
-        return level
+    /** 束ねた中で、一番大きい動き。 */
+    fun movementOf(route: LineRoute): Float {
+        var largest = 0f
+        for (i in route.links.indices) {
+            val movement = levels[route.links[i]] ?: 0f
+            if (abs(movement) > abs(largest)) largest = movement
+        }
+        return largest
     }
 
     /** 粒の速さは、その線の中で一番大きい動きに合わせる。 */
-    fun track(route: LineRoute, level: Float): LineMotion {
+    fun track(route: LineRoute, movement: Float): LineMotion {
         val motion = tracks.getOrPut(route.track) { LineMotion() }
-        motion.level(route, level, isAnimated = false)
+        motion.level(route, movement, isAnimated = false)
         return motion
     }
 }
@@ -129,21 +151,32 @@ fun PlayLines(
         motion.advance(animationFrame.longValue)
         for (link in links) {
             val contribution = if (isPlaying) byId.getValue(link.sourceId).contribution else 0f
-            motion.move(link, holder.patch.linkLevel(link.sourceId, link.section, contribution))
+            val movement = holder.patch.linkMovement(link.sourceId, link.section, contribution)
+            // 送り先ごとに上げ下げが違うことがあるので、ここではソースが動いた向きを見せる。
+            motion.move(link, abs(movement).withSign(contribution))
         }
         for (route in layout.routes) {
-            val level = motion.levelOf(route)
-            glowPath(route.points, route.color, level, motion.track(route, level), route.before)
+            val movement = motion.movementOf(route)
+            if (route.origin == null) {
+                mergedPath(route.points, abs(movement))
+            } else {
+                glowPath(route.points, route.origin.color, movement, motion.track(route, movement), route.before)
+            }
         }
         for (joint in layout.joints) {
-            val strength = QUIET + (1f - QUIET) * motion.levelOf(joint).pow(0.6f)
-            dot(joint.points.first(), with(scope) { 2.dp.toPx() }, joint.color, strength)
+            val strength = QUIET + (1f - QUIET) * abs(motion.movementOf(joint)).pow(0.6f)
+            dot(joint.points.first(), with(scope) { 2.dp.toPx() }, joint.origin?.color ?: MergedColor, strength)
         }
     }
 }
 
-/** 受け口の手前で束ねた線は、色を混ぜず、控えめな灰色にする。 */
-private val LineRoute.color get() = origin?.color ?: QuietText
+/** 受け口の手前で束ねた線。いろいろな動きが混ざるので、色も向きも付けない。 */
+private fun GlowScope.mergedPath(points: List<Offset>, level: Float) {
+    val strength = QUIET + (1f - QUIET) * level.pow(0.6f)
+    for (i in 1 until points.size) {
+        line(points[i - 1], points[i], MergedColor, strength, MergedWidth, halo = MERGED_HALO)
+    }
+}
 
 /** 描き直すきっかけになる値を読む。止めている間は [animationFrame] が進まないので、描き直しも起きない。 */
 private fun watch(isPlaying: Boolean, frame: LongState, animationFrame: LongState) {
@@ -205,13 +238,18 @@ fun ConnectLines(
         watch(isPlaying, frame, animationFrame)
         motion.advance(animationFrame.longValue)
         val contribution = if (isPlaying) source.contribution else 0f
-        for ((target, points) in paths) {
-            val level = when (target) {
-                is Destination -> abs(contribution * (holder.patch.connections[Route(source.id, target)] ?: 0f))
-                is Section -> holder.patch.linkLevel(source.id, target, contribution)
+        // 量の符号も含めた、送り先が実際に動く向きを見せる。
+        val movements = paths.map { (target, points) ->
+            val movement = when (target) {
+                is Destination -> contribution * (holder.patch.connections[Route(source.id, target)] ?: 0f)
+                is Section -> holder.patch.linkMovement(source.id, target, contribution)
                 else -> 0f
             }
-            glowPath(points, source.origin.color, motion.level(target, level, animationFrame.longValue != 0L), motion, 0f)
+            points to motion.level(target, movement, animationFrame.longValue != 0L)
+        }
+        // 重なる所では、大きい動きを上に見せる。
+        for ((points, movement) in movements.sortedBy { abs(it.second) }) {
+            glowPath(points, source.origin.color, movement, motion, 0f)
         }
     }
 }

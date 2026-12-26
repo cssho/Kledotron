@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -34,14 +35,30 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** 線の上を流れる光の粒。[offset] は線の始点から最初の粒までの距離(px)。 */
-class Flow(val offset: Float, val gap: Float, val strength: Float)
+/**
+ * 線の上を流れる光の粒。[GlowCanvas] の `isLayered` を付けた所だけで使える。
+ *
+ * @param offset 線の始点から最初の粒までの距離(px)。
+ * @param isDark 光の粒の代わりに、線の切れ目を流す。
+ */
+class Flow(val offset: Float, val gap: Float, val strength: Float, val isDark: Boolean = false)
 
-/** 発光する図形を描く。`strength` は明るさ(0〜1)。 */
+/** 発光する図形を描く。`strength` は明るさ(0〜1)、`halo` は光の広がりの倍率。 */
 interface GlowScope {
     val scope: DrawScope
 
-    fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp = 1.5.dp, flow: Flow? = null)
+    fun line(
+        a: Offset,
+        b: Offset,
+        color: Color,
+        strength: Float,
+        width: Dp = 1.5.dp,
+        flow: Flow? = null,
+        halo: Float = 1f,
+    )
+
+    /** 描く場所いっぱいの、角の丸い枠。 */
+    fun frame(corner: Dp, color: Color, strength: Float, width: Dp, halo: Float = 1f)
 
     /** 角度は度。3 時の方向が 0 で、時計回り。 */
     fun arc(center: Offset, radius: Float, start: Float, sweep: Float, color: Color, strength: Float, width: Dp = 2.5.dp)
@@ -113,15 +130,13 @@ private class BlurRefresh {
 private open class StrokeGlow(override val scope: DrawScope, private val isBlurred: Boolean) : GlowScope {
     private fun DrawScope.widthOf(width: Dp) = width.toPx() * if (isBlurred) 3.5f else 1f
 
-    override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?) = with(scope) {
-        drawLine(color, a, b, widthOf(width), StrokeCap.Round, alpha = strength, blendMode = BlendMode.Lighten)
-        if (flow == null) return@with
-        val length = (b - a).getDistance()
-        var at = flow.offset.mod(flow.gap)
-        while (at < length) {
-            drawCircle(color, widthOf(width), a + (b - a) * (at / length), alpha = flow.strength)
-            at += flow.gap
+    override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?, halo: Float) =
+        with(scope) {
+            drawLine(color, a, b, widthOf(width), StrokeCap.Round, alpha = strength, blendMode = BlendMode.Lighten)
         }
+
+    override fun frame(corner: Dp, color: Color, strength: Float, width: Dp, halo: Float) = with(scope) {
+        drawRoundRect(color, cornerRadius = CornerRadius(corner.toPx()), style = Stroke(widthOf(width)), alpha = strength)
     }
 
     override fun arc(center: Offset, radius: Float, start: Float, sweep: Float, color: Color, strength: Float, width: Dp) =
@@ -141,46 +156,104 @@ private open class StrokeGlow(override val scope: DrawScope, private val isBlurr
 
 /** 線の下に、薄い太線を重ねて光に見せる。重い合成方法は使わない。 */
 private class LayeredGlow(scope: DrawScope) : StrokeGlow(scope, isBlurred = false) {
-    override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?) = with(scope) {
+    private fun haloWidth(i: Int, core: Float, halo: Float) = core * (1f + (HaloWidths[i] - 1f) * halo)
+
+    override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?, halo: Float) =
+        with(scope) {
+            val core = width.toPx()
+            for (i in HaloWidths.indices) {
+                drawLine(color, a, b, haloWidth(i, core, halo), alpha = strength * HaloStrengths[i])
+            }
+            drawLine(color, a, b, core, StrokeCap.Round, alpha = strength)
+            if (flow != null) drawFlow(a, b, color, core, flow)
+        }
+
+    private fun DrawScope.drawFlow(a: Offset, b: Offset, color: Color, core: Float, flow: Flow) {
+        val length = (b - a).getDistance()
+        if (length <= 0f) return
+        val direction = (b - a) / length
+        var at = flow.offset.mod(flow.gap)
+        if (flow.isDark) {
+            // 背景と同じ黒で切る。隣の線は切らない太さにする。
+            val half = flow.gap * DARK_RATIO / 2
+            at -= flow.gap
+            while (at - half < length) {
+                val from = (at - half).coerceIn(0f, length)
+                val to = (at + half).coerceIn(0f, length)
+                if (to > from) drawLine(Color.Black, a + direction * from, a + direction * to, core * 4f, alpha = 0.9f)
+                at += flow.gap
+            }
+        } else {
+            while (at < length) {
+                val center = a + direction * at
+                drawCircle(color, core * 3f, center, alpha = flow.strength * 0.25f)
+                drawCircle(color, core * 1.3f, center, alpha = flow.strength)
+                at += flow.gap
+            }
+        }
+    }
+
+    override fun frame(corner: Dp, color: Color, strength: Float, width: Dp, halo: Float) = with(scope) {
+        val radius = CornerRadius(corner.toPx())
         val core = width.toPx()
         for (i in HaloWidths.indices) {
-            drawLine(color, a, b, core * HaloWidths[i], alpha = strength * HaloStrengths[i])
+            val stroke = Stroke(haloWidth(i, core, halo))
+            drawRoundRect(color, cornerRadius = radius, style = stroke, alpha = strength * HaloStrengths[i])
         }
-        drawLine(color, a, b, core, StrokeCap.Round, alpha = strength)
-        if (flow == null) return@with
-        val length = (b - a).getDistance()
-        var at = flow.offset.mod(flow.gap)
-        while (at < length) {
-            val center = a + (b - a) * (at / length)
-            drawCircle(color, core * 3f, center, alpha = flow.strength * 0.25f)
-            drawCircle(color, core * 1.3f, center, alpha = flow.strength)
-            at += flow.gap
-        }
+        drawRoundRect(color, cornerRadius = radius, style = Stroke(core), alpha = strength)
     }
 }
 
+/** 線の切れ目が、間隔の中で占める割合。 */
+private const val DARK_RATIO = 0.38f
 private val HaloWidths = floatArrayOf(9f, 6f, 3.5f)
 private val HaloStrengths = floatArrayOf(0.07f, 0.1f, 0.18f)
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class ShaderGlow(override val scope: DrawScope) : GlowScope {
-    override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?) {
+    override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?, halo: Float) {
         val half = with(scope) { width.toPx() } / 2
-        capsule(a, b, half, color, strength, flow)
+        capsule(a, b, half, color, strength, flow, halo)
+    }
+
+    override fun frame(corner: Dp, color: Color, strength: Float, width: Dp, halo: Float) {
+        val half = with(scope) { width.toPx() } / 2
+        val haloPx = scope.haloPx() * halo
+        val reach = half + haloPx * 6
+        val size = scope.size
+        with(Shaders.frame) {
+            setFloatUniform("halfSize", size.width / 2, size.height / 2)
+            setFloatUniform("corner", with(scope) { corner.toPx() })
+            setFloatUniform("halfWidth", half)
+            setFloatUniform("halo", haloPx)
+            setFloatUniform("strength", strength)
+            setColorUniform("color", color.toArgb())
+        }
+        fill(Shaders.frame, -reach, -reach, size.width + reach, size.height + reach)
     }
 
     override fun dot(center: Offset, radius: Float, color: Color, strength: Float) =
-        capsule(center, center, radius, color, strength, flow = null)
+        capsule(center, center, radius, color, strength, flow = null, halo = 1f)
 
-    private fun capsule(a: Offset, b: Offset, half: Float, color: Color, strength: Float, flow: Flow?) {
-        val reach = half + scope.haloPx() * 6
+    private fun capsule(
+        a: Offset,
+        b: Offset,
+        half: Float,
+        color: Color,
+        strength: Float,
+        flow: Flow?,
+        halo: Float,
+    ) {
+        val haloPx = scope.haloPx() * halo
+        val reach = half + haloPx * 6
         with(Shaders.line) {
             setFloatUniform("a", a.x, a.y)
             setFloatUniform("b", b.x, b.y)
             setFloatUniform("halfWidth", half)
-            setFloatUniform("halo", scope.haloPx())
+            setFloatUniform("halo", haloPx)
             setFloatUniform("strength", strength)
             setFloatUniform("flow", flow?.offset ?: 0f, flow?.gap ?: 1f, flow?.strength ?: 0f)
+            setFloatUniform("isDark", if (flow?.isDark == true) 1f else 0f)
             setColorUniform("color", color.toArgb())
         }
         fill(Shaders.line, min(a.x, b.x) - reach, min(a.y, b.y) - reach, max(a.x, b.x) + reach, max(a.y, b.y) + reach)
@@ -251,6 +324,7 @@ private object Shaders {
         uniform float2 a;
         uniform float2 b;
         uniform float3 flow; // 最初の粒までの距離、間隔、粒の明るさ
+        uniform float isDark; // 1 なら、粒の代わりに切れ目を流す
         half4 main(float2 p) {
             float len = length(b - a);
             float2 direction = len > 0.0 ? (b - a) / len : float2(1.0, 0.0);
@@ -258,9 +332,29 @@ private object Shaders {
             float dist = length(p - a - direction * clamp(along, 0.0, len));
             float toDot = mod(along - flow.x, flow.y);
             toDot = min(toDot, flow.y - toDot);
+            float light = glow(dist) * strength;
+            if (isDark > 0.5) {
+                float cut = flow.y * $DARK_RATIO / 2.0;
+                float gap = 1.0 - smoothstep(cut * 0.7, cut * 1.3, toDot);
+                // 広がった光まで切ると、はしごのように見える。芯の近くだけを切る。
+                float near = 1.0 - smoothstep(halfWidth + halo * 0.4, halfWidth + halo * 1.4, dist);
+                return color * half(min(light, 1.0) * (1.0 - 0.95 * gap * near));
+            }
             float size = halfWidth * 3.0;
             float dots = flow.z * exp(-(toDot * toDot + dist * dist) / (size * size));
-            return color * half(min(glow(dist) * strength + dots, 1.0));
+            return color * half(min(light + dots, 1.0));
+        }
+        """,
+    )
+
+    val frame = RuntimeShader(
+        COMMON + """
+        uniform float2 halfSize;
+        uniform float corner;
+        half4 main(float2 p) {
+            float2 q = abs(p - halfSize) - halfSize + corner;
+            float dist = abs(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner);
+            return color * half(glow(dist) * strength);
         }
         """,
     )

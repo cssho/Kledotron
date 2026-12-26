@@ -41,14 +41,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cssho.kledotron.R
@@ -75,6 +70,8 @@ private val BusHeight = 42.dp
 
 /** 枠の明るさの刻み。これより小さい変化は見えないので、描き直さない。 */
 private const val PORT_STEPS = 50
+/** 何も届いていない受け口の、枠の明るさ。 */
+private const val QUIET_PORT = 0.22f
 
 private enum class Page(@param:StringRes val label: Int) {
     PLAY(R.string.tab_play),
@@ -230,21 +227,20 @@ private fun Ports(
                     (level * PORT_STEPS).roundToInt()
                 }
             }
-            Text(
-                stringResource(section.label),
-                Modifier
-                    .weight(1f)
-                    .anchor(anchors, Part.Port(section))
-                    .drawBehind {
-                        val color = lerp(QuietLine, Color.White, sqrt(level.toFloat() / PORT_STEPS))
-                        drawRoundRect(color, cornerRadius = CornerRadius(8.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-                    }
-                    .padding(vertical = 6.dp),
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                style = MaterialTheme.typography.labelMedium,
-            )
+            Box(Modifier.weight(1f).anchor(anchors, Part.Port(section)), Alignment.Center) {
+                // 入ってくる線と同じ光り方にする。
+                GlowCanvas(changes = { level }, Modifier.matchParentSize(), isLayered = true) {
+                    val strength = QUIET_PORT + (1f - QUIET_PORT) * sqrt(level.toFloat() / PORT_STEPS)
+                    frame(8.dp, MergedColor, strength, MergedWidth, MERGED_HALO)
+                }
+                Text(
+                    stringResource(section.label),
+                    Modifier.padding(vertical = 6.dp),
+                    color = Color.White,
+                    maxLines = 1,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
 }
