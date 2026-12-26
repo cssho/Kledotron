@@ -8,6 +8,7 @@ use crate::pad::Pad;
 use crate::patch::ArpStep;
 use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
+use crate::rain::Rain;
 use crate::reverb::Reverb;
 use crate::{Controls, Destination, ModMatrix, Patch};
 
@@ -25,7 +26,14 @@ const PAD_RANGE_SEMITONES: f32 = 12.0;
 const ARP_RANGE_DEGREES: f32 = 7.0;
 const VOLUME_BOOST: f32 = 0.6;
 const BRIGHTNESS_RANGE_OCTAVES: f32 = 2.5;
-const SEND_BOOST: f32 = 0.5;
+const SEND_BOOST: f32 = 1.0;
+/// アルペジオの送り量を増やすと、くり返しの回数も増える。
+const FEEDBACK_BOOST: f32 = 0.35;
+const MAX_FEEDBACK: f32 = 0.85;
+/// リバーブを深くすると、響きが大きく長くなり、元の音は奥へ下がる。
+const REVERB_BOOST: f32 = 1.6;
+const REVERB_LENGTH_OCTAVES: f32 = 1.2;
+const REVERB_DRY_CUT: f32 = 0.5;
 /// 密度を最小にしても、音が完全にはなくならないようにする。
 const MAX_DROP_PROBABILITY: f32 = 0.9;
 const DEFAULT_PAD_VOICES: usize = 4;
@@ -33,7 +41,10 @@ const DEFAULT_PAD_VOICES: usize = 4;
 /// 拍の頭と、それ以外のアルペジオの強さ。
 const ACCENTED: f32 = 1.0;
 const UNACCENTED: f32 = 0.78;
-const GHOST_HAT: f32 = 0.35;
+/// 密度を上げた時に、オクターブ上の音を重ねる確率。
+const DOUBLE_PROBABILITY: f32 = 0.7;
+/// 密度を上げた時に、休みの所へ足すキック、スネア、ハイハットの確率と強さ。
+const FILLS: [(f32, f32); 3] = [(0.3, 0.6), (0.35, 0.4), (1.0, 0.6)];
 
 /// ソースの値は 50 Hz で届くので、その段差が聞こえない程度にならす。
 const CONTROL_SMOOTHING_SECONDS: f32 = 0.03;
@@ -61,6 +72,7 @@ pub struct Engine {
     pad: Pad,
     arpeggio: Arpeggio,
     percussion: Percussion,
+    rain: Rain,
     delay: Delay,
     reverb: Reverb,
     limiter: Limiter,
@@ -91,6 +103,7 @@ impl Engine {
             pad: Pad::new(sample_rate),
             arpeggio: Arpeggio::new(sample_rate),
             percussion: Percussion::new(sample_rate),
+            rain: Rain::new(sample_rate),
             delay: Delay::new(sample_rate),
             reverb: Reverb::new(sample_rate),
             limiter: Limiter::new(sample_rate),
@@ -183,9 +196,10 @@ impl Engine {
         self.arpeggio
             .control(mix.arp_brightness.value(), self.patch.arp_sound.width);
         self.percussion.control(mix.drum_cutoff.value().exp2());
+        self.rain.control(mix.rain_strength.value());
         self.delay.follow(self.delay_frames());
         self.delay
-            .control(effects.delay_feedback, effects.delay_cutoff);
+            .control(mix.feedback.value(), effects.delay_cutoff);
         let seconds = mix.reverb_seconds.value();
         self.reverb
             .control(seconds, effects.reverb_cutoff, CONTROL_FRAMES);
@@ -207,11 +221,13 @@ impl Engine {
             .arpeggio
             .next_frame()
             .map(|s| s * mix.arp_level.value());
-        let drums = self.percussion.next_sample() * mix.drum_level.value();
+        let hits = self.percussion.next_sample();
+        let rain = self.rain.next_frame().map(|s| s * mix.rain_level.value());
+        let drums = rain.map(|rain| (hits + rain) * mix.drum_level.value());
 
         let send = |pad_send: &Smoothed, arp_send: &Smoothed, drum_send: &Smoothed| {
             [0, 1].map(|i| {
-                pad[i] * pad_send.value() + arp[i] * arp_send.value() + drums * drum_send.value()
+                pad[i] * pad_send.value() + arp[i] * arp_send.value() + drums[i] * drum_send.value()
             })
         };
         let echo = self
@@ -223,7 +239,10 @@ impl Engine {
             *input += echo * 0.25;
         }
         let tail = self.reverb.process(to_reverb);
-        [0, 1].map(|i| pad[i] + arp[i] + drums + echo[i] + tail[i] * mix.reverb_level.value())
+        [0, 1].map(|i| {
+            let dry = pad[i] + arp[i] + drums[i] + echo[i];
+            dry * mix.dry_level.value() + tail[i] * mix.reverb_level.value()
+        })
     }
 
     fn start_patch(&mut self, patch: Patch, step: u64) {
@@ -273,7 +292,7 @@ impl Engine {
 
     fn play_arpeggio(&mut self, position: u64, targets: &Targets) {
         let density = targets.get(Destination::ArpDensity);
-        let chance = self.random.next();
+        let (chance, doubling) = (self.random.next(), self.random.next());
         let written = self.patch.arp[(position % u64::from(self.patch.arp_len)) as usize];
         let is_rest = written.kind == ArpStep::REST;
         let plays = if is_rest {
@@ -301,6 +320,10 @@ impl Engine {
         );
         let velocity = if on_beat { ACCENTED } else { UNACCENTED };
         self.arpeggio.note_on(midi_to_hz(note), velocity, sound);
+        // 休符のない並びでも、密度を上げた違いが分かるようにする。
+        if doubling < density * DOUBLE_PROBABILITY {
+            self.arpeggio.double(midi_to_hz(note), velocity, sound);
+        }
     }
 
     fn play_drums(&mut self, position: u64, targets: &Targets) {
@@ -312,8 +335,11 @@ impl Engine {
             let hit = if velocity > 0.0 {
                 (chance >= -density * MAX_DROP_PROBABILITY).then_some(velocity)
             } else {
-                // 増やす時は、曲の骨組みを変えないようにハイハットだけを足す。
-                (drum == Percussion::HAT && chance < density).then_some(GHOST_HAT)
+                // もともと使わない楽器は足さない。キックは裏拍までにして、骨組みを保つ。
+                let (probability, velocity) = FILLS[drum];
+                let is_used = self.patch.drums[drum].iter().any(|v| *v > 0.0);
+                let fits = drum != Percussion::KICK || position.is_multiple_of(2);
+                (is_used && fits && chance < density * probability).then_some(velocity)
             };
             if let Some(velocity) = hit {
                 self.percussion.hit(drum, velocity, &self.patch.drum_sound);
@@ -346,6 +372,10 @@ struct Mix {
     drum_reverb: Smoothed,
     reverb_level: Smoothed,
     reverb_seconds: Smoothed,
+    dry_level: Smoothed,
+    feedback: Smoothed,
+    rain_level: Smoothed,
+    rain_strength: Smoothed,
     sample_rate: f32,
 }
 
@@ -369,6 +399,10 @@ impl Mix {
             drum_reverb: new(),
             reverb_level: new(),
             reverb_seconds: new(),
+            dry_level: new(),
+            feedback: new(),
+            rain_level: new(),
+            rain_strength: new(),
             sample_rate,
         }
     }
@@ -416,12 +450,22 @@ impl Mix {
         set(&mut self.drum_reverb, send(drums.reverb, D::DrumSend));
 
         let depth = targets.get(D::ReverbDepth);
-        let level = send_amount(patch.effects.reverb_level, depth);
+        let level = if depth < 0.0 {
+            patch.effects.reverb_level * (1.0 + depth)
+        } else {
+            patch.effects.reverb_level + depth * REVERB_BOOST
+        };
+        set(&mut self.dry_level, 1.0 - depth.max(0.0) * REVERB_DRY_CUT);
+        let more_echo = targets.get(D::ArpSend).max(0.0) * FEEDBACK_BOOST;
+        let feedback = (patch.effects.delay_feedback + more_echo).min(MAX_FEEDBACK);
+        set(&mut self.feedback, feedback);
+        set(&mut self.rain_level, drums.rain);
+        set(&mut self.rain_strength, targets.get(D::DrumDensity));
         set(&mut self.reverb_level, REVERB_GAIN * level);
         // 深くすると、大きくなるだけでなく長く残る。
         set(
             &mut self.reverb_seconds,
-            patch.effects.reverb_seconds * (depth * 0.7).exp2(),
+            patch.effects.reverb_seconds * (depth * REVERB_LENGTH_OCTAVES).exp2(),
         );
     }
 
@@ -441,6 +485,10 @@ impl Mix {
             &mut self.drum_reverb,
             &mut self.reverb_level,
             &mut self.reverb_seconds,
+            &mut self.dry_level,
+            &mut self.feedback,
+            &mut self.rain_level,
+            &mut self.rain_strength,
         ] {
             value.advance();
         }

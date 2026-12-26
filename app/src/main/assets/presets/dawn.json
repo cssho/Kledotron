@@ -70,12 +70,13 @@
     {"name": "奥行き", "position": 0.5}
   ],
   "connections": [
+    {"source": "macro_3", "destination": "reverb_depth", "amount": 1.0},
+    {"source": "macro_3", "destination": "pad_send", "amount": 0.6},
+    {"source": "macro_3", "destination": "arp_send", "amount": 0.6},
     {"source": "macro_1", "destination": "pad_brightness", "amount": 0.8},
     {"source": "macro_1", "destination": "arp_brightness", "amount": 0.5},
     {"source": "macro_2", "destination": "arp_density", "amount": 0.9},
     {"source": "macro_2", "destination": "arp_volume", "amount": 0.4},
-    {"source": "macro_3", "destination": "reverb_depth", "amount": 0.8},
-    {"source": "macro_3", "destination": "pad_send", "amount": 0.5},
     {"source": "touch_x", "destination": "arp_pitch", "amount": 1.0},
     {"source": "touch_y", "destination": "pad_brightness", "amount": 0.8},
     {"source": "shake", "destination": "arp_density", "amount": 0.8},

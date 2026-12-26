@@ -62,7 +62,6 @@ pub struct Percussion {
 
 impl Percussion {
     pub const KICK: usize = 0;
-    pub const HAT: usize = 2;
 
     pub fn new(sample_rate: f32) -> Self {
         Self {

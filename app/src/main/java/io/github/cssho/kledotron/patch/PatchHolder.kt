@@ -18,6 +18,9 @@ interface PatchOutput {
 interface LastState {
     var patch: String?
     var entryId: String?
+
+    /** 接続を変えたまま、保存していなかったか。 */
+    var isModified: Boolean
 }
 
 /** 今のパッチ。変更をすぐ音に反映し、最後の状態を保存する。画面のスレッドで使う。 */
@@ -76,6 +79,7 @@ class PatchHolder(
     fun saveLastState() {
         lastState.patch = patch.toJson()
         lastState.entryId = currentId
+        lastState.isModified = isModified
     }
 
     /** 別のパッチに切り替える。今の変更は捨てる。 */
@@ -130,7 +134,10 @@ class PatchHolder(
         val last = if (inherited != null) {
             first.copy(connections = inherited)
         } else {
-            patchFromJson(json, knownSources) ?: return false
+            val stored = patchFromJson(json, knownSources) ?: return false
+            // 何も変えていなければ、アプリの更新で直したプリセットの音を使う。
+            val original = lastState.entryId?.takeUnless { lastState.isModified }?.let(library::load)
+            original?.withPositionsOf(stored) ?: stored
         }
         if (!output.setSound(last.sound)) return false
         currentId = if (inherited != null) PatchLibrary.FIRST else lastState.entryId

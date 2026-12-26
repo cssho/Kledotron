@@ -25,6 +25,13 @@ data class Patch(
     fun countFrom(sourceId: String, section: Section? = null): Int =
         connections.keys.count { it.sourceId == sourceId && (section == null || it.destination.section == section) }
 
+    /** つまみの位置だけを [other] に合わせる。 */
+    fun withPositionsOf(other: Patch) = copy(
+        macros = macros.mapIndexed { index, macro ->
+            macro.copy(position = other.macros.getOrNull(index)?.position ?: macro.position)
+        },
+    )
+
     /** 保存するかどうかを確かめるべき違いがあるか。つまみの位置は演奏で動くので、違いに数えない。 */
     fun differsFrom(other: Patch): Boolean = sound != other.sound || connections != other.connections
 }

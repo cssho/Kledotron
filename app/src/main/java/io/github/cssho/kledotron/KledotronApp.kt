@@ -54,4 +54,8 @@ private class PreferencesState(private val preferences: SharedPreferences) : Las
     override var entryId: String?
         get() = preferences.getString("last_entry", null)
         set(value) = preferences.edit { putString("last_entry", value) }
+
+    override var isModified: Boolean
+        get() = preferences.getBoolean("last_modified", true)
+        set(value) = preferences.edit { putBoolean("last_modified", value) }
 }

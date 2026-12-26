@@ -3,21 +3,56 @@
 //! `cargo run --release -p engine-core --example render -- <パッチの JSON>... [--raw <出力先>]`
 //! `--raw` を付けると、最後のパッチを 48 kHz、32 bit 浮動小数、ステレオで書き出す。
 
-use engine_core::{Controls, Engine, Patch};
+use engine_core::{Controls, Destination, Engine, Patch};
 use std::time::Instant;
 
 const RATE: usize = 48_000;
 const SECONDS: usize = 60;
+/// `Destination` の番号の順に並べた、パッチの中での名前。
+const DESTINATIONS: [&str; Destination::ALL.len()] = [
+    "pad_pitch",
+    "pad_volume",
+    "pad_brightness",
+    "pad_density",
+    "pad_send",
+    "arp_pitch",
+    "arp_volume",
+    "arp_brightness",
+    "arp_density",
+    "arp_send",
+    "drum_volume",
+    "drum_brightness",
+    "drum_density",
+    "drum_send",
+    "tempo",
+    "reverb_depth",
+];
 
-fn render(patch: &Patch) -> (Vec<f32>, f32) {
-    let controls = Controls::new();
+/// マクロを端まで回した状態にする。
+fn turn_macro(controls: &Controls, json: &serde_json::Value, source: &str, position: f32) {
+    controls.matrix.set_contribution(0, position);
+    for item in json["connections"].as_array().into_iter().flatten() {
+        if item["source"] == source {
+            let name = item["destination"].as_str().unwrap_or_default();
+            let index = DESTINATIONS.iter().position(|d| *d == name);
+            let destination = index.and_then(Destination::from_index);
+            controls.matrix.set_amount(
+                0,
+                destination.expect("a known destination"),
+                item["amount"].as_f64().unwrap_or(0.0) as f32,
+            );
+        }
+    }
+}
+
+fn render(patch: &Patch, controls: &Controls) -> (Vec<f32>, f32) {
     controls.set_patch(patch);
     let mut engine = Engine::new(RATE as f32);
     engine.set_playing(true);
     let mut out = vec![0.0; RATE * SECONDS * 2];
     let start = Instant::now();
     for block in out.chunks_mut(192 * 2) {
-        engine.render(block, 2, &controls);
+        engine.render(block, 2, controls);
     }
     let load = start.elapsed().as_secs_f32() / SECONDS as f32 * 100.0;
     (out, load)
@@ -42,8 +77,8 @@ fn small_speaker(samples: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-fn report(name: &str, patch: &Patch) -> Vec<f32> {
-    let (out, load) = render(patch);
+fn report(name: &str, patch: &Patch, controls: &Controls) -> Vec<f32> {
+    let (out, load) = render(patch, controls);
     let body = &out[RATE * 2 * 4..];
     let peak = body.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
     let windows: Vec<f32> = body.chunks(RATE).map(|w| db(w.iter().copied())).collect();
@@ -71,7 +106,7 @@ fn main() {
         let json: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
         let patch = Patch::from_json(&json["sound"].to_string()).expect("a valid sound");
         println!("{path}");
-        last = report("  all", &patch);
+        last = report("  all", &patch, &Controls::new());
         // ブロックごとの大きさ。
         for (name, keep) in [("  pad", 0), ("  arpeggio", 1), ("  drums", 2)] {
             let mut solo = patch;
@@ -87,7 +122,14 @@ fn main() {
                     *level = 0.0;
                 }
             }
-            report(name, &solo);
+            report(name, &solo, &Controls::new());
+        }
+        for source in ["macro_1", "macro_2", "macro_3"] {
+            for position in [-1.0, 1.0] {
+                let controls = Controls::new();
+                turn_macro(&controls, &json, source, position);
+                report(&format!("  {source} {position:+}"), &patch, &controls);
+            }
         }
     }
     if let Some(path) = raw.get(1) {

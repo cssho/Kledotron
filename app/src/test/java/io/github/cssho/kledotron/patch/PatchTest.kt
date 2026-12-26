@@ -58,7 +58,9 @@ private class FakeOutput : PatchOutput {
     }
 }
 
-private class FakeState(override var patch: String? = null, override var entryId: String? = null) : LastState
+private class FakeState(override var patch: String? = null, override var entryId: String? = null) : LastState {
+    override var isModified = true
+}
 
 class PatchTest {
     private val files = FakeFiles()
@@ -138,6 +140,19 @@ class PatchTest {
         assertEquals(first.patch, second.patch)
         assertEquals("preset:rain", second.currentId)
         assertTrue(second.isModified)
+        assertOutputMatches(first.patch)
+    }
+
+    @Test
+    fun untouchedPresetFollowsAppUpdates() {
+        val first = holder()
+        first.setMacroPosition(2, 0.9f)
+        first.saveLastState()
+        // 前の版のアプリが残した、今とは違う中身のプリセット。
+        state.patch = first.patch.copy(sound = """{"tempo":61}""", connections = emptyMap()).toJson()
+        val second = holder()
+        assertEquals(first.patch, second.patch)
+        assertFalse(second.isModified)
         assertOutputMatches(first.patch)
     }
 

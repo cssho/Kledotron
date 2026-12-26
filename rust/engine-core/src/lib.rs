@@ -13,6 +13,7 @@ mod pad;
 mod patch;
 mod percussion;
 mod quantizer;
+mod rain;
 mod reverb;
 mod voice;
 
