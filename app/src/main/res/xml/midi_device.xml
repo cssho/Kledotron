@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ほかのアプリから見える MIDI 機器。音を送り出す口が 1 つだけある。 -->
+<devices>
+    <device
+        manufacturer="KLEDOTRON"
+        product="KLEDOTRON">
+        <output-port name="notes" />
+    </device>
+</devices>

@@ -18,17 +18,19 @@ import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.NativeEngine
+import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.ScaleType
 import io.github.cssho.kledotron.patch.TEMPOS
 import io.github.cssho.kledotron.patch.rootName
 import kotlin.math.roundToInt
 
-/** 曲の骨組み(キー、進行、リズム)を編集する画面。 */
+/** 曲の骨組み(キー、進行、リズム)を編集し、MIDI の送り先を選ぶ画面。 */
 @Composable
 fun DetailScreen(
     holder: PatchHolder,
     settings: Settings,
+    midi: MidiOutput,
     isPlaying: Boolean,
     frame: LongState,
     isWide: Boolean,
@@ -44,7 +46,10 @@ fun DetailScreen(
         KeyEditor(holder)
         ProgressionEditor(holder, settings, songStep)
     }
-    val rhythm = @Composable { RhythmEditor(holder, songStep) }
+    val rhythm = @Composable {
+        RhythmEditor(holder, songStep)
+        MidiSection(midi)
+    }
     if (isWide) {
         Row(modifier, Arrangement.spacedBy(24.dp)) {
             ScrollingColumn(Modifier.weight(1f)) { harmony() }

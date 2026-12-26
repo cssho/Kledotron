@@ -30,6 +30,16 @@ object NativeEngine {
     /** 今のテンポで、1 秒に進む 16 分音符の数。 */
     external fun stepsPerSecond(): Float
 
+    /** MIDI の送り先があるか。ある間だけ、鳴らした音を [takeNotes] で読めるようにためておく。 */
+    external fun setSendsNotes(sends: Boolean)
+
+    /**
+     * 鳴らした音を、時刻(System.nanoTime と同じ時計で、耳に届く時)とメッセージの組で書き、組の数を返す。
+     *
+     * 1 つのスレッドだけから呼ぶ。
+     */
+    external fun takeNotes(buffer: LongArray): Int
+
     private external fun takeLoad(): Int
 
     /** 前回読んでからの音の途切れと負荷。負荷は、音を作るのに使える時間に対する割合。 */

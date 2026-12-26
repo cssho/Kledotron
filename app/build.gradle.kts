@@ -16,6 +16,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { compose = true }
@@ -29,6 +30,8 @@ dependencies {
     testImplementation(libs.junit)
     // 単体テストでは Android の org.json が空の実装なので、本物を使う。
     testImplementation(libs.json)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.junit)
 }
 
 /** cargo-ndk で Rust の音声エンジンをビルドする。 */

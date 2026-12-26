@@ -74,6 +74,12 @@
     <string name="track_snare">スネア</string>
     <string name="track_hat">ハイハット</string>
 
+    <string name="midi_title">MIDI の送り先</string>
+    <string name="midi_no_device">USB で MIDI 機器をつなぐと、ここに出ます。</string>
+    <string name="midi_failed">つなげませんでした。切ってから入れ直してください。</string>
+    <string name="midi_app_waiting">同じ端末のほかのアプリからは、MIDI 入力の「KLEDOTRON」として選べます。</string>
+    <string name="midi_app_connected">ほかのアプリが、この音を受け取っています。</string>
+
     <string name="patch_modified">変更あり</string>
     <string name="patch_choose">パッチを選ぶ</string>
     <string name="patch_presets">プリセット</string>

@@ -25,6 +25,8 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 - Rust の静的チェック: `rust` フォルダで `cargo clippy -p engine-core --all-targets -- -D warnings` と `cargo clippy -p engine-android --target aarch64-linux-android -- -D warnings`
 - 接続中の実機の確認: `adb devices`(ワイヤレスデバッグで接続する)
 - 実機のログ: `adb -s <端末> logcat -s Kledotron`。画面を離れるたびに、音が途切れた回数(`xrunCount`)と、音声処理の負荷の平均と最大を出す
+- MIDI 出力を PC で受けて確かめる: 端末の USB の用途を「MIDI」にして、`rust` フォルダで `cargo run --release -p midi-monitor -- "MIDI function" --seconds 30`。引数を省くと、入力の一覧を出す
+- MIDI 機器としての実機テスト: `.\gradlew assembleDebugAndroidTest` の後、テスト用 APK を `adb install -r -t` で入れて `adb shell am instrument -w io.github.cssho.kledotron.test/androidx.test.runner.AndroidJUnitRunner`。**`connectedAndroidTest` は、アプリと保存したパッチを消すので使わない**
 - プリセットの音量を PC で比べる: `rust` フォルダで `cargo run --release -p engine-core --example render -- ..\app\src\main\assets\presets\neon.json`
 
 必要なもの: Rust(ターゲット `aarch64-linux-android`)、cargo-ndk、NDK 28.2.13676358。

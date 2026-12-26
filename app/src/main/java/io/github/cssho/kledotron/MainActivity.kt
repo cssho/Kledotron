@@ -26,6 +26,7 @@ private const val KEY_WANTS_SOUND = "wantsSound"
 class MainActivity : ComponentActivity() {
     private val sources get() = (application as KledotronApp).sources
     private val settings get() = (application as KledotronApp).settings
+    private val midi get() = (application as KledotronApp).midi
     private val patchHolder get() = (application as KledotronApp).patchHolder
 
     /** ユーザーが鳴らしたいかどうか。自分で止めたら、画面に戻っても自動では鳴らさない。 */
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
                     sources = sources,
                     patchHolder = patchHolder,
                     settings = settings,
+                    midi = midi,
                     onToggle = ::toggle,
                     onEnableWifiScan = rememberWifiScanPermissionFlow { sources.restart(sources.wifiScan) },
                 )
@@ -70,12 +72,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         sources.start()
+        midi.start()
         if (wantsSound) NativeEngine.start()
     }
 
     override fun onStop() {
         sources.stop()
         NativeEngine.stop()
+        midi.stop()
         Log.i("Kledotron", NativeEngine.takeReport())
         super.onStop()
     }

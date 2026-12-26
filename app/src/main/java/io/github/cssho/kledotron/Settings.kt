@@ -7,12 +7,22 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 
 private const val OUTSIDE_CHORDS = "outside_chords"
+private const val MIDI_DESTINATIONS = "midi_destinations"
 
 /** パッチには入れない、アプリの設定。 */
 class Settings(private val preferences: SharedPreferences) {
     /** 進行の編集で、スケールの外のコードも選べるようにするか。 */
     var showsOutsideChords by mutableStateOf(preferences.getBoolean(OUTSIDE_CHORDS, false))
         private set
+
+    /** 音を送る MIDI 機器の名前。外した機器も覚えておき、つなぎ直した時にまた送る。 */
+    var midiDestinations: Set<String> = preferences.getStringSet(MIDI_DESTINATIONS, null).orEmpty().toSet()
+        private set
+
+    fun setMidiOn(name: String, isOn: Boolean) {
+        midiDestinations = if (isOn) midiDestinations + name else midiDestinations - name
+        preferences.edit { putStringSet(MIDI_DESTINATIONS, midiDestinations) }
+    }
 
     fun showOutsideChords(shows: Boolean) {
         showsOutsideChords = shows

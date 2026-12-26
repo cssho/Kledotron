@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.cssho.kledotron.audio.NativeEngine
+import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.AndroidPatchFiles
 import io.github.cssho.kledotron.patch.LastState
 import io.github.cssho.kledotron.patch.Macro
@@ -18,6 +19,7 @@ class KledotronApp : Application() {
     // 画面を離れても最後の値とパッチを保つように、アプリ全体で 1 つずつ持つ。
     val sources by lazy { SourceRegistry(this, NativeEngine::setContributions, NativeEngine::setPadVoices) }
     val settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
+    val midi by lazy { MidiOutput(this, settings) }
     val patchHolder by lazy {
         val sourceIds = sources.all.map { it.id }
         PatchHolder(

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
+import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
@@ -87,6 +88,7 @@ fun MainScreen(
     sources: SourceRegistry,
     patchHolder: PatchHolder,
     settings: Settings,
+    midi: MidiOutput,
     onToggle: () -> Unit,
     onEnableWifiScan: () -> Unit,
 ) {
@@ -139,7 +141,15 @@ fun MainScreen(
                     isWide,
                     Modifier.weight(1f),
                 )
-                Page.DETAIL -> DetailScreen(patchHolder, settings, isPlaying, frame, isWide, Modifier.weight(1f))
+                Page.DETAIL -> DetailScreen(
+                    patchHolder,
+                    settings,
+                    midi,
+                    isPlaying,
+                    frame,
+                    isWide,
+                    Modifier.weight(1f),
+                )
             }
         }
     }
