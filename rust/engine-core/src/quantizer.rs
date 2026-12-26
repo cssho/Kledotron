@@ -4,6 +4,8 @@ pub struct Scale(pub &'static [i32]);
 
 impl Scale {
     pub const MINOR_PENTATONIC: Self = Self(&[0, 3, 5, 7, 10]);
+    /// 7 番目の音が半音高い短音階で、`MINOR_PENTATONIC` の代わりに使う。
+    pub const MINOR_WITH_LEADING_TONE: Self = Self(&[0, 3, 5, 7, 11]);
     pub const MAJOR_PENTATONIC: Self = Self(&[0, 2, 4, 7, 9]);
 }
 

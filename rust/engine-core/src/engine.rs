@@ -67,6 +67,8 @@ pub struct Engine {
     next_patch: Option<Patch>,
     key: Key,
     chord: Chord,
+    /// 編集でコードが変わり、まだパッドを鳴らし直していない。
+    is_chord_edited: bool,
     /// 今のパッチが始まったステップ。
     song_start: u64,
     last_arp_index: i32,
@@ -99,6 +101,7 @@ impl Engine {
             next_patch: None,
             key,
             chord,
+            is_chord_edited: false,
             song_start: 0,
             last_arp_index: 0,
             random: Random::new(0x9E37_79B9),
@@ -135,6 +138,11 @@ impl Engine {
         position.rem_euclid(STEPS_PER_BAR as f64) as f32 % STEPS_PER_BAR as f32
     }
 
+    /// 曲の頭から数えた、今のステップ。
+    pub fn song_step(&self) -> u32 {
+        (self.clock.position() - self.song_start as f64).max(0.0) as u32
+    }
+
     /// 1 秒に進む 16 分音符の数。
     pub fn steps_per_second(&self) -> f32 {
         self.clock.steps_per_second() as f32
@@ -149,7 +157,7 @@ impl Engine {
         if self.fade == 0.0 {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
             if let Some(patch) = self.next_patch.take() {
-                self.start_patch(patch, self.clock.next_step());
+                self.take_patch(patch, self.clock.next_step());
             }
             self.mix.each(&self.patch, &targets, Smoothed::jump_to);
             self.tempo.jump_to(targets.get(Destination::Tempo));
@@ -259,7 +267,19 @@ impl Engine {
         })
     }
 
+    fn take_patch(&mut self, patch: Patch, step: u64) {
+        if patch.song != self.patch.song {
+            self.start_patch(patch, step);
+            return;
+        }
+        self.patch = patch;
+        let before = self.chord;
+        (self.key, self.chord) = harmony_at(&patch, (step - self.song_start) / STEPS_PER_BAR);
+        self.is_chord_edited |= self.chord != before;
+    }
+
     fn start_patch(&mut self, patch: Patch, step: u64) {
+        self.is_chord_edited = false;
         self.patch = patch;
         self.song_start = step;
         self.clock
@@ -270,7 +290,7 @@ impl Engine {
     fn play_step(&mut self, step: u64, targets: &Targets) {
         if step.is_multiple_of(STEPS_PER_BEAT) {
             if let Some(patch) = self.next_patch.take() {
-                self.start_patch(patch, step);
+                self.take_patch(patch, step);
             }
         }
         let position = step - self.song_start;
@@ -293,8 +313,9 @@ impl Engine {
                 return;
             }
         }
-        let restrike = !is_new && chance < density;
-        if is_new || restrike {
+        let is_edited = std::mem::take(&mut self.is_chord_edited);
+        let restrike = !is_new && !is_edited && chance < density;
+        if is_new || is_edited || restrike {
             let sound = &self.patch.pad_sound;
             let shift = targets.get(Destination::PadPitch) * PAD_RANGE_SEMITONES;
             let register = (sound.register + shift).round() as i32;
@@ -342,8 +363,8 @@ impl Engine {
 
     fn play_drums(&mut self, position: u64, targets: &Targets) {
         let density = targets.get(Destination::DrumDensity);
-        let index = (position % u64::from(self.patch.drum_len)) as usize;
         for drum in 0..self.patch.drums.len() {
+            let index = (position % u64::from(self.patch.drum_len[drum])) as usize;
             let chance = self.random.next();
             let velocity = self.patch.drums[drum][index];
             let hit = if velocity > 0.0 {
@@ -363,9 +384,9 @@ impl Engine {
 }
 
 fn harmony_at(patch: &Patch, bar: u64) -> (Key, Chord) {
-    let key = Key::new(patch.root, patch.mode as usize);
+    let key = Key::new(patch.root, patch.mode as usize, patch.melody == 1);
     let (step, _) = patch.chord_at(bar);
-    (key, key.chord(step.degree, step.tones as usize))
+    (key, key.chord_for(step))
 }
 
 /// ブロックごとの音量、明るさ、送り量。どれも滑らかに変わる。

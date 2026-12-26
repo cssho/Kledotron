@@ -85,7 +85,13 @@ fn render_with_jumps(
                 .set_contribution(index, if high { 1.0 } else { -1.0 });
         }
         if block % 70 == 0 {
-            controls.set_patch(&patches[block / 70 % 2]);
+            let patch = &patches[block / 70 % 2];
+            // 曲の切り替えと、曲の途中での書き換えを交互に試す。
+            if block / 140 % 2 == 0 {
+                controls.set_patch(patch);
+            } else {
+                controls.edit_patch(patch);
+            }
         }
         controls.set_pad_voices(&[1.0, 0.8, 0.6, 0.4, 0.3, 0.2, 0.1, 0.1][..block / 50 % 8]);
         engine.render(chunk, 2, controls);
@@ -298,4 +304,75 @@ fn bar_position_follows_the_steps_and_restarts_with_a_patch() {
     let calm = 60.0 * 4.0 / 60.0 / RATE;
     assert!(run(&mut engine, 1000, per_frame) <= 1);
     assert_eq!(run(&mut engine, 3000, calm), 0);
+}
+
+/// 1 秒ずつ `seconds` 回鳴らす。`change` は各回の前に呼ぶ。
+fn render_seconds(
+    controls: &Controls,
+    seconds: usize,
+    mut change: impl FnMut(usize, &Engine),
+) -> Vec<f32> {
+    let mut engine = playing_engine(RATE);
+    let mut out = Vec::new();
+    for second in 0..seconds {
+        change(second, &engine);
+        let mut block = vec![0.0; RATE as usize * 2];
+        for part in block.chunks_mut(192 * 2) {
+            engine.render(part, 2, controls);
+        }
+        out.extend(block);
+    }
+    out
+}
+
+#[test]
+fn editing_nothing_changes_nothing() {
+    let plain = render_seconds(&controls(BUSY), 6, |_, _| {});
+    let edited = controls(BUSY);
+    let patch = Patch::from_json(BUSY).unwrap();
+    assert!(plain == render_seconds(&edited, 6, |_, _| edited.edit_patch(&patch)));
+}
+
+#[test]
+fn editing_keeps_the_place_and_switching_restarts() {
+    let steps = |switch: bool| {
+        let controls = controls(BUSY);
+        let edited = Patch::from_json(&BUSY.replace("\"degree\":1", "\"degree\":4")).unwrap();
+        let mut steps = Vec::new();
+        render_seconds(&controls, 6, |second, engine| {
+            steps.push(engine.song_step());
+            match (second, switch) {
+                (3, true) => controls.set_patch(&edited),
+                (3, false) => controls.edit_patch(&edited),
+                _ => {}
+            }
+        });
+        steps
+    };
+    let edited = steps(false);
+    assert!(
+        edited.windows(2).all(|w| (6..=8).contains(&(w[1] - w[0]))),
+        "{edited:?}"
+    );
+    let switched = steps(true);
+    assert_eq!(edited[..4], switched[..4]);
+    assert!(switched[4] < 8, "{switched:?}");
+}
+
+#[test]
+fn an_edited_chord_sounds_from_the_next_beat() {
+    // 1 つのコードが 4 小節(8 秒)続くので、編集しなければパッドは鳴り直さない。
+    let json = r#"{"tempo":120,"chords":[{"degree":1,"tones":3,"bars":4}],
+        "patterns":{"arp":". . . ."},"pad":{"attack":0.01}}"#;
+    let plain = render_seconds(&controls(json), 3, |_, _| {});
+    let edited = controls(json);
+    let patch = Patch::from_json(&json.replace("\"degree\":1", "\"degree\":4")).unwrap();
+    let out = render_seconds(&edited, 3, |second, _| {
+        if second == 1 {
+            edited.edit_patch(&patch);
+        }
+    });
+    let changed = plain.iter().zip(&out).position(|(a, b)| a != b).unwrap() / 2;
+    let beat = RATE as usize / 2;
+    assert!((beat * 2..=beat * 3 + 100).contains(&changed), "{changed}");
 }

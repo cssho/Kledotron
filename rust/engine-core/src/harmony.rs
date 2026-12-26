@@ -1,19 +1,22 @@
 //! キー、コード、和音の配置。全ボイスの音の高さは、必ずここを通って決まる。
 
+use crate::patch::ChordStep;
 use crate::quantizer::{Quantizer, Scale};
 
 pub const MAX_PAD_VOICES: usize = 6;
 pub const MIN_PAD_VOICES: usize = 3;
 const MAX_CHORD_TONES: usize = 5;
 
-/// 長音階を始点だけ変えた 6 つの旋法。並びは `Mode` の名前の順。
-const MODES: [[i32; 7]; 6] = [
+/// 長音階を始点だけ変えた 6 つの旋法と、短音階 2 つ。並びは [`MODE_NAMES`] の順。
+const MODES: [[i32; 7]; 8] = [
     [0, 2, 4, 5, 7, 9, 11],
     [0, 2, 3, 5, 7, 9, 10],
     [0, 1, 3, 5, 7, 8, 10],
     [0, 2, 4, 6, 7, 9, 11],
     [0, 2, 4, 5, 7, 9, 10],
     [0, 2, 3, 5, 7, 8, 10],
+    [0, 2, 3, 5, 7, 8, 11],
+    [0, 2, 3, 5, 7, 9, 11],
 ];
 pub const MODE_NAMES: [&str; MODES.len()] = [
     "ionian",
@@ -22,24 +25,48 @@ pub const MODE_NAMES: [&str; MODES.len()] = [
     "lydian",
     "mixolydian",
     "aeolian",
+    "harmonic_minor",
+    "melodic_minor",
+];
+
+/// スケールに関係なく選べるコード。ルートからの半音数を並べる。
+const QUALITIES: [&[i32]; 9] = [
+    &[0, 4, 7],
+    &[0, 3, 7],
+    &[0, 4, 7, 10],
+    &[0, 4, 7, 11],
+    &[0, 3, 7, 10],
+    &[0, 3, 6, 10],
+    &[0, 3, 6],
+    &[0, 4, 8],
+    &[0, 5, 7],
+];
+pub const QUALITY_NAMES: [&str; QUALITIES.len()] = [
+    "maj", "min", "7", "maj7", "m7", "m7b5", "dim", "aug", "sus4",
 ];
 
 /// ルートと旋法。
 #[derive(Clone, Copy)]
 pub struct Key {
     scale: Quantizer,
-    /// メロディの経過音に使う、どのコードとも合いやすい 5 音。
+    /// メロディの経過音に使う音。
     melody: Quantizer,
 }
 
 impl Key {
     /// `root` は 0(C)〜11(B)、`mode` は [`MODE_NAMES`] の番号。
-    pub fn new(root: i32, mode: usize) -> Self {
+    ///
+    /// `full_melody` でなければ、メロディにはどのコードとも合いやすい 5 音だけを使う。
+    pub fn new(root: i32, mode: usize, full_melody: bool) -> Self {
         let scale = &MODES[mode.min(MODES.len() - 1)];
-        let melody = if scale[2] == 3 {
+        let melody = if full_melody {
+            Scale(scale)
+        } else if scale[2] == 4 {
+            Scale::MAJOR_PENTATONIC
+        } else if scale[6] == 10 {
             Scale::MINOR_PENTATONIC
         } else {
-            Scale::MAJOR_PENTATONIC
+            Scale::MINOR_WITH_LEADING_TONE
         };
         Self {
             scale: Quantizer::new(root, Scale(scale)),
@@ -55,6 +82,29 @@ impl Key {
             *class = self.scale.midi_note(degree + 2 * i as i32).rem_euclid(12);
         }
         Chord { classes, len }
+    }
+
+    /// 進行に書かれたコード。スケールの外の音を含むこともある。
+    pub fn chord_for(&self, step: &ChordStep) -> Chord {
+        let quality = (step.quality as usize)
+            .checked_sub(1)
+            .and_then(|i| QUALITIES.get(i));
+        let Some(intervals) = quality else {
+            let mut chord = self.chord(step.degree, step.tones as usize);
+            for class in &mut chord.classes[..chord.len] {
+                *class = (*class + step.shift).rem_euclid(12);
+            }
+            return chord;
+        };
+        let root = self.scale.midi_note(step.degree) + step.shift;
+        let mut classes = [0; MAX_CHORD_TONES];
+        for (class, interval) in classes.iter_mut().zip(*intervals) {
+            *class = (root + interval).rem_euclid(12);
+        }
+        Chord {
+            classes,
+            len: intervals.len(),
+        }
     }
 
     /// アルペジオの音。`register` 以上で最初のコードトーンから数えて `index` 番目。
@@ -85,7 +135,7 @@ impl Key {
 }
 
 /// コードに含まれる音(オクターブを区別しない)。先頭がルート。
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Chord {
     classes: [i32; MAX_CHORD_TONES],
     len: usize,
@@ -155,19 +205,74 @@ mod tests {
 
     /// すべてのキー、旋法、コードの組を試す。
     fn all_chords() -> impl Iterator<Item = (Key, Chord, i32, usize)> {
+        all_keys().flat_map(|(key, root, mode)| {
+            (0..7).flat_map(move |degree| {
+                (3..=5).map(move |tones| (key, key.chord(degree, tones), root, mode))
+            })
+        })
+    }
+
+    fn all_keys() -> impl Iterator<Item = (Key, i32, usize)> {
         (0..12).flat_map(|root| {
             (0..MODES.len()).flat_map(move |mode| {
-                let key = Key::new(root, mode);
-                (0..7).flat_map(move |degree| {
-                    (3..=5).map(move |tones| (key, key.chord(degree, tones), root, mode))
-                })
+                [false, true].map(|full| (Key::new(root, mode, full), root, mode))
+            })
+        })
+    }
+
+    /// 種類やずらしを指定した、スケールの外の音も含むコード。
+    fn chromatic_chords() -> impl Iterator<Item = (Key, Chord)> {
+        all_keys().flat_map(|(key, ..)| {
+            (0..7 * 3 * (QUALITIES.len() as u32 + 1)).map(move |i| {
+                let step = ChordStep {
+                    degree: (i % 7) as i32,
+                    shift: (i / 7 % 3) as i32 - 1,
+                    quality: i / 21,
+                    tones: 4,
+                    bars: 1,
+                };
+                (key, key.chord_for(&step))
             })
         })
     }
 
     #[test]
+    fn chords_can_leave_the_scale() {
+        let a_minor = Key::new(9, 5, false);
+        let chord = |degree, shift, quality: &str| {
+            let quality = QUALITY_NAMES.iter().position(|q| *q == quality);
+            let chord = a_minor.chord_for(&ChordStep {
+                degree,
+                shift,
+                quality: quality.map_or(0, |i| i as u32 + 1),
+                tones: 3,
+                bars: 1,
+            });
+            chord.classes[..chord.len].to_vec()
+        };
+        assert_eq!(chord(0, 0, ""), [9, 0, 4]); // Am
+        assert_eq!(chord(4, 0, "7"), [4, 8, 11, 2]); // E7
+        assert_eq!(chord(1, -1, "maj7"), [10, 2, 5, 9]); // Bbmaj7
+        assert_eq!(chord(0, 1, ""), [10, 1, 5]); // Bbm
+    }
+
+    #[test]
+    fn melody_never_clashes_with_any_chord() {
+        for (key, chord) in chromatic_chords() {
+            for index in -3..8 {
+                for shift in -8..=8 {
+                    let note = key.melody_note(&chord, 60, index, shift, false);
+                    assert!(!chord.clashes_with(note));
+                    let note = key.melody_note(&chord, 60, index, shift, true);
+                    assert!(chord.contains(note));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn familiar_chords() {
-        let a_minor = Key::new(9, 5);
+        let a_minor = Key::new(9, 5, false);
         assert_eq!(a_minor.chord(0, 3).classes[..3], [9, 0, 4]); // Am
         assert_eq!(a_minor.chord(5, 4).classes[..4], [5, 9, 0, 4]); // Fmaj7
         let (notes, count) = a_minor.chord(0, 3).voicing(60, 4);
@@ -191,7 +296,8 @@ mod tests {
 
     #[test]
     fn voicings_are_clear_and_keep_the_root_in_the_bass() {
-        for (_, chord, ..) in all_chords() {
+        let chords = all_chords().map(|(_, chord, ..)| chord);
+        for chord in chords.chain(chromatic_chords().map(|(_, chord)| chord)) {
             for register in 48..=76 {
                 for voices in 0..9 {
                     let (notes, count) = chord.voicing(register, voices);
@@ -207,12 +313,12 @@ mod tests {
     #[test]
     fn upper_voices_move_by_small_steps() {
         for mode in 0..MODES.len() {
-            let key = Key::new(0, mode);
+            let key = Key::new(0, mode, false);
             for (from, to) in (0..49).map(|i| (i / 7, i % 7)) {
                 let (a, _) = key.chord(from, 4).voicing(60, 4);
                 let (b, _) = key.chord(to, 4).voicing(60, 4);
                 for voice in 1..4 {
-                    assert!((a[voice] - b[voice]).abs() <= 5, "{a:?} -> {b:?}");
+                    assert!((a[voice] - b[voice]).abs() <= 6, "{a:?} -> {b:?}");
                 }
             }
         }

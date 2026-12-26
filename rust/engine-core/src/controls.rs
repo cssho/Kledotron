@@ -22,8 +22,14 @@ impl Controls {
         }
     }
 
+    /// 別の曲に切り替える。次の拍で、曲の頭から始まる。
     pub fn set_patch(&self, patch: &Patch) {
-        self.patch.store(patch);
+        self.patch.store(patch, true);
+    }
+
+    /// 今の曲を書き換える。次の拍から変わり、曲の中での位置はそのまま進む。
+    pub fn edit_patch(&self, patch: &Patch) {
+        self.patch.store(patch, false);
     }
 
     /// パッドの声部ごとの音量(0〜1)。渡した数が声部の数になる。空なら標準の和音に戻る。
@@ -50,8 +56,8 @@ const WORDS: usize = size_of::<Patch>() / size_of::<u32>();
 pub(crate) struct PatchCell {
     version: AtomicU32,
     words: [AtomicU32; WORDS],
-    /// 書く側どうしの順番待ち。音声側は触らない。
-    writer: Mutex<()>,
+    /// これまでに渡した曲の数。書く側どうしの順番待ちを兼ね、音声側は触らない。
+    songs: Mutex<u32>,
 }
 
 impl PatchCell {
@@ -59,17 +65,24 @@ impl PatchCell {
         Self {
             version: AtomicU32::new(0),
             words: [const { AtomicU32::new(0) }; WORDS],
-            writer: Mutex::new(()),
+            songs: Mutex::new(0),
         }
     }
 
-    fn store(&self, patch: &Patch) {
-        let _guard = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+    fn store(&self, patch: &Patch, is_new_song: bool) {
+        let mut songs = self.songs.lock().unwrap_or_else(|e| e.into_inner());
+        if is_new_song {
+            *songs = songs.wrapping_add(1);
+        }
+        let patch = Patch {
+            song: *songs,
+            ..*patch
+        };
         let version = self.version.load(Ordering::Relaxed);
         self.version
             .store(version.wrapping_add(1), Ordering::Relaxed);
         fence(Ordering::Release);
-        let words: &[u32] = bytemuck::cast_slice(bytemuck::bytes_of(patch));
+        let words: &[u32] = bytemuck::cast_slice(bytemuck::bytes_of(&patch));
         for (cell, word) in self.words.iter().zip(words) {
             cell.store(*word, Ordering::Relaxed);
         }
@@ -107,7 +120,7 @@ mod tests {
         let cell = PatchCell::new();
         let mut seen = 0;
         assert_eq!(cell.load_newer(&mut seen), None);
-        cell.store(&Patch::default());
+        cell.store(&Patch::default(), false);
         assert_eq!(cell.load_newer(&mut seen), Some(Patch::default()));
         assert_eq!(cell.load_newer(&mut seen), None);
     }
@@ -122,7 +135,7 @@ mod tests {
         let (cell, done) = (PatchCell::new(), AtomicBool::new(false));
         std::thread::scope(|scope| {
             scope.spawn(|| {
-                (0..200_000).for_each(|i| cell.store(&uniform(i)));
+                (0..200_000).for_each(|i| cell.store(&uniform(i), false));
                 done.store(true, Ordering::Release);
             });
             let (mut seen, mut received) = (0, 0);
@@ -130,7 +143,8 @@ mod tests {
                 let finished = done.load(Ordering::Acquire);
                 if let Some(patch) = cell.load_newer(&mut seen) {
                     let words: &[u32] = bytemuck::cast_slice(bytemuck::bytes_of(&patch));
-                    assert!(words.iter().all(|w| *w == words[0]));
+                    // 最後の 1 語は、書く側が付ける曲の番号。
+                    assert!(words[..WORDS - 1].iter().all(|w| *w == words[0]));
                     received += 1;
                 }
                 if finished {

@@ -1,12 +1,13 @@
 //! 1 曲分の音の設定。JSON から読み、音声側へは固定長の数値の並びとして渡す。
 
-use crate::harmony::MODE_NAMES;
+use crate::harmony::{MODE_NAMES, QUALITY_NAMES};
 use bytemuck::{Pod, Zeroable};
 use serde::Deserialize;
 
 pub const MAX_CHORDS: usize = 8;
 pub const MAX_STEPS: usize = 32;
 pub const DRUMS: usize = 3;
+const MELODY_NAMES: [&str; 2] = ["safe", "scale"];
 const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
@@ -18,17 +19,22 @@ pub struct Patch {
     pub tempo: f32,
     pub root: i32,
     pub mode: u32,
+    /// メロディの経過音に使う音。0 なら安全な 5 音、1 ならスケールの全部。
+    pub melody: u32,
     pub chord_count: u32,
     pub chords: [ChordStep; MAX_CHORDS],
     pub arp_len: u32,
     pub arp: [ArpStep; MAX_STEPS],
-    pub drum_len: u32,
+    /// 楽器ごとの、くり返しの長さ。
+    pub drum_len: [u32; DRUMS],
     /// キック、スネア、ハイハットの順の、ステップごとの強さ。0 は休み。
     pub drums: [[f32; MAX_STEPS]; DRUMS],
     pub pad_sound: PadSound,
     pub arp_sound: ArpSound,
     pub drum_sound: DrumSound,
     pub effects: Effects,
+    /// 何曲目か。`Controls` が付ける。前と同じなら、曲を頭に戻さない。
+    pub(crate) song: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -36,6 +42,10 @@ pub struct Patch {
 pub struct ChordStep {
     /// 0 始まりの度数。
     pub degree: i32,
+    /// ルートを半音でずらす量。
+    pub shift: i32,
+    /// 0 ならスケールの音を重ねる。1 以上なら [`QUALITY_NAMES`] の番号に 1 を足した値。
+    pub quality: u32,
     pub tones: u32,
     pub bars: u32,
 }
@@ -179,6 +189,7 @@ struct SoundJson {
     tempo: f32,
     root: String,
     mode: String,
+    melody: String,
     chords: Vec<ChordJson>,
     patterns: PatternsJson,
     pad: PadSound,
@@ -187,16 +198,23 @@ struct SoundJson {
     effects: Effects,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ChordJson {
     /// 1 始まりの度数。
     degree: i32,
+    /// `quality` がある時は使わない。
     tones: u32,
     bars: u32,
+    /// ルートを半音上げるなら 1、下げるなら -1。
+    #[serde(default)]
+    shift: i32,
+    /// コードの種類。省くと、スケールの音を `tones` 個重ねる。
+    #[serde(default)]
+    quality: Option<String>,
 }
 
-/// 16 分音符ごとの並び。16 か 32 ステップ。
+/// 16 分音符ごとの並び。長さは 1〜32 で、並びごとに違ってよい。
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct PatternsJson {
@@ -214,10 +232,13 @@ impl Default for SoundJson {
             tempo: 100.0,
             root: "A".into(),
             mode: "aeolian".into(),
+            melody: MELODY_NAMES[0].into(),
             chords: vec![ChordJson {
                 degree: 1,
                 tones: 3,
                 bars: 1,
+                shift: 0,
+                quality: None,
             }],
             patterns: PatternsJson {
                 arp: "0 . 1 . 2 . 3 . 2 . 1 . 2 . 1 .".into(),
@@ -237,6 +258,7 @@ impl SoundJson {
         patch.tempo = self.tempo.clamp(40.0, 180.0);
         patch.root = position(&NOTE_NAMES, &self.root)? as i32;
         patch.mode = position(&MODE_NAMES, &self.mode)? as u32;
+        patch.melody = position(&MELODY_NAMES, &self.melody)? as u32;
 
         if !(1..=MAX_CHORDS).contains(&self.chords.len()) {
             return Err(format!("{} chords", self.chords.len()));
@@ -246,11 +268,18 @@ impl SoundJson {
             if !(1..=7).contains(&chord.degree)
                 || !(3..=5).contains(&chord.tones)
                 || !(1..=16).contains(&chord.bars)
+                || !(-1..=1).contains(&chord.shift)
             {
                 return Err("chord out of range".into());
             }
+            let quality = match &chord.quality {
+                Some(name) => position(&QUALITY_NAMES, name)? as u32 + 1,
+                None => 0,
+            };
             *step = ChordStep {
                 degree: chord.degree - 1,
+                shift: chord.shift,
+                quality,
                 tones: chord.tones,
                 bars: chord.bars,
             };
@@ -263,14 +292,9 @@ impl SoundJson {
             &self.patterns.snare,
             &self.patterns.hat,
         ];
-        patch.drum_len = 16;
-        for (row, pattern) in patch.drums.iter_mut().zip(drums) {
-            let len = fill(row, &mut pattern.chars().map(parse_drum_step))?;
-            // 短い並びは、長い並びに合わせてくり返す。
-            if len == 16 {
-                row.copy_within(..16, 16);
-            }
-            patch.drum_len = patch.drum_len.max(len);
+        let rows = patch.drums.iter_mut().zip(&mut patch.drum_len);
+        for ((row, len), pattern) in rows.zip(drums) {
+            *len = fill(row, &mut pattern.chars().map(parse_drum_step))?;
         }
 
         patch.pad_sound = self.pad.clamped();
@@ -298,11 +322,7 @@ fn fill<T>(
         *row.get_mut(len).ok_or("pattern too long")? = step?;
         len += 1;
     }
-    match len {
-        0 | 16 => Ok(16),
-        32 => Ok(32),
-        _ => Err(format!("pattern has {len} steps")),
-    }
+    Ok(if len == 0 { 16 } else { len as u32 })
 }
 
 fn parse_arp_step(token: &str) -> Result<ArpStep, String> {
@@ -351,11 +371,21 @@ mod tests {
             r#"{"chords":[]}"#,
             r#"{"chords":[{"degree":8,"tones":3,"bars":1}]}"#,
             r#"{"chords":[{"degree":1,"tones":3,"bars":0}]}"#,
-            r#"{"patterns":{"kick":"X"}}"#,
+            r#"{"chords":[{"degree":1,"tones":3,"bars":1,"shift":2}]}"#,
+            r#"{"chords":[{"degree":1,"tones":3,"bars":1,"quality":"m9"}]}"#,
+            r#"{"melody":"all"}"#,
+            r#"{"patterns":{"kick":"................................."}}"#,
             r#"{"patterns":{"arp":"a . . . . . . . . . . . . . . ."}}"#,
         ] {
             assert!(Patch::from_json(json).is_err(), "{json}");
         }
+    }
+
+    #[test]
+    fn each_pattern_keeps_its_own_length() {
+        let json = r#"{"patterns":{"arp":"0 1 2","kick":"X...x","snare":"","hat":"o.o.o.o"}}"#;
+        let patch = Patch::from_json(json).unwrap();
+        assert_eq!((patch.arp_len, patch.drum_len), (3, [5, 16, 7]));
     }
 
     #[test]
