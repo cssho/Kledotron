@@ -40,6 +40,10 @@ impl Clock {
         self.next_step as f64 - self.frames_until_step.max(0.0) / self.frames_per_step
     }
 
+    pub fn steps_per_second(&self) -> f64 {
+        self.sample_rate / self.frames_per_step
+    }
+
     /// 1 フレーム進める。ステップの先頭のフレームでだけ、その番号を返す。
     pub fn tick(&mut self) -> Option<u64> {
         let step = (self.frames_until_step <= 0.0).then(|| {

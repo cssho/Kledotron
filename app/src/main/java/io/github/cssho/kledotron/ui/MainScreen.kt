@@ -50,8 +50,6 @@ import kotlinx.coroutines.delay
 
 /** メーターの描き直しは 30 回/秒程度に抑え、電力を使いすぎないようにする。 */
 private const val METER_FRAME_MILLIS = 33L
-/** 流れる動きは、最大 60 回/秒。画面の更新とのずれを見込んで、少し短くする。 */
-private const val ANIMATION_FRAME_NANOS = 1_000_000_000L / 60 - 4_000_000L
 /** 縦画面で、全部のソースが一度に見える列の数。 */
 private const val METER_COLUMNS = 5
 private val NarrowestMeter = 60.dp
@@ -163,7 +161,7 @@ private fun Meters(sources: SourceRegistry, frame: LongState, onEnableWifiScan: 
         val diameter = if (maxWidth > 480.dp && maxHeight > 400.dp) LargeDial else SmallDial
         val columns = (maxWidth / widest).toInt().coerceIn(2, METER_COLUMNS)
         // 上の余白は、一番上の段の光がスクロールの境目で切れないようにするため。
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 6.dp), Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 14.dp), Arrangement.spacedBy(6.dp)) {
             for (row in sources.metered.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (source in row) SourceMeter(source, frame, diameter, onEnableWifiScan, Modifier.weight(1f))
@@ -180,15 +178,8 @@ private fun rememberAnimationFrame(isRunning: Boolean): LongState {
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(isRunning) {
         if (!isRunning || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
-        var shownAt = 0L
-        while (true) {
-            withFrameNanos { now ->
-                if (now - shownAt >= ANIMATION_FRAME_NANOS) {
-                    shownAt = now
-                    frame.longValue = now
-                }
-            }
-        }
+        // 画面の更新のたびに描く。120 回/秒の端末で 60 回に間引くと、間隔が不ぞろいになってカクつく。
+        while (true) withFrameNanos { frame.longValue = it }
     }
     return frame
 }

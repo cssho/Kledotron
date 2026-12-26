@@ -135,6 +135,11 @@ impl Engine {
         position.rem_euclid(STEPS_PER_BAR as f64) as f32 % STEPS_PER_BAR as f32
     }
 
+    /// 1 秒に進む 16 分音符の数。
+    pub fn steps_per_second(&self) -> f32 {
+        self.clock.steps_per_second() as f32
+    }
+
     /// インターリーブ形式のバッファを埋める。1 チャンネルなら左右を混ぜる。
     pub fn render(&mut self, output: &mut [f32], channels: usize, controls: &Controls) {
         if let Some(patch) = controls.patch.load_newer(&mut self.patch_version) {

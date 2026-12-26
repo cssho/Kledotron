@@ -100,7 +100,7 @@ private class BlurRefresh {
 }
 
 private class StrokeGlow(override val scope: DrawScope, private val isBlurred: Boolean) : GlowScope {
-    private fun DrawScope.widthOf(width: Dp) = width.toPx() * if (isBlurred) 2.5f else 1f
+    private fun DrawScope.widthOf(width: Dp) = width.toPx() * if (isBlurred) 3.5f else 1f
 
     override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?) = with(scope) {
         drawLine(color, a, b, widthOf(width), StrokeCap.Round, alpha = strength, blendMode = BlendMode.Lighten)
@@ -139,7 +139,7 @@ private class ShaderGlow(override val scope: DrawScope) : GlowScope {
         capsule(center, center, radius, color, strength, flow = null)
 
     private fun capsule(a: Offset, b: Offset, half: Float, color: Color, strength: Float, flow: Flow?) {
-        val reach = half + scope.haloPx() * 4
+        val reach = half + scope.haloPx() * 6
         with(Shaders.line) {
             setFloatUniform("a", a.x, a.y)
             setFloatUniform("b", b.x, b.y)
@@ -164,7 +164,7 @@ private class ShaderGlow(override val scope: DrawScope) : GlowScope {
         val middle = (start + sweep / 2) * PI.toFloat() / 180
         val halfAngle = abs(sweep) / 2 * PI.toFloat() / 180
         val half = with(scope) { width.toPx() } / 2
-        val reach = radius + half + scope.haloPx() * 4
+        val reach = radius + half + scope.haloPx() * 6
         with(Shaders.arc) {
             setFloatUniform("center", center.x, center.y)
             setFloatUniform("radius", radius)
@@ -205,8 +205,10 @@ private object Shaders {
         layout(color) uniform half4 color;
         float glow(float dist) {
             float outside = max(dist - halfWidth, 0.0);
-            float light = clamp(halfWidth - dist + 0.5, 0.0, 1.0) + 0.45 * exp(-outside / halo);
-            return min(light, 1.0) * smoothstep(halo * 4.0, halo * 2.5, outside);
+            float core = clamp(halfWidth - dist + 0.5, 0.0, 1.0);
+            // 線のすぐ外の強い光と、広く薄い光を重ねる。
+            float light = core + 0.55 * exp(-outside / halo) + 0.3 * exp(-outside / (halo * 3.0));
+            return min(light, 1.0) * smoothstep(halo * 6.0, halo * 3.0, outside);
         }
     """
 

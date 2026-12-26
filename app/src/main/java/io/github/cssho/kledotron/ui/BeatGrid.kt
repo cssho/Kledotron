@@ -45,12 +45,12 @@ fun GlowScope.beatGrid(barPosition: Float) {
         val x = i.toFloat() / COLUMNS
         val top = Offset(size.width * (0.5f + x * 0.5f), 0f)
         val bottom = Offset(size.width * (0.5f + x * 0.5f * (1f + DEPTH)), size.height)
-        line(top, bottom, EnvironmentColor, 0.16f + 0.12f * pulse, 1.dp)
+        line(top, bottom, EnvironmentColor, 0.26f + 0.2f * pulse, 1.dp)
     }
     for (beat in beatLines(barPosition)) {
         val y = size.height * beat.y
         // 奥の線は暗くして、現れる瞬間を目立たせない。
-        val strength = (if (beat.isBarStart) 0.75f else 0.35f) * (0.15f + 0.85f * beat.y)
+        val strength = (if (beat.isBarStart) 1f else 0.55f) * (0.15f + 0.85f * beat.y)
         line(Offset(0f, y), Offset(size.width, y), EnvironmentColor, strength, 1.dp)
     }
 }

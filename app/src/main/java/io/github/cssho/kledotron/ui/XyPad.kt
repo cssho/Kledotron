@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +26,7 @@ import io.github.cssho.kledotron.source.TouchSource
  */
 @Composable
 fun XyPad(xSource: TouchSource, ySource: TouchSource, animationFrame: LongState, modifier: Modifier = Modifier) {
+    val clock = remember { BarClock() }
     val description = stringResource(R.string.xy_pad)
 
     GlowCanvas(
@@ -52,8 +54,9 @@ fun XyPad(xSource: TouchSource, ySource: TouchSource, animationFrame: LongState,
                 }
             },
     ) {
-        animationFrame.longValue
-        beatGrid(NativeEngine.barPosition())
+        // Android 12 では 1 フレームに 2 回描くが、時刻が同じなら進まない。
+        clock.advance(animationFrame.longValue, NativeEngine.barPosition(), NativeEngine.stepsPerSecond())
+        beatGrid(clock.position)
 
         val size = scope.size
         val point = Offset(xSource.position * size.width, (1f - ySource.position) * size.height)

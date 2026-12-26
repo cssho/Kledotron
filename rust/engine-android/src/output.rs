@@ -46,6 +46,8 @@ static COMMANDS: OnceLock<Sender<Command>> = OnceLock::new();
 static STATUS: AtomicU8 = AtomicU8::new(Status::Stopped as u8);
 /// 小節の中での位置。`f32` のビット列で持つ。
 static BAR_POSITION: AtomicU32 = AtomicU32::new(0);
+/// 1 秒に進む 16 分音符の数。`f32` のビット列で持つ。
+static STEPS_PER_SECOND: AtomicU32 = AtomicU32::new(0);
 static XRUNS: AtomicU32 = AtomicU32::new(0);
 /// 音を作るのにかかった時間の、使える時間に対する割合の最大値(%)。
 static PEAK_LOAD: AtomicU32 = AtomicU32::new(0);
@@ -74,6 +76,10 @@ pub fn status() -> u8 {
 }
 
 /// アプリを起動してから音が途切れた回数。
+pub fn steps_per_second() -> f32 {
+    f32::from_bits(STEPS_PER_SECOND.load(Ordering::Relaxed))
+}
+
 pub fn bar_position() -> f32 {
     f32::from_bits(BAR_POSITION.load(Ordering::Relaxed))
 }
@@ -229,6 +235,7 @@ impl Output {
                 engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
                 // 耳に届くのはバッファより後なので、進める前の位置を見せる。
                 BAR_POSITION.store(engine.bar_position().to_bits(), Ordering::Relaxed);
+                STEPS_PER_SECOND.store(engine.steps_per_second().to_bits(), Ordering::Relaxed);
                 engine.render(output, usize::from(CHANNELS), &CONTROLS);
                 let frames = output.len() / usize::from(CHANNELS);
                 let available = frames as u64 * 1_000_000 / u64::from(sample_rate);

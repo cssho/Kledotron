@@ -76,6 +76,14 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_barPosi
     output::bar_position()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_stepsPerSecond<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jfloat {
+    output::steps_per_second()
+}
+
 /// 平均の負荷を上位 16 ビット、最大の負荷を下位 16 ビットに入れて返す。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeLoad<'local>(
