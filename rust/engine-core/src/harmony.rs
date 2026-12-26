@@ -81,7 +81,11 @@ impl Key {
         for (i, class) in classes[..len].iter_mut().enumerate() {
             *class = self.scale.midi_note(degree + 2 * i as i32).rem_euclid(12);
         }
-        Chord { classes, len }
+        Chord {
+            classes,
+            len,
+            is_rootless: false,
+        }
     }
 
     /// 進行に書かれたコード。スケールの外の音を含むこともある。
@@ -104,6 +108,7 @@ impl Key {
         Chord {
             classes,
             len: intervals.len(),
+            is_rootless: intervals.len() > 3,
         }
     }
 
@@ -146,6 +151,8 @@ impl Key {
 pub struct Chord {
     classes: [i32; MAX_CHORD_TONES],
     len: usize,
+    /// 上の声部でルートをくり返さず、響きを決める音を必ず入れる。
+    is_rootless: bool,
 }
 
 impl Chord {
@@ -188,17 +195,17 @@ impl Chord {
         notes[0] = (register - 16..register - 4)
             .find(|n| n.rem_euclid(12) == self.classes[0])
             .unwrap_or(register - 12);
-        let mut candidates =
-            (register..)
-                .filter(|n| self.contains(*n))
-                .scan(i32::MIN, |previous, note| {
-                    // 半音で隣り合う音は、濁るので重ねない。
-                    let clear = note > previous.saturating_add(1);
-                    if clear {
-                        *previous = note;
-                    }
-                    Some(clear.then_some(note))
-                });
+        let mut candidates = (register..)
+            .filter(|n| self.contains(*n))
+            .filter(|n| !self.is_rootless || n.rem_euclid(12) != self.classes[0])
+            .scan(i32::MIN, |previous, note| {
+                // 半音で隣り合う音は、濁るので重ねない。
+                let clear = note > previous.saturating_add(1);
+                if clear {
+                    *previous = note;
+                }
+                Some(clear.then_some(note))
+            });
         for note in &mut notes[1..count] {
             *note = candidates.by_ref().flatten().next().unwrap_or(register);
         }

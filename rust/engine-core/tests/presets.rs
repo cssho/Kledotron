@@ -38,3 +38,64 @@ fn every_preset_plays_without_gaps_or_clipping() {
         }
     }
 }
+
+/// パッドの和音が変わる拍と、鳴っている音の種類(0 が C)。
+fn pad_chords(name: &str, beats: usize) -> Vec<(usize, Vec<u8>)> {
+    let (_, patch) = presets().into_iter().find(|(n, _)| n == name).unwrap();
+    let controls = Controls::new();
+    controls.set_patch(&patch);
+    let mut engine = Engine::new(48_000.0);
+    engine.set_playing(true);
+    let beat = f64::from(48_000.0 * 60.0 / patch.tempo);
+    let mut held = Vec::<u8>::new();
+    let mut chords: Vec<(usize, Vec<u8>)> = Vec::new();
+    let mut frame = 0;
+    let mut out = [0.0; 128];
+    while (frame as f64) < beat * beats as f64 - 256.0 {
+        engine.render(&mut out, 1, &controls);
+        let mut changed = false;
+        for event in engine.notes() {
+            let [status, note, _] = event.message;
+            match status {
+                0x90 => held.push(note),
+                0x80 => held.retain(|n| *n != note),
+                _ => continue,
+            }
+            changed = true;
+        }
+        if changed {
+            let mut classes: Vec<u8> = held.iter().map(|n| n % 12).collect();
+            classes.sort_unstable();
+            classes.dedup();
+            chords.push(((frame as f64 / beat).round() as usize, classes));
+        }
+        frame += out.len();
+    }
+    chords
+}
+
+#[test]
+fn the_progression_songs_change_chords_on_the_written_beats() {
+    // B♭maj7、A7、Dm7、Cm7、F7
+    let window = [
+        (0, vec![2, 5, 9, 10]),
+        (2, vec![1, 4, 7, 9]),
+        (4, vec![0, 2, 5, 9]),
+        (6, vec![0, 3, 7, 10]),
+        (7, vec![0, 3, 5, 9]),
+        (8, vec![2, 5, 9, 10]),
+    ];
+    assert_eq!(pad_chords("window.json", 9), window);
+    // D、A、Bm、F#m、G、D、G、A
+    let march = [
+        (0, vec![2, 6, 9]),
+        (2, vec![1, 4, 9]),
+        (4, vec![2, 6, 11]),
+        (6, vec![1, 6, 9]),
+        (8, vec![2, 7, 11]),
+        (10, vec![2, 6, 9]),
+        (12, vec![2, 7, 11]),
+        (14, vec![1, 4, 9]),
+    ];
+    assert_eq!(pad_chords("march.json", 16), march);
+}
