@@ -179,6 +179,10 @@
     <string name="show">ショー</string>
     <string name="show_close">閉じる</string>
     <string name="show_picture">音に合わせて動く絵。なぞると音が変わります</string>
+    <string name="show_orbit">軌道</string>
+    <string name="show_horizon">地平</string>
+    <string name="show_kaleido">万華鏡</string>
+    <string name="show_change">絵を替える。今は%1$s</string>
     <string name="show_caption_show">文字を出す</string>
     <string name="show_caption_hide">文字を消す</string>
     <string name="show_record">録画</string>

@@ -250,8 +250,8 @@ class ShowPainter(private val width: Int, private val height: Int) {
         fade.set("now", 1, lines)
         fade.set("decay", exp(-seconds * (TRAIL_FADE - TRAIL_LINGER * stage.texture.linger) * (1f - TRAIL_REVERB * stage.reverb)))
         val pull = if (stage.isMoving) seconds else 0f
-        fade.set("spread", 1f - pull * TRAIL_SPREAD)
-        val swirl = pull * (TRAIL_SWIRL + 1.2f * stage.spin)
+        fade.set("spread", 1f - pull * stage.trailSpread)
+        val swirl = pull * (TRAIL_SWIRL + 1.2f * stage.spin) * stage.trailSwirl
         fade.set("swirl", cos(swirl), sin(swirl))
         fill()
         trail = nextTrail.also { nextTrail = trail }
@@ -306,7 +306,6 @@ class ShowPainter(private val width: Int, private val height: Int) {
         const val TRAIL_LINGER = 3.4f
         /** 残響が深いほど、残像を長くする。 */
         const val TRAIL_REVERB = 0.45f
-        const val TRAIL_SPREAD = 0.16f
         const val TRAIL_SWIRL = 0.14f
         const val GLOW = 0.1f
         /** 投稿アプリの説明文に隠れにくい高さにする(px)。 */

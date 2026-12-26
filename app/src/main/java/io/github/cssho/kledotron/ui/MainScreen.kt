@@ -53,6 +53,7 @@ import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
+import io.github.cssho.kledotron.show.Picture
 import io.github.cssho.kledotron.show.ShowScreen
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
@@ -96,8 +97,9 @@ fun MainScreen(
 ) {
     var page by rememberSaveable { mutableStateOf(Page.PLAY) }
     var isShowing by rememberSaveable { mutableStateOf(false) }
+    var picture by rememberSaveable { mutableStateOf(Picture.ORBIT) }
     if (isShowing) {
-        ShowScreen(sources, patchHolder, onClose = { isShowing = false })
+        ShowScreen(sources, patchHolder, picture, onPicture = { picture = it }, onClose = { isShowing = false })
         return
     }
     val frame = rememberMeterFrame()

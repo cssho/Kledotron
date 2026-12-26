@@ -1,5 +1,8 @@
 package io.github.cssho.kledotron.show
 
+import androidx.annotation.StringRes
+import io.github.cssho.kledotron.R
+
 /** 絵を描くのに使う、音以外の値。 */
 class Stage {
     /** この場面を描く時刻(System.nanoTime と同じ時計)。 */
@@ -47,6 +50,10 @@ class Stage {
     /** 音色から決まる質感。 */
     var texture = Texture()
 
+    /** 残像を回す強さ(0〜1)と、1 秒あたりに広げる割合。絵の側が決める。 */
+    var trailSwirl = 1f
+    var trailSpread = 0f
+
     /** 演奏の色。パッチごとに違う。 */
     var tint = Tint.White
     /** [tint] から少しずらした色。高い音や奥の光に使う。 */
@@ -57,6 +64,16 @@ class Stage {
     companion object {
         const val MOST_SENSES = 16
     }
+}
+
+/** 選べる絵。 */
+enum class Picture(@param:StringRes val label: Int, val open: () -> Scene) {
+    ORBIT(R.string.show_orbit, ::OrbitScene),
+    HORIZON(R.string.show_horizon, ::HorizonScene),
+    KALEIDO(R.string.show_kaleido, ::KaleidoScene),
+    ;
+
+    val next get() = entries[(ordinal + 1) % entries.size]
 }
 
 /** ショー画面の絵。 */

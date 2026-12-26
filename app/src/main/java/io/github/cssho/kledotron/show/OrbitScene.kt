@@ -6,7 +6,6 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private const val TAU = (2 * PI).toFloat()
 private const val RING_POINTS = 144
 private const val RING_RADIUS = 0.19f
 private const val STARS = 130
@@ -31,6 +30,8 @@ class OrbitScene : Scene {
     private var forwardSin = 0f
     private var forwardCos = 1f
     private var bump = 0f
+    private val crownValues = FloatArray(CROWN_BARS)
+    private val crownStirs = FloatArray(CROWN_BARS)
 
     override fun draw(light: Light, state: ShowState, stage: Stage) {
         look(state, stage)
@@ -53,9 +54,9 @@ class OrbitScene : Scene {
 
     /** 端末の傾きで盤を立体的に傾け、手を近づけると引き寄せ、キックでわずかにふくらませる。 */
     private fun look(state: ShowState, stage: Stage) {
-        bump = 0f
-        state.each(Voice.KICK, stage.nanos, 0.6f) { strike, age -> bump += strike.velocity * exp(-age * 9f) }
-        bump = bump.coerceAtMost(1f)
+        stage.trailSwirl = 1f
+        stage.trailSpread = 0.16f
+        bump = bumpOf(state, stage)
         centerX = stage.tiltSide * 0.08f
         centerY = 0.04f + stage.tiltForward * 0.07f
         zoom = (1f + if (stage.isMoving) 0.035f * bump else 0f) * (1f - 0.3f * stage.near)
@@ -98,17 +99,11 @@ class OrbitScene : Scene {
     /** 環境のソース 1 つずつが、輪を囲む山になる。値で伸び、変わった瞬間に外へ光を放つ。左右は対称。 */
     private fun crown(light: Light, stage: Stage) {
         if (stage.senses == 0) return
-        val width = PI.toFloat() / stage.senses
+        sensesInto(stage, crownValues, crownStirs)
         for (i in 0 until CROWN_BARS) {
             val place = (i + 0.5f) / CROWN_BARS * PI.toFloat()
-            var height = 0f
-            var stir = 0f
-            for (s in 0 until stage.senses) {
-                val away = (place - (s + 0.5f) * width) / (width * 0.42f)
-                val share = exp(-away * away)
-                height += stage.senseValues[s] * share
-                stir += stage.senseStirs[s] * share
-            }
+            val height = crownValues[i]
+            val stir = crownStirs[i]
             val ripple = 0.75f + 0.25f * sin(stage.flow * 2.2f + i * 0.9f)
             val outer = CROWN_RADIUS + 0.012f + (0.13f * height + 0.16f * stir) * ripple
             val strength = (0.22f + 0.6f * height + 1.1f * stir).coerceAtMost(1.6f)
@@ -300,16 +295,7 @@ class OrbitScene : Scene {
     /** 指の光。近くの音の粒を、線で引き寄せる。 */
     private fun finger(light: Light, state: ShowState, stage: Stage) {
         if (stage.touch <= 0f) return
-        light.dot(stage.touchX, stage.touchY, 0.013f, Tint.User, stage.touch * 1.3f)
-        for (i in 0 until 3) {
-            val angle = stage.flow * 1.5f + i * TAU / 3
-            val radius = 0.045f
-            light.line(
-                stage.touchX + cos(angle) * radius, stage.touchY + sin(angle) * radius,
-                stage.touchX + cos(angle + 1.2f) * radius, stage.touchY + sin(angle + 1.2f) * radius,
-                0.0018f, Tint.User, stage.touch * 0.7f,
-            )
-        }
+        touchLight(light, stage)
         state.each(Voice.ARPEGGIO, stage.nanos, 0.5f) { strike, age ->
             val height = heightOf(strike)
             val radius = radiusOf(height, age, stage)
@@ -318,15 +304,6 @@ class OrbitScene : Scene {
             light.line(stage.touchX, stage.touchY, x(angle, radius), y(angle, radius), 0.0014f, Tint.User, strength, strength * 0.1f)
         }
     }
-
-    /** 粒が残る長さ(秒)。 */
-    private fun lifeOf(stage: Stage) = 0.7f + 2.5f * stage.texture.tail
-
-    /** 線の太さの割合。明るいパッドほど太い。 */
-    private fun thickness(stage: Stage) = 0.45f + 0.65f * stage.texture.weight
-
-    /** 音の高さを 0〜1 にする。 */
-    private fun heightOf(strike: Strike) = ((strike.note - 45) / 48f).coerceIn(0f, 1f)
 
     private fun radiusOf(height: Float, age: Float, stage: Stage): Float {
         val out = if (stage.isMoving) 1f - exp(-age * 14f) else 1f

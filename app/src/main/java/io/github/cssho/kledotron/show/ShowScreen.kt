@@ -60,7 +60,13 @@ private const val ASLEEP_ALPHA = 0.3f
 
 /** 見せるための全画面の絵。なぞると、XY パッドと同じように音が変わる。 */
 @Composable
-fun ShowScreen(sources: SourceRegistry, holder: PatchHolder, onClose: () -> Unit) {
+fun ShowScreen(
+    sources: SourceRegistry,
+    holder: PatchHolder,
+    picture: Picture,
+    onPicture: (Picture) -> Unit,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val renderer = remember { ShowRenderer(context.applicationContext, sources) }
     var isRecording by remember { mutableStateOf(false) }
@@ -74,6 +80,7 @@ fun ShowScreen(sources: SourceRegistry, holder: PatchHolder, onClose: () -> Unit
     val appName = stringResource(R.string.app_name)
     val name = holder.patch.name
     LaunchedEffect(name, hasCaption) { renderer.setCaption(if (hasCaption) captionImage(appName, name) else null) }
+    LaunchedEffect(picture) { renderer.picture = picture }
     val color = holder.patch.color
     val root = holder.theory.root
     LaunchedEffect(color, root) { renderer.colors = showColors(color, root) }
@@ -102,7 +109,9 @@ fun ShowScreen(sources: SourceRegistry, holder: PatchHolder, onClose: () -> Unit
     ) {
         Picture(renderer, sources)
         val controls = @Composable {
-            ShowButton(R.string.show_close, onClose)
+            ShowButton(R.string.show_close, onClick = onClose)
+            val change = stringResource(R.string.show_change, stringResource(picture.label))
+            ShowButton(picture.label, Modifier.semantics { contentDescription = change }) { onPicture(picture.next) }
             ShowButton(if (hasCaption) R.string.show_caption_hide else R.string.show_caption_show) { hasCaption = !hasCaption }
             ShowButton(if (isRecording) R.string.show_record_stop else R.string.show_record) {
                 if (isRecording) {
@@ -142,8 +151,9 @@ private fun rememberBrightness(touches: Int): () -> Float {
 }
 
 @Composable
-private fun ShowButton(label: Int, onClick: () -> Unit) = OutlinedButton(
+private fun ShowButton(label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) = OutlinedButton(
     onClick,
+    modifier,
     colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black.copy(alpha = 0.6f)),
     contentPadding = PaddingValues(horizontal = 16.dp),
 ) { Text(stringResource(label)) }

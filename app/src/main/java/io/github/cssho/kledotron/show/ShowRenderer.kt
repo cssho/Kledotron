@@ -22,7 +22,6 @@ import io.github.cssho.kledotron.source.SourceRegistry
 import io.github.cssho.kledotron.ui.BarClock
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -41,7 +40,6 @@ private const val STIR_GAIN = 5f
 private const val STIR_FADE = 1.6f
 private const val WARP_GAIN = 7f
 private const val SPIN_GAIN = 5f
-private const val TAU = (2 * PI).toFloat()
 private const val REPORT_NANOS = 10_000_000_000L
 
 /** 絵の大きさ。録画もこの大きさになる。 */
@@ -63,6 +61,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     @Volatile var delayFeedback = 0f
     @Volatile var delaySend = 0f
     @Volatile var texture = Texture()
+    @Volatile var picture = Picture.ORBIT
     @Volatile var connections: Map<Route, Float> = emptyMap()
 
     // 以下は、描くスレッドだけが触る。
@@ -80,7 +79,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     private val stage = Stage()
     private val light = Light(MOST_LINES)
     private val clock = BarClock()
-    private val scene: Scene = OrbitScene()
+    private val scenes = Picture.entries.associateWith { it.open() }
     private val notes = LongArray(NOTE_BATCH * 2)
     private val frameCallback = Choreographer.FrameCallback(::onFrame)
 
@@ -199,7 +198,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         val began = System.nanoTime()
         prepare(frameNanos + DISPLAY_DELAY_NANOS, seconds)
         light.clear()
-        scene.draw(light, state, stage)
+        scenes.getValue(picture).draw(light, state, stage)
         paint(seconds)
         drawn++
         workNanos += System.nanoTime() - began
