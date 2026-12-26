@@ -73,6 +73,11 @@ class Recorder(
     @Volatile
     private var isFinishing = false
 
+    /** 書き込みが終わったか。失敗した時は、[finish] を待たずに終わる。 */
+    @Volatile
+    var isOver = false
+        private set
+
     fun start() {
         thread(name = "record") { run() }
     }
@@ -95,6 +100,7 @@ class Recorder(
             // コーデックの失敗や空き容量の不足。録画だけをあきらめ、演奏は続ける。
             Log.w("Kledotron", "recording failed", error)
         } finally {
+            isOver = true
             NativeEngine.setRecording(false)
             for (track in tracks) track.release()
             surface?.release()

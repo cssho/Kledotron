@@ -124,7 +124,8 @@ class RecordingControl(private val context: Context) {
         recorder?.let {
             recorder = null
             it.finish()
-            show(Recording.Saving)
+            // 失敗した時は、もう結果が出ている。
+            main.post { if (state is Recording.Running) state = Recording.Saving }
         }
     }
 

@@ -179,6 +179,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         lastFrame = frameNanos
         val began = System.nanoTime()
         prepare(frameNanos + DISPLAY_DELAY_NANOS, seconds)
+        if (recordings.recorder?.isOver == true) closeRecording()
         recordings.advance(System.nanoTime()) { surface ->
             recording = egl?.open(surface)
             lastRecorded = 0L
