@@ -1,0 +1,109 @@
+package io.github.cssho.kledotron.show
+
+/** 線 1 本を、太さと光のにじみの分だけ広げた四角として描く。 */
+const val LINE_VERTEX = """#version 300 es
+layout(location = 0) in vec2 corner;
+layout(location = 1) in vec4 ends;
+layout(location = 2) in vec3 shape;
+layout(location = 3) in vec3 tint;
+uniform vec2 scale;
+uniform float pixel;
+out vec2 local;
+flat out vec3 size;
+flat out vec2 strength;
+flat out vec3 color;
+void main() {
+    vec2 along = ends.zw - ends.xy;
+    float len = length(along);
+    vec2 direction = len > 1e-6 ? along / len : vec2(1.0, 0.0);
+    float width = max(shape.x, pixel * 0.6);
+    float reach = width * 3.0 + pixel * 2.0;
+    local = vec2(corner.x * (len * 0.5 + reach), corner.y * reach);
+    vec2 place = (ends.xy + ends.zw) * 0.5 + direction * local.x + vec2(-direction.y, direction.x) * local.y;
+    size = vec3(len * 0.5, width, reach);
+    strength = shape.yz;
+    color = tint;
+    gl_Position = vec4(place * scale, 0.0, 1.0);
+}
+"""
+
+const val LINE_FRAGMENT = """#version 300 es
+precision highp float;
+in vec2 local;
+flat in vec3 size;
+flat in vec2 strength;
+flat in vec3 color;
+uniform float pixel;
+out vec4 result;
+void main() {
+    float away = length(vec2(max(abs(local.x) - size.x, 0.0), local.y));
+    float core = 1.0 - smoothstep(size.y - pixel, size.y + pixel, away);
+    float halo = max(1.0 - away / size.z, 0.0);
+    float at = clamp(local.x / max(size.x * 2.0, 1e-6) + 0.5, 0.0, 1.0);
+    float light = (core + halo * halo * 0.35) * mix(strength.x, strength.y, at);
+    result = vec4(color * light, 1.0);
+}
+"""
+
+/** 画面いっぱいの三角形。頂点のデータはいらない。 */
+const val FULL_VERTEX = """#version 300 es
+out vec2 uv;
+void main() {
+    uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+/** 前の残像を少し広げながら弱め、今の絵と明るい方を残す。 */
+const val TRAIL_FRAGMENT = """#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D before;
+uniform sampler2D now;
+uniform float decay;
+uniform float spread;
+out vec4 result;
+void main() {
+    vec2 from = (uv - 0.5) * spread + 0.5;
+    vec3 old = max(texture(before, from).rgb * decay - 0.0025, 0.0);
+    result = vec4(max(old, texture(now, uv).rgb), 1.0);
+}
+"""
+
+/** 縦か横に 9 点でぼかす。 */
+const val BLUR_FRAGMENT = """#version 300 es
+precision mediump float;
+in vec2 uv;
+uniform sampler2D image;
+uniform vec2 offset;
+out vec4 result;
+void main() {
+    vec3 sum = texture(image, uv).rgb * 0.2270270;
+    sum += (texture(image, uv + offset * 1.3846154).rgb + texture(image, uv - offset * 1.3846154).rgb) * 0.3162162;
+    sum += (texture(image, uv + offset * 3.2307692).rgb + texture(image, uv - offset * 3.2307692).rgb) * 0.0702703;
+    result = vec4(sum, 1.0);
+}
+"""
+
+/** 線、残像、にじみを重ね、明るすぎる所をなめらかに白へ飛ばす。 */
+const val COMPOSE_FRAGMENT = """#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D lines;
+uniform sampler2D trail;
+uniform sampler2D near;
+uniform sampler2D far;
+uniform float seed;
+out vec4 result;
+void main() {
+    vec3 color = texture(lines, uv).rgb + texture(trail, uv).rgb * 0.4
+        + texture(near, uv).rgb * 0.8 + texture(far, uv).rgb * 1.1;
+    float peak = max(color.r, max(color.g, color.b));
+    color += max(peak - 1.0, 0.0) * 0.35;
+    color = 1.0 - exp(-color * 1.5);
+    // 暗い所のなだらかな光に、縞が出ないようにする。黒は黒のまま残す。
+    float noise = fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    color += noise * step(0.004, peak) / 255.0;
+    result = vec4(color, 1.0);
+}
+"""

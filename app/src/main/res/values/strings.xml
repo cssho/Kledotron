@@ -174,4 +174,10 @@
     <string name="wifi_scan_denied">「正確な位置情報」が許可されていません。ほかのソースはそのまま使えます。使う場合は、設定で許可してください。</string>
     <string name="open_settings">設定を開く</string>
     <string name="not_now">今はしない</string>
+
+    <!-- ショー画面 -->
+    <string name="show">ショー</string>
+    <string name="show_close">閉じる</string>
+    <string name="show_record">録画</string>
+    <string name="show_record_stop">録画を止める</string>
 </resources>

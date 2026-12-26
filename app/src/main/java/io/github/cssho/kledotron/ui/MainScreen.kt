@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
@@ -52,6 +53,7 @@ import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
+import io.github.cssho.kledotron.show.ShowScreen
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -93,6 +95,11 @@ fun MainScreen(
     onEnableWifiScan: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.PLAY) }
+    var isShowing by rememberSaveable { mutableStateOf(false) }
+    if (isShowing) {
+        ShowScreen(sources, onClose = { isShowing = false })
+        return
+    }
     val frame = rememberMeterFrame()
     val animationFrame = rememberAnimationFrame(isPlaying)
     BackHandler(enabled = page != Page.PLAY) { page = Page.PLAY }
@@ -119,7 +126,7 @@ fun MainScreen(
                     if (isWide) {
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             signals(Modifier.weight(3f))
-                            XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.weight(2f).fillMaxHeight())
+                            PlayPad(sources, animationFrame, onShow = { isShowing = true }, Modifier.weight(2f).fillMaxHeight())
                         }
                     } else {
                         BoxWithConstraints(Modifier.weight(1f)) {
@@ -127,7 +134,12 @@ fun MainScreen(
                             // メーターが収まった残りは、全部パッドに使う。
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 signals(Modifier.heightIn(max = signalsHeight))
-                                XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.fillMaxWidth().weight(1f))
+                                PlayPad(
+                                    sources,
+                                    animationFrame,
+                                    onShow = { isShowing = true },
+                                    Modifier.fillMaxWidth().weight(1f),
+                                )
                             }
                         }
                     }
@@ -152,6 +164,20 @@ fun MainScreen(
                 )
             }
         }
+    }
+}
+
+/** なぞって演奏するパッドと、その絵を全画面で見せるショーへの入口。 */
+@Composable
+private fun PlayPad(sources: SourceRegistry, animationFrame: LongState, onShow: () -> Unit, modifier: Modifier) {
+    Box(modifier) {
+        XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.fillMaxSize())
+        OutlinedButton(
+            onShow,
+            Modifier.align(Alignment.TopEnd).padding(8.dp),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black),
+            contentPadding = PaddingValues(horizontal = 14.dp),
+        ) { Text(stringResource(R.string.show)) }
     }
 }
 

@@ -5,6 +5,9 @@ import android.content.Context
 /** 並びは Rust 側の `Status` の値と一致させる。 */
 enum class EngineStatus { STOPPED, PLAYING, ERROR }
 
+/** [NativeEngine.takeSamples] で一度に読むフレーム数の上限。Rust 側の `MAX_BLOCK` と合わせる。 */
+const val SAMPLE_BLOCK = 1024
+
 /** Rust の音声エンジン(rust/engine-android)への入口。どの関数も呼び出し元を待たせない。 */
 object NativeEngine {
     init {
@@ -39,6 +42,30 @@ object NativeEngine {
      * 1 つのスレッドだけから呼ぶ。
      */
     external fun takeNotes(buffer: LongArray): Int
+
+    /** ショー画面が音を読むか。読む間だけ、鳴らした音を [takeShowNotes] で読めるようにためておく。 */
+    external fun setShowsNotes(shows: Boolean)
+
+    /** [takeNotes] と同じ形で、ショー画面のための音を書く。1 つのスレッドだけから呼ぶ。 */
+    external fun takeShowNotes(buffer: LongArray): Int
+
+    /** 録音する間だけ、鳴らした音を [takeSamples] で読めるようにためておく。 */
+    external fun setRecording(isRecording: Boolean)
+
+    /**
+     * 録音した次のひとまとまりを、16 ビットの左右交互で書く。1 つのスレッドだけから呼ぶ。
+     *
+     * @param stereo [SAMPLE_BLOCK] フレーム分の長さが要る。
+     * @param time 先頭に、最初のフレームが耳に届く時刻(System.nanoTime と同じ時計)を書く。
+     * @return 書いたフレーム数。なければ 0。
+     */
+    external fun takeSamples(stereo: ShortArray, time: LongArray): Int
+
+    /** 前回読んでから、読むのが間に合わずに捨てたフレームの数。 */
+    external fun takeLostSamples(): Int
+
+    /** 今の出力の、1 秒あたりのフレーム数。まだ開いていなければ 0。 */
+    external fun sampleRate(): Int
 
     private external fun takeLoad(): Int
 
