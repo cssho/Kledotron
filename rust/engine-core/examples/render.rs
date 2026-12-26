@@ -26,6 +26,11 @@ const DESTINATIONS: [&str; Destination::ALL.len()] = [
     "drum_send",
     "tempo",
     "reverb_depth",
+    "bass_volume",
+    "bass_brightness",
+    "bass_density",
+    "bass_wobble",
+    "bass_send",
 ];
 
 /// マクロを端まで回した状態にする。

@@ -14,10 +14,11 @@ pub enum Part {
     Pad = 1,
     Arp,
     Drums,
+    Bass,
 }
 
 impl Part {
-    pub const ALL: [Self; 3] = [Self::Pad, Self::Arp, Self::Drums];
+    pub const ALL: [Self; 4] = [Self::Pad, Self::Arp, Self::Drums, Self::Bass];
 }
 
 pub struct Controls {

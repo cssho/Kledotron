@@ -1,4 +1,5 @@
 use crate::arpeggio::Arpeggio;
+use crate::bass::Bass;
 use crate::clock::Clock;
 use crate::delay::Delay;
 use crate::dsp::{Random, Smoothed, CONTROL_FRAMES};
@@ -6,7 +7,7 @@ use crate::harmony::{Chord, Key, MAX_PAD_VOICES, MIN_PAD_VOICES};
 use crate::limiter::Limiter;
 use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
-use crate::patch::{ArpStep, Timbre};
+use crate::patch::{ArpStep, BassStep, Timbre};
 use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
@@ -19,6 +20,7 @@ const STEPS_PER_BAR: u64 = 16;
 const PAD_GAIN: f32 = 0.22;
 const ARP_GAIN: f32 = 0.5;
 const DRUM_GAIN: f32 = 0.7;
+const BASS_GAIN: f32 = 0.6;
 const REVERB_GAIN: f32 = 0.5;
 
 const TEMPO_DOWN: f32 = 0.4;
@@ -49,6 +51,9 @@ const DOUBLE_PROBABILITY: f32 = 0.9;
 /// 密度を上げた時に、休みの所へ足すキック、スネア、ハイハットの確率と強さ。
 const FILLS: [(f32, f32); 3] = [(0.4, 0.65), (0.5, 0.45), (1.0, 0.7)];
 
+/// 密度を上げた時に、休みの所へ足すベースの確率と強さ。
+const BASS_FILL: (f32, f32) = (0.7, 0.75);
+
 /// ソースの値は 50 Hz で届くので、その段差が聞こえない程度にならす。
 const CONTROL_SMOOTHING_SECONDS: f32 = 0.03;
 const TEMPO_SMOOTHING_SECONDS: f32 = 0.4;
@@ -58,7 +63,7 @@ const FADE_IN_SECONDS: f32 = 0.01;
 /// 音がぶつ切りに聞こえないように、停止は余韻を残して消す。
 const FADE_OUT_SECONDS: f32 = 0.3;
 
-/// クロック、進行、3 つのボイス、エフェクトをつないで音を作る。
+/// クロック、進行、4 つのボイス、エフェクトをつないで音を作る。
 ///
 /// `render` は音声コールバックから呼ばれる。メモリ確保、ロック、入出力をしない。
 pub struct Engine {
@@ -79,7 +84,10 @@ pub struct Engine {
     song_start: u64,
     last_arp_index: i32,
     random: Random,
+    /// ベースのない曲の音が変わらないように、乱数の列を分ける。
+    bass_random: Random,
     pad: Pad,
+    bass: Bass,
     arpeggio: Arpeggio,
     percussion: Percussion,
     rain: Rain,
@@ -116,7 +124,9 @@ impl Engine {
             song_start: 0,
             last_arp_index: 0,
             random: Random::new(0x9E37_79B9),
+            bass_random: Random::new(0x51ED_270B),
             pad: Pad::new(sample_rate),
+            bass: Bass::new(sample_rate),
             arpeggio: Arpeggio::new(sample_rate),
             percussion: Percussion::new(sample_rate),
             rain: Rain::new(sample_rate),
@@ -254,6 +264,12 @@ impl Engine {
         self.pad.control(mix.pad_cutoff.value(), CONTROL_FRAMES);
         self.arpeggio
             .control(mix.arp_brightness.value(), self.patch.arp_sound.width);
+        let position = self.clock.position() - self.song_start as f64;
+        self.bass.control(
+            mix.bass_brightness.value(),
+            mix.bass_wobble.value(),
+            position.max(0.0),
+        );
         self.percussion.control(mix.drum_cutoff.value().exp2());
         self.rain.control(mix.rain_strength.value());
         self.delay.follow(self.delay_frames());
@@ -280,26 +296,36 @@ impl Engine {
             .arpeggio
             .next_frame()
             .map(|s| s * mix.arp_level.value());
+        let bass = self.bass.next_sample() * mix.bass_level.value();
         let hits = self.percussion.next_sample();
         let rain = self.rain.next_frame().map(|s| s * mix.rain_level.value());
         let drums = rain.map(|rain| (hits + rain) * mix.drum_level.value());
 
-        let send = |pad_send: &Smoothed, arp_send: &Smoothed, drum_send: &Smoothed| {
+        let send = |sends: [&Smoothed; 4]| {
+            let [pad_send, arp_send, drum_send, bass_send] = sends.map(Smoothed::value);
             [0, 1].map(|i| {
-                pad[i] * pad_send.value() + arp[i] * arp_send.value() + drums[i] * drum_send.value()
+                pad[i] * pad_send + arp[i] * arp_send + drums[i] * drum_send + bass * bass_send
             })
         };
-        let echo = self
-            .delay
-            .process(send(&mix.pad_delay, &mix.arp_delay, &mix.drum_delay));
-        let mut to_reverb = send(&mix.pad_reverb, &mix.arp_reverb, &mix.drum_reverb);
+        let echo = self.delay.process(send([
+            &mix.pad_delay,
+            &mix.arp_delay,
+            &mix.drum_delay,
+            &mix.bass_delay,
+        ]));
+        let mut to_reverb = send([
+            &mix.pad_reverb,
+            &mix.arp_reverb,
+            &mix.drum_reverb,
+            &mix.bass_reverb,
+        ]);
         for (input, echo) in to_reverb.iter_mut().zip(echo) {
             // くり返しの音も少し響かせて、原音となじませる。
             *input += echo * 0.25;
         }
         let tail = self.reverb.process(to_reverb);
         [0, 1].map(|i| {
-            let dry = pad[i] + arp[i] + drums[i] + echo[i];
+            let dry = pad[i] + arp[i] + drums[i] + echo[i] + bass;
             dry * mix.dry_level.value() + tail[i] * mix.reverb_level.value()
         })
     }
@@ -311,6 +337,8 @@ impl Engine {
         self.timbre = timbre;
         self.patch.pad_sound.register = timbre.pad.register;
         self.patch.arp_sound.register = timbre.arp.register;
+        self.patch.bass_sound.register = timbre.bass.register;
+        self.patch.bass_sound.wobble_steps = timbre.bass.wobble_steps;
     }
 
     fn follow_timbre(&mut self) {
@@ -326,6 +354,7 @@ impl Engine {
         }
         self.patch.set_timbre(&now);
         self.arpeggio.follow(&now.arp);
+        self.bass.follow(&now.bass);
         if changes_steps {
             self.delay.switch_to(self.delay_frames());
         }
@@ -367,7 +396,40 @@ impl Engine {
             self.play_pad(position, targets);
         }
         self.play_arpeggio(position, targets);
+        self.play_bass(position, targets);
         self.play_drums(position, targets);
+    }
+
+    fn play_bass(&mut self, position: u64, targets: &Targets) {
+        let density = targets.get(Destination::BassDensity);
+        let chance = self.bass_random.next();
+        let steps = &self.patch.bass[..self.patch.bass_len as usize];
+        let written = steps[(position % u64::from(self.patch.bass_len)) as usize];
+        if written.kind == BassStep::HOLD {
+            return;
+        }
+        let is_rest = written.kind == BassStep::REST;
+        let is_used = steps.iter().any(|step| step.kind != BassStep::REST);
+        let plays = if is_rest {
+            is_used && chance < density * BASS_FILL.0
+        } else {
+            chance >= -density * MAX_DROP_PROBABILITY
+        };
+        if !plays {
+            self.bass.note_off();
+            self.notes.rest_bass();
+            return;
+        }
+        let sound = &self.patch.bass_sound;
+        let (chord, _) = self.patch.chord_at(position / STEPS_PER_BAR);
+        let note = self
+            .key
+            .bass_note(chord, sound.register as i32, written.degree)
+            + written.shift;
+        let velocity = if is_rest { BASS_FILL.1 } else { 1.0 };
+        let slides = written.kind == BassStep::SLIDE;
+        self.bass.note_on(note, velocity, slides, sound);
+        self.notes.bass(note, velocity);
     }
 
     fn play_pad(&mut self, position: u64, targets: &Targets) {
@@ -483,6 +545,11 @@ struct Mix {
     drum_cutoff: Smoothed,
     drum_delay: Smoothed,
     drum_reverb: Smoothed,
+    bass_level: Smoothed,
+    bass_brightness: Smoothed,
+    bass_wobble: Smoothed,
+    bass_delay: Smoothed,
+    bass_reverb: Smoothed,
     reverb_level: Smoothed,
     reverb_seconds: Smoothed,
     dry_level: Smoothed,
@@ -510,6 +577,11 @@ impl Mix {
             drum_cutoff: new(),
             drum_delay: new(),
             drum_reverb: new(),
+            bass_level: new(),
+            bass_brightness: new(),
+            bass_wobble: new(),
+            bass_delay: new(),
+            bass_reverb: new(),
             reverb_level: new(),
             reverb_seconds: new(),
             dry_level: new(),
@@ -577,6 +649,19 @@ impl Mix {
         set(&mut self.drum_delay, send(drums.delay, D::DrumSend));
         set(&mut self.drum_reverb, send(drums.reverb, D::DrumSend));
 
+        let bass = &patch.bass_sound;
+        set(
+            &mut self.bass_level,
+            BASS_GAIN * audible(Part::Bass) * volume(bass.level, D::BassVolume),
+        );
+        set(&mut self.bass_brightness, octaves(D::BassBrightness));
+        set(
+            &mut self.bass_wobble,
+            bass.wobble + targets.get(D::BassWobble),
+        );
+        set(&mut self.bass_delay, send(bass.delay, D::BassSend));
+        set(&mut self.bass_reverb, send(bass.reverb, D::BassSend));
+
         let depth = targets.get(D::ReverbDepth);
         let level = if depth < 0.0 {
             patch.effects.reverb_level * (1.0 + depth)
@@ -611,6 +696,11 @@ impl Mix {
             &mut self.drum_cutoff,
             &mut self.drum_delay,
             &mut self.drum_reverb,
+            &mut self.bass_level,
+            &mut self.bass_brightness,
+            &mut self.bass_wobble,
+            &mut self.bass_delay,
+            &mut self.bass_reverb,
             &mut self.reverb_level,
             &mut self.reverb_seconds,
             &mut self.dry_level,

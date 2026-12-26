@@ -7,11 +7,12 @@ import kotlin.math.ln
 import kotlin.math.pow
 import org.json.JSONObject
 
-/** 音色を持つ部分。[id] は JSON での名前。ソロにできる 3 つは、並びを Rust 側の `Part` と一致させる。 */
+/** 音色を持つ部分。[id] は JSON での名前。ソロにできる 4 つは、並びを Rust 側の `Part` と一致させる。 */
 enum class TimbrePart(val id: String) {
     PAD("pad"),
     ARPEGGIO("arp"),
     DRUMS("drums"),
+    BASS("bass"),
     EFFECTS("effects"),
     ;
 
@@ -98,6 +99,25 @@ enum class TimbreItem(
     DRUM_SNARE_DECAY(TimbrePart.DRUMS, "snare_decay", TimbreScale.SECONDS, 0.14f, 0.02f, 1f),
     DRUM_HAT_DECAY(TimbrePart.DRUMS, "hat_decay", TimbreScale.SECONDS, 0.035f, 0.005f, 0.5f),
     DRUM_DELAY(TimbrePart.DRUMS, "delay", TimbreScale.SHARE, 0f, 0f, 1f),
+
+    BASS_LEVEL(TimbrePart.BASS, "level", TimbreScale.SHARE, 0.5f, 0f, 1f, true),
+    BASS_CUTOFF(TimbrePart.BASS, "cutoff", TimbreScale.HERTZ, 400f, 40f, 12_000f, true),
+    BASS_DECAY(TimbrePart.BASS, "decay", TimbreScale.SECONDS, 0.5f, 0.03f, 8f, true),
+    BASS_SUB(TimbrePart.BASS, "sub", TimbreScale.SHARE, 0.5f, 0f, 1f, true),
+    BASS_DRIVE(TimbrePart.BASS, "drive", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    BASS_WOBBLE(TimbrePart.BASS, "wobble", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    BASS_WOBBLE_STEPS(TimbrePart.BASS, "wobble_steps", TimbreScale.STEPS, 4f, 1f, 16f),
+    BASS_ATTACK(TimbrePart.BASS, "attack", TimbreScale.SECONDS, 0.004f, 0.002f, 0.5f),
+    BASS_SUSTAIN(TimbrePart.BASS, "sustain", TimbreScale.SHARE, 0.6f, 0f, 1f),
+    BASS_RELEASE(TimbrePart.BASS, "release", TimbreScale.SECONDS, 0.06f, 0.01f, 2f),
+    BASS_GLIDE(TimbrePart.BASS, "glide", TimbreScale.SECONDS, 0.08f, 0.005f, 1f),
+    BASS_SWEEP(TimbrePart.BASS, "sweep", TimbreScale.HERTZ_WIDTH, 600f, 0f, 12_000f),
+    BASS_DAMPING(TimbrePart.BASS, "damping", TimbreScale.RESONANCE, 1.2f, 0.3f, 2f),
+    BASS_REGISTER(TimbrePart.BASS, "register", TimbreScale.NOTE, 28f, 24f, 48f),
+    BASS_DETUNE(TimbrePart.BASS, "detune", TimbreScale.CENTS, 0.1f, 0f, 1f),
+    BASS_SOFT(TimbrePart.BASS, "soft", TimbreScale.SHARE, 0f, 0f, 1f),
+    BASS_DELAY(TimbrePart.BASS, "delay", TimbreScale.SHARE, 0f, 0f, 1f),
+    BASS_REVERB(TimbrePart.BASS, "reverb", TimbreScale.SHARE, 0f, 0f, 1f),
 
     DELAY_STEPS(TimbrePart.EFFECTS, "delay_steps", TimbreScale.STEPS, 3f, 1f, 8f, true),
     DELAY_FEEDBACK(TimbrePart.EFFECTS, "delay_feedback", TimbreScale.SHARE, 0.4f, 0f, 0.85f, true),

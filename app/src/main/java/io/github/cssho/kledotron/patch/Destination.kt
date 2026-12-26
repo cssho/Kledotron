@@ -8,6 +8,7 @@ enum class Section(@param:StringRes val label: Int) {
     PAD(R.string.section_pad),
     ARPEGGIO(R.string.section_arpeggio),
     DRUMS(R.string.section_drums),
+    BASS(R.string.section_bass),
     GLOBAL(R.string.section_global),
 }
 
@@ -29,4 +30,9 @@ enum class Destination(val id: String, val section: Section, @param:StringRes va
     DRUM_SEND("drum_send", Section.DRUMS, R.string.destination_send),
     TEMPO("tempo", Section.GLOBAL, R.string.destination_tempo),
     REVERB_DEPTH("reverb_depth", Section.GLOBAL, R.string.destination_reverb_depth),
+    BASS_VOLUME("bass_volume", Section.BASS, R.string.destination_volume),
+    BASS_BRIGHTNESS("bass_brightness", Section.BASS, R.string.destination_brightness),
+    BASS_DENSITY("bass_density", Section.BASS, R.string.destination_density),
+    BASS_WOBBLE("bass_wobble", Section.BASS, R.string.destination_wobble),
+    BASS_SEND("bass_send", Section.BASS, R.string.destination_send),
 }

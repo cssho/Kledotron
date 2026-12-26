@@ -5,6 +5,7 @@ use crate::patch::DRUMS;
 
 const PAD_CHANNEL: u8 = 0;
 const ARP_CHANNEL: u8 = 1;
+const BASS_CHANNEL: u8 = 2;
 const DRUM_CHANNEL: u8 = 9;
 /// General MIDI での、キック、スネア、ハイハットの番号。
 const DRUM_NOTES: [u8; DRUMS] = [36, 38, 42];
@@ -33,6 +34,7 @@ pub(crate) struct Notes {
     /// アルペジオの音と、1 オクターブ上に重ねる音。
     arp: [Held; 2],
     drums: [Held; DRUMS],
+    bass: Option<u8>,
 }
 
 /// 鳴っている音。`frames_left` が 0 になったら止める。
@@ -55,6 +57,7 @@ impl Notes {
             pad: [Held::default(); MAX_PAD_VOICES],
             arp: [Held::default(); 2],
             drums: [Held::default(); DRUMS],
+            bass: None,
         }
     }
 
@@ -132,6 +135,17 @@ impl Notes {
         self.arp[1] = self.start_for(ARP_CHANNEL, midi_note(note), velocity * 0.5, seconds);
     }
 
+    /// 前の音を止めて、次に [`Self::rest_bass`] を呼ぶまで伸ばす。
+    pub fn bass(&mut self, note: i32, velocity: f32) {
+        self.rest_bass();
+        self.bass = self.start(BASS_CHANNEL, midi_note(note), velocity * 0.9);
+    }
+
+    pub fn rest_bass(&mut self) {
+        let note = self.bass.take();
+        self.stop(BASS_CHANNEL, note);
+    }
+
     pub fn drum(&mut self, drum: usize, velocity: f32) {
         let note = self.drums[drum].note.take();
         self.stop(DRUM_CHANNEL, note);
@@ -143,6 +157,7 @@ impl Notes {
     pub fn release_all(&mut self) {
         self.rest_pad();
         self.rest_arpeggio();
+        self.rest_bass();
         for i in 0..self.drums.len() {
             let note = self.drums[i].note.take();
             self.stop(DRUM_CHANNEL, note);

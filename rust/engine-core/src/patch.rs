@@ -25,6 +25,8 @@ pub struct Patch {
     pub chords: [ChordStep; MAX_CHORDS],
     pub arp_len: u32,
     pub arp: [ArpStep; MAX_STEPS],
+    pub bass_len: u32,
+    pub bass: [BassStep; MAX_STEPS],
     /// 楽器ごとの、くり返しの長さ。
     pub drum_len: [u32; DRUMS],
     /// キック、スネア、ハイハットの順の、ステップごとの強さ。0 は休み。
@@ -32,6 +34,7 @@ pub struct Patch {
     pub pad_sound: PadSound,
     pub arp_sound: ArpSound,
     pub drum_sound: DrumSound,
+    pub bass_sound: BassSound,
     pub effects: Effects,
     /// 何曲目か。`Controls` が付ける。前と同じなら、曲を頭に戻さない。
     pub(crate) song: u32,
@@ -63,6 +66,25 @@ impl ArpStep {
     pub const CHORD: u32 = 1;
     /// `index` 番目のコードトーンの、1 つ上の経過音。
     pub const PASSING: u32 = 2;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+pub struct BassStep {
+    pub kind: u32,
+    /// コードのルートから、スケールを何段上がるか。
+    pub degree: i32,
+    /// さらに半音でずらす量。
+    pub shift: i32,
+}
+
+impl BassStep {
+    pub const REST: u32 = 0;
+    pub const HIT: u32 = 1;
+    /// 前の音を切らずに、高さだけを滑らせる。
+    pub const SLIDE: u32 = 2;
+    /// 前の音を伸ばす。
+    pub const HOLD: u32 = 3;
 }
 
 /// 残りがこれより小さくなったら、目標の値に合わせる。範囲の幅に対する割合。
@@ -153,6 +175,35 @@ sound!(DrumSound {
     reverb: 0.1, 0.0, 1.0;
 });
 
+sound!(BassSound {
+    level: 0.5, 0.0, 1.0;
+    attack: 0.004, 0.002, 0.5;
+    /// 鳴り始めてから、`sustain` の大きさに落ち着くまで。
+    decay: 0.5, 0.03, 8.0;
+    /// 伸ばしている間の大きさ。0 なら、伸ばしても消えていく。
+    sustain: 0.6, 0.0, 1.0;
+    release: 0.06, 0.01, 2.0;
+    cutoff: 400.0, 40.0, 12_000.0;
+    /// 音の出だしでフィルターが開く幅(Hz)。
+    sweep: 600.0, 0.0, 12_000.0;
+    damping: 1.2, 0.3, 2.0;
+    register: 28.0, 24.0, 48.0;
+    /// 2 つの波形のずれ(半音)。
+    detune: 0.1, 0.0, 1.0;
+    soft: 0.0, 0.0, 1.0;
+    /// 低いサイン波を混ぜる量。
+    sub: 0.5, 0.0, 1.0;
+    drive: 0.0, 0.0, 1.0;
+    /// 高さを滑らせる時間。
+    glide: 0.08, 0.005, 1.0;
+    /// フィルターが開いたり閉じたりする深さ。
+    wobble: 0.0, 0.0, 1.0;
+    /// うねり 1 回の長さ(16 分音符の数)。
+    wobble_steps: 4.0, 1.0, 16.0;
+    delay: 0.0, 0.0, 1.0;
+    reverb: 0.0, 0.0, 1.0;
+});
+
 sound!(Effects {
     /// くり返しの間隔(16 分音符の数)。
     delay_steps: 3.0, 1.0, 8.0;
@@ -171,6 +222,7 @@ pub(crate) struct Timbre {
     pub pad: PadSound,
     pub arp: ArpSound,
     pub drums: DrumSound,
+    pub bass: BassSound,
     pub effects: Effects,
 }
 
@@ -181,9 +233,12 @@ impl Timbre {
         self.pad.approach(&target.pad, rate);
         self.arp.approach(&target.arp, rate);
         self.drums.approach(&target.drums, rate);
+        self.bass.approach(&target.bass, rate);
         self.effects.approach(&target.effects, rate);
         self.pad.register = before.pad.register;
         self.arp.register = before.arp.register;
+        self.bass.register = before.bass.register;
+        self.bass.wobble_steps = before.bass.wobble_steps;
         self.effects.delay_steps = before.effects.delay_steps;
     }
 }
@@ -194,6 +249,7 @@ impl Patch {
             pad: self.pad_sound,
             arp: self.arp_sound,
             drums: self.drum_sound,
+            bass: self.bass_sound,
             effects: self.effects,
         }
     }
@@ -202,6 +258,7 @@ impl Patch {
         self.pad_sound = timbre.pad;
         self.arp_sound = timbre.arp;
         self.drum_sound = timbre.drums;
+        self.bass_sound = timbre.bass;
         self.effects = timbre.effects;
     }
 
@@ -249,6 +306,7 @@ struct SoundJson {
     pad: PadSound,
     arp: ArpSound,
     drums: DrumSound,
+    bass: BassSound,
     effects: Effects,
 }
 
@@ -274,6 +332,9 @@ struct ChordJson {
 struct PatternsJson {
     /// 空白で区切る。数字はコードトーンの番号、末尾の `+` は経過音、`.` は休み。
     arp: String,
+    /// 空白で区切る。数字はコードのルートから上がる段数で、`7` が 1 オクターブ上。末尾の `b` は半音下げる。
+    /// 頭の `~` は滑らせる、`-` は前の音を伸ばす、`.` は休み。
+    bass: String,
     /// 1 文字が 1 ステップ。`X` 強い、`x` 普通、`o` 弱い、`.` 休み。
     kick: String,
     snare: String,
@@ -301,6 +362,7 @@ impl Default for SoundJson {
             pad: PadSound::default(),
             arp: ArpSound::default(),
             drums: DrumSound::default(),
+            bass: BassSound::default(),
             effects: Effects::default(),
         }
     }
@@ -341,6 +403,8 @@ impl SoundJson {
 
         let mut arp = self.patterns.arp.split_whitespace().map(parse_arp_step);
         patch.arp_len = fill(&mut patch.arp, &mut arp)?;
+        let mut bass = self.patterns.bass.split_whitespace().map(parse_bass_step);
+        patch.bass_len = fill(&mut patch.bass, &mut bass)?;
         let drums = [
             &self.patterns.kick,
             &self.patterns.snare,
@@ -354,6 +418,7 @@ impl SoundJson {
         patch.pad_sound = self.pad.clamped();
         patch.arp_sound = self.arp.clamped();
         patch.drum_sound = self.drums.clamped();
+        patch.bass_sound = self.bass.clamped();
         patch.effects = self.effects.clamped();
         Ok(patch)
     }
@@ -377,6 +442,31 @@ fn fill<T>(
         len += 1;
     }
     Ok(if len == 0 { 16 } else { len as u32 })
+}
+
+fn parse_bass_step(token: &str) -> Result<BassStep, String> {
+    let step = |kind, degree, shift| BassStep {
+        kind,
+        degree,
+        shift,
+    };
+    match token {
+        "." => return Ok(BassStep::zeroed()),
+        "-" => return Ok(step(BassStep::HOLD, 0, 0)),
+        _ => {}
+    }
+    let (rest, kind) = match token.strip_prefix('~') {
+        Some(rest) => (rest, BassStep::SLIDE),
+        None => (token, BassStep::HIT),
+    };
+    let (digits, shift) = match rest.strip_suffix('b') {
+        Some(digits) => (digits, -1),
+        None => (rest, 0),
+    };
+    match digits.parse() {
+        Ok(degree @ 0..=14) => Ok(step(kind, degree, shift)),
+        _ => Err(format!("unknown bass step: {token}")),
+    }
 }
 
 fn parse_arp_step(token: &str) -> Result<ArpStep, String> {

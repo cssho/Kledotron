@@ -231,23 +231,24 @@ private val TimbrePart.label
         TimbrePart.PAD -> R.string.section_pad
         TimbrePart.ARPEGGIO -> R.string.section_arpeggio
         TimbrePart.DRUMS -> R.string.section_drums
+        TimbrePart.BASS -> R.string.section_bass
         TimbrePart.EFFECTS -> R.string.timbre_effects
     }
 
 private val TimbreItem.label
     @StringRes get() = when (this) {
-        TimbreItem.PAD_LEVEL, TimbreItem.ARP_LEVEL -> R.string.timbre_level
-        TimbreItem.PAD_CUTOFF, TimbreItem.ARP_CUTOFF, TimbreItem.DRUM_CUTOFF -> R.string.timbre_cutoff
-        TimbreItem.PAD_ATTACK, TimbreItem.ARP_ATTACK -> R.string.timbre_attack
-        TimbreItem.PAD_RELEASE -> R.string.timbre_release
-        TimbreItem.PAD_SOFT, TimbreItem.ARP_SOFT -> R.string.timbre_soft
-        TimbreItem.PAD_REVERB, TimbreItem.ARP_REVERB, TimbreItem.DRUM_REVERB -> R.string.timbre_reverb
-        TimbreItem.PAD_DAMPING, TimbreItem.ARP_DAMPING -> R.string.timbre_resonance
-        TimbreItem.PAD_REGISTER, TimbreItem.ARP_REGISTER -> R.string.timbre_register
-        TimbreItem.PAD_DETUNE -> R.string.timbre_detune
-        TimbreItem.PAD_DELAY, TimbreItem.ARP_DELAY, TimbreItem.DRUM_DELAY -> R.string.timbre_delay
-        TimbreItem.ARP_DECAY -> R.string.timbre_decay
-        TimbreItem.ARP_SWEEP -> R.string.timbre_sweep
+        TimbreItem.PAD_LEVEL, TimbreItem.ARP_LEVEL, TimbreItem.BASS_LEVEL -> R.string.timbre_level
+        TimbreItem.PAD_CUTOFF, TimbreItem.ARP_CUTOFF, TimbreItem.DRUM_CUTOFF, TimbreItem.BASS_CUTOFF -> R.string.timbre_cutoff
+        TimbreItem.PAD_ATTACK, TimbreItem.ARP_ATTACK, TimbreItem.BASS_ATTACK -> R.string.timbre_attack
+        TimbreItem.PAD_RELEASE, TimbreItem.BASS_RELEASE -> R.string.timbre_release
+        TimbreItem.PAD_SOFT, TimbreItem.ARP_SOFT, TimbreItem.BASS_SOFT -> R.string.timbre_soft
+        TimbreItem.PAD_REVERB, TimbreItem.ARP_REVERB, TimbreItem.DRUM_REVERB, TimbreItem.BASS_REVERB -> R.string.timbre_reverb
+        TimbreItem.PAD_DAMPING, TimbreItem.ARP_DAMPING, TimbreItem.BASS_DAMPING -> R.string.timbre_resonance
+        TimbreItem.PAD_REGISTER, TimbreItem.ARP_REGISTER, TimbreItem.BASS_REGISTER -> R.string.timbre_register
+        TimbreItem.PAD_DETUNE, TimbreItem.BASS_DETUNE -> R.string.timbre_detune
+        TimbreItem.PAD_DELAY, TimbreItem.ARP_DELAY, TimbreItem.DRUM_DELAY, TimbreItem.BASS_DELAY -> R.string.timbre_delay
+        TimbreItem.ARP_DECAY, TimbreItem.BASS_DECAY -> R.string.timbre_decay
+        TimbreItem.ARP_SWEEP, TimbreItem.BASS_SWEEP -> R.string.timbre_sweep
         TimbreItem.ARP_SUB -> R.string.timbre_sub
         TimbreItem.ARP_WIDTH -> R.string.timbre_width
         TimbreItem.DRUM_LEVEL -> R.string.timbre_drum_level
@@ -258,6 +259,12 @@ private val TimbreItem.label
         TimbreItem.DRUM_KICK_DECAY -> R.string.timbre_kick_decay
         TimbreItem.DRUM_SNARE_DECAY -> R.string.timbre_snare_decay
         TimbreItem.DRUM_HAT_DECAY -> R.string.timbre_hat_decay
+        TimbreItem.BASS_SUB -> R.string.timbre_bass_sub
+        TimbreItem.BASS_DRIVE -> R.string.timbre_drive
+        TimbreItem.BASS_WOBBLE -> R.string.timbre_wobble
+        TimbreItem.BASS_WOBBLE_STEPS -> R.string.timbre_wobble_steps
+        TimbreItem.BASS_SUSTAIN -> R.string.timbre_sustain
+        TimbreItem.BASS_GLIDE -> R.string.timbre_glide
         TimbreItem.DELAY_STEPS -> R.string.timbre_delay_steps
         TimbreItem.DELAY_FEEDBACK -> R.string.timbre_delay_feedback
         TimbreItem.DELAY_CUTOFF -> R.string.timbre_delay_cutoff

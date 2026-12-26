@@ -10,7 +10,13 @@ class TimbreTest {
     @Test
     fun itemsMatchTheEngine() {
         val source = File("../rust/engine-core/src/patch.rs").readText()
-        val names = mapOf("PadSound" to "pad", "ArpSound" to "arp", "DrumSound" to "drums", "Effects" to "effects")
+        val names = mapOf(
+            "PadSound" to "pad",
+            "ArpSound" to "arp",
+            "DrumSound" to "drums",
+            "BassSound" to "bass",
+            "Effects" to "effects",
+        )
         val number = """([\d._]+)"""
         val engine = Regex("""sound!\((\w+) \{(.*?)\n}\);""", RegexOption.DOT_MATCHES_ALL).findAll(source).flatMap { block ->
             Regex("""^ {4}(\w+): $number, $number, $number;""", RegexOption.MULTILINE).findAll(block.groupValues[2]).map {

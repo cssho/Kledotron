@@ -62,6 +62,7 @@ class ShowState {
         val voice = when (channel) {
             PAD_CHANNEL -> Voice.PAD
             ARP_CHANNEL -> Voice.ARPEGGIO
+            BASS_CHANNEL -> return
             else -> when (note) {
                 KICK_NOTE -> Voice.KICK
                 SNARE_NOTE -> Voice.SNARE
@@ -149,6 +150,7 @@ class ShowState {
         const val RELEASE_ALL = 0xFF
         const val PAD_CHANNEL = 0
         const val ARP_CHANNEL = 1
+        const val BASS_CHANNEL = 2
         const val KICK_NOTE = 36
         const val SNARE_NOTE = 38
         const val GOLDEN = 0.618034f

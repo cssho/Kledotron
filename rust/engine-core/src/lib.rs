@@ -1,6 +1,7 @@
 //! 音楽ロジックと音声処理。Android に依存せず、PC 上でテストできる。
 
 mod arpeggio;
+mod bass;
 mod clock;
 mod controls;
 mod delay;

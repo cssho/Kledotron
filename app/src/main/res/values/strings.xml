@@ -222,4 +222,12 @@
     <string name="review_delete_question">この録画を端末から消しますか?</string>
     <string name="review_keep">残す</string>
     <string name="review_share">共有</string>
+    <string name="section_bass">ベース</string>
+    <string name="destination_wobble">うねり</string>
+    <string name="timbre_bass_sub">低い丸い音</string>
+    <string name="timbre_drive">歪み</string>
+    <string name="timbre_wobble">うねりの深さ</string>
+    <string name="timbre_wobble_steps">うねりの長さ(16 分音符)</string>
+    <string name="timbre_sustain">伸ばす間の音量</string>
+    <string name="timbre_glide">高さが滑る時間</string>
 </resources>

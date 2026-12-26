@@ -107,6 +107,13 @@ impl Key {
         }
     }
 
+    /// ベースの音。コードのルートから、スケールを `degree` 段上がる。ルートは `register` から 1 オクターブの中に置く。
+    pub fn bass_note(&self, step: &ChordStep, register: i32, degree: i32) -> i32 {
+        let root = self.scale.midi_note(step.degree);
+        let base = register + (root + step.shift - register).rem_euclid(12);
+        base + self.scale.midi_note(step.degree + degree) - root
+    }
+
     /// アルペジオの音。`register` 以上で最初のコードトーンから数えて `index` 番目。
     ///
     /// `shift` を加えると 5 音の並びに沿って動く。`on_chord` ならコードトーンに合わせ、
