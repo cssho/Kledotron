@@ -4,11 +4,11 @@
 mod log;
 mod output;
 
-use engine_core::{Destination, Part, Patch, MAX_PAD_VOICES, MAX_SOURCES};
+use engine_core::{Destination, Part, Patch, MAX_BLOCK, MAX_PAD_VOICES, MAX_SOURCES};
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};
-use jni::objects::{JFloatArray, JLongArray, JObject, JString};
+use jni::objects::{JFloatArray, JLongArray, JObject, JShortArray, JString};
 use jni::sys::{jboolean, jfloat, jint};
-use jni::EnvUnowned;
+use jni::{Env, EnvUnowned};
 
 /// `Application.onCreate` から 1 回だけ呼ぶ。2 回目は `ndk_context` がパニックする。
 #[unsafe(no_mangle)]
@@ -109,20 +109,96 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeNot
     _this: JObject<'local>,
     buffer: JLongArray<'local>,
 ) -> jint {
+    env.with_env(|env| write_notes(env, &buffer, output::take_note))
+        .resolve::<LogErrorAndDefault>()
+}
+
+/// ショー画面が音を読むかどうかを伝える。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setShowsNotes<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    shows: jboolean,
+) {
+    output::set_shows_notes(shows);
+}
+
+/// `takeNotes` と同じ形で、ショー画面のための音を書く。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeShowNotes<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    buffer: JLongArray<'local>,
+) -> jint {
+    env.with_env(|env| write_notes(env, &buffer, output::take_show_note))
+        .resolve::<LogErrorAndDefault>()
+}
+
+fn write_notes(
+    env: &mut Env,
+    buffer: &JLongArray,
+    take: fn() -> Option<(u64, [u8; 3])>,
+) -> jni::errors::Result<jint> {
+    let room = buffer.len(env)? / 2;
+    let mut count = 0;
+    while count < room {
+        let Some((nanos, [status, note, velocity])) = take() else {
+            break;
+        };
+        let message = i64::from(u32::from_le_bytes([status, note, velocity, 0]));
+        buffer.set_region(env, (count * 2) as jint, &[nanos as i64, message])?;
+        count += 1;
+    }
+    Ok(count as jint)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setRecording<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    is_recording: jboolean,
+) {
+    output::set_recording(is_recording);
+}
+
+/// 録音した次のひとまとまりを 16 ビットの左右交互で書き、フレーム数を返す。なければ 0。
+///
+/// `time` の先頭には、最初のフレームが耳に届く時刻(ナノ秒)を書く。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeSamples<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    stereo: JShortArray<'local>,
+    time: JLongArray<'local>,
+) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let room = buffer.len(env)? / 2;
-        let mut count = 0;
-        while count < room {
-            let Some((nanos, [status, note, velocity])) = output::take_note() else {
-                break;
-            };
-            let message = i64::from(u32::from_le_bytes([status, note, velocity, 0]));
-            buffer.set_region(env, (count * 2) as jint, &[nanos as i64, message])?;
-            count += 1;
-        }
-        Ok(count as jint)
+        let mut samples = [0.0; MAX_BLOCK * 2];
+        let Some((nanos, frames)) = output::take_samples(&mut samples) else {
+            return Ok(0);
+        };
+        let pcm = samples.map(|sample| (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16);
+        stereo.set_region(env, 0, &pcm[..frames * 2])?;
+        time.set_region(env, 0, &[nanos as i64])?;
+        Ok(frames as jint)
     })
     .resolve::<LogErrorAndDefault>()
+}
+
+/// 前回読んでから、録音が間に合わずに捨てたフレームの数。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeLostSamples<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jint {
+    output::take_lost_samples() as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_sampleRate<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jint {
+    output::sample_rate() as jint
 }
 
 /// 平均の負荷を上位 16 ビット、最大の負荷を下位 16 ビットに入れて返す。

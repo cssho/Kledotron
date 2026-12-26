@@ -17,6 +17,7 @@ mod percussion;
 mod quantizer;
 mod rain;
 mod reverb;
+mod sample_ring;
 mod voice;
 
 pub use controls::{Controls, Part};
@@ -26,3 +27,4 @@ pub use modulation::{Destination, ModMatrix, MAX_SOURCES};
 pub use note_queue::{NoteQueue, PlaybackClock, RELEASE_ALL};
 pub use notes::NoteEvent;
 pub use patch::Patch;
+pub use sample_ring::{SampleRing, MAX_BLOCK};

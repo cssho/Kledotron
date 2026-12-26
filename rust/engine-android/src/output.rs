@@ -6,7 +6,7 @@
 use crate::log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
-use engine_core::{Controls, Engine, NoteQueue, PlaybackClock, RELEASE_ALL};
+use engine_core::{Controls, Engine, NoteQueue, PlaybackClock, SampleRing, MAX_BLOCK, RELEASE_ALL};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -45,6 +45,15 @@ pub static CONTROLS: Controls = Controls::new();
 /// MIDI で送る音。送り先がある間だけ書く。
 static NOTES: NoteQueue = NoteQueue::new();
 static SENDS_NOTES: AtomicBool = AtomicBool::new(false);
+
+/// ショー画面の絵を動かす音。MIDI とは別のスレッドが読むので、列を分ける。
+static SHOW_NOTES: NoteQueue = NoteQueue::new();
+static SHOWS_NOTES: AtomicBool = AtomicBool::new(false);
+
+/// 録音する音。録音している間だけ書く。
+static SAMPLES: SampleRing = SampleRing::new();
+static IS_RECORDING: AtomicBool = AtomicBool::new(false);
+static SAMPLE_RATE: AtomicU32 = AtomicU32::new(0);
 
 static COMMANDS: OnceLock<Sender<Command>> = OnceLock::new();
 static STATUS: AtomicU8 = AtomicU8::new(Status::Stopped as u8);
@@ -88,6 +97,33 @@ pub fn set_sends_notes(sends: bool) {
 /// 次の音の、耳に届く時刻(ナノ秒、CLOCK_MONOTONIC)とメッセージ。1 つのスレッドだけから呼ぶ。
 pub fn take_note() -> Option<(u64, [u8; 3])> {
     NOTES.pop()
+}
+
+pub fn set_shows_notes(shows: bool) {
+    SHOWS_NOTES.store(shows, Ordering::Relaxed);
+}
+
+/// [`take_note`] と同じ形で、ショー画面のための音を返す。
+pub fn take_show_note() -> Option<(u64, [u8; 3])> {
+    SHOW_NOTES.pop()
+}
+
+pub fn set_recording(is_recording: bool) {
+    IS_RECORDING.store(is_recording, Ordering::Relaxed);
+}
+
+/// 録音した次のひとまとまり。先頭が耳に届く時刻とフレーム数を返す。1 つのスレッドだけから呼ぶ。
+pub fn take_samples(stereo: &mut [f32; MAX_BLOCK * 2]) -> Option<(u64, usize)> {
+    SAMPLES.pop(stereo)
+}
+
+pub fn take_lost_samples() -> u32 {
+    SAMPLES.take_lost()
+}
+
+/// 今の出力の、1 秒あたりのフレーム数。まだ開いていなければ 0。
+pub fn sample_rate() -> u32 {
+    SAMPLE_RATE.load(Ordering::Relaxed)
 }
 
 pub fn steps_per_second() -> f32 {
@@ -248,6 +284,7 @@ impl Output {
         let mut engine = Engine::new(sample_rate as f32);
         let mut clock = PlaybackClock::new(sample_rate);
         let mut is_first = true;
+        SAMPLE_RATE.store(sample_rate, Ordering::Relaxed);
 
         let stream = device.build_output_stream(
             config,
@@ -262,14 +299,21 @@ impl Output {
                 let frames = output.len() / usize::from(CHANNELS);
                 let playback = info.timestamp().playback;
                 clock.begin(playback.as_nanos() as u64, frames);
-                if SENDS_NOTES.load(Ordering::Relaxed) {
+                let start = clock.time_of(0);
+                for (queue, is_used) in [(&NOTES, &SENDS_NOTES), (&SHOW_NOTES, &SHOWS_NOTES)] {
+                    if !is_used.load(Ordering::Relaxed) {
+                        continue;
+                    }
                     if is_first {
                         // 前のストリームが途中で切れていたら、その音が残っている。
-                        NOTES.push(clock.time_of(0), RELEASE_ALL);
+                        queue.push(start, RELEASE_ALL);
                     }
                     for event in engine.notes() {
-                        NOTES.push(clock.time_of(event.frame), event.message);
+                        queue.push(clock.time_of(event.frame), event.message);
                     }
+                }
+                if IS_RECORDING.load(Ordering::Relaxed) {
+                    SAMPLES.push(start, sample_rate, output);
                 }
                 is_first = false;
                 let available = frames as u64 * 1_000_000 / u64::from(sample_rate);
