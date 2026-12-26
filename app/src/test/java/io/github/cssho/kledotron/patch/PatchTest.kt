@@ -42,6 +42,7 @@ private class FakeOutput : PatchOutput {
     val amounts = mutableMapOf<Route, Float>()
     var sound = ""
     var shownMacros = emptyList<Macro>()
+    var soloPart: TimbrePart? = null
 
     override fun setSound(json: String): Boolean {
         if ("broken" in json) return false
@@ -57,6 +58,10 @@ private class FakeOutput : PatchOutput {
 
     override fun setMacros(macros: List<Macro>) {
         shownMacros = macros
+    }
+
+    override fun setSolo(part: TimbrePart?) {
+        soloPart = part
     }
 }
 
@@ -165,6 +170,56 @@ class PatchTest {
         assertEquals(untouched.sound, output.sound)
         assertTrue(holder.select(id))
         assertEquals(edited, output.sound)
+    }
+
+    @Test
+    fun editedTimbreSoundsTheSameAfterReloading() {
+        val holder = holder()
+        val theory = holder.theory
+        for (item in TimbreItem.entries) {
+            val before = holder.timbre
+            val value = if (item.scale.isStepped) item.min + 2 else item.valueAt(0.3f)
+            holder.editTimbre(item, value)
+            assertEquals(item.name, value, holder.timbre[item])
+            assertTrue(TimbreItem.entries.all { it == item || holder.timbre[it] == before[it] })
+        }
+        assertEquals(theory, holder.theory)
+        assertTrue(holder.isModified)
+        holder.saveLastState()
+        val edited = output.sound
+        assertEquals(edited, holder().patch.sound)
+        assertTrue(holder.saveAs("mine"))
+        assertFalse(holder.isModified)
+        val id = checkNotNull(holder.currentId)
+        assertTrue(holder.select(PatchLibrary.FIRST))
+        assertTrue(holder.select(id))
+        assertEquals(edited, output.sound)
+    }
+
+    @Test
+    fun returningEveryTimbreValueLeavesNoChange() {
+        for (preset in PatchLibrary(files, SOURCES).entries()) {
+            val holder = holder().also { it.select(preset.id) }
+            val untouched = output.sound
+            for (item in TimbreItem.entries) {
+                holder.editTimbre(item, item.max)
+                holder.editTimbre(item, item.min)
+                assertEquals(item.name, holder.savedTimbre[item] != item.min, holder.isModified)
+                holder.editTimbre(item, holder.savedTimbre[item])
+                assertFalse(item.name, holder.isModified)
+            }
+            assertEquals(untouched, output.sound)
+        }
+    }
+
+    @Test
+    fun soloEndsWithThePatch() {
+        val holder = holder()
+        holder.soloOnly(TimbrePart.DRUMS)
+        assertEquals(TimbrePart.DRUMS, output.soloPart)
+        holder.select(PatchLibrary.FIRST)
+        assertEquals(null, output.soloPart)
+        assertEquals(null, holder.solo)
     }
 
     @Test

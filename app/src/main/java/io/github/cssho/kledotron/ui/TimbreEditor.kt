@@ -1,0 +1,267 @@
+package io.github.cssho.kledotron.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.TimbreItem
+import io.github.cssho.kledotron.patch.TimbrePart
+import io.github.cssho.kledotron.patch.TimbreScale
+import java.math.BigDecimal
+import java.math.MathContext
+import kotlin.math.roundToInt
+
+private val NOTE_NAMES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
+
+/** ボイスとエフェクトの音色を編集する。項目は [TimbreItem] の表から並べる。 */
+@Composable
+fun TimbreEditor(holder: PatchHolder, isWide: Boolean) {
+    var part by rememberSaveable { mutableStateOf(TimbrePart.PAD) }
+    var showsAll by rememberSaveable { mutableStateOf(false) }
+    // 消したままのパートに気づかず、音が出ないと迷わせない。
+    DisposableEffect(holder) { onDispose { holder.soloOnly(null) } }
+
+    EvenRows(TimbrePart.entries, TimbrePart.entries.size) { _, item ->
+        ChoiceCell(
+            stringResource(item.label),
+            item == part,
+            {
+                if (item != part) holder.soloOnly(null)
+                part = item
+            },
+            Modifier.weight(1f),
+        )
+    }
+    val columns = if (isWide) 2 else 1
+    val (basic, others) = remember(part) { TimbreItem.entries.filter { it.part == part }.partition { it.isBasic } }
+    Items(holder, basic, columns)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        ChoiceCell(
+            stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more),
+            showsAll,
+            { showsAll = !showsAll },
+            Modifier.weight(1f),
+        )
+        if (part.canSolo) {
+            val isSolo = holder.solo == part
+            ChoiceCell(
+                stringResource(if (isSolo) R.string.timbre_solo_on else R.string.timbre_solo),
+                isSolo,
+                { holder.soloOnly(if (isSolo) null else part) },
+                Modifier.weight(1f),
+                isSounding = isSolo,
+            )
+        }
+    }
+    if (showsAll) Items(holder, others, columns)
+}
+
+@Composable
+private fun Items(holder: PatchHolder, items: List<TimbreItem>, columns: Int) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        for (row in items.chunked(columns)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
+                for (item in row) Item(holder, item, Modifier.weight(1f))
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Item(holder: PatchHolder, item: TimbreItem, modifier: Modifier) {
+    // ほかの項目を動かしている間は、作り直さない。
+    val value by remember(holder, item) { derivedStateOf { holder.timbre[item] } }
+    val original by remember(holder, item) { derivedStateOf { holder.savedTimbre[item] } }
+    val label = stringResource(item.label)
+    if (item.scale.isStepped) {
+        fun step(by: Int): (() -> Unit)? {
+            val next = value.roundToInt() + by.toFloat()
+            return { holder.editTimbre(item, next).also { holder.saveLastState() } }.takeIf { next in item.min..item.max }
+        }
+        val isChanged = value != original
+        StepperFrame(
+            if (isChanged) stringResource(R.string.timbre_original, label, item.format(original)) else label,
+            item.format(value),
+            onLess = step(-1),
+            onMore = step(1),
+            modifier,
+        )
+    } else {
+        TimbreSlider(
+            label,
+            item.format(value),
+            item.positionOf(value),
+            item.positionOf(original),
+            { holder.timbre[item].let(item::positionOf) },
+            { holder.editTimbre(item, item.valueAt(it)) },
+            { holder.editTimbre(item, holder.savedTimbre[item]) },
+            holder::saveLastState,
+            modifier,
+        )
+    }
+}
+
+/**
+ * 横になぞって動かし、2 回タップすると元の値([original] の印)に戻る。
+ *
+ * 触れただけでは動かないので、縦のスクロールの途中で値が変わることはない。
+ */
+@Composable
+private fun TimbreSlider(
+    label: String,
+    text: String,
+    position: Float,
+    original: Float,
+    currentPosition: () -> Float,
+    onChange: (Float) -> Unit,
+    onReset: () -> Unit,
+    onChangeFinished: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(
+        modifier
+            .pointerInput(label) {
+                var dragged = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragged = currentPosition() },
+                    onDragEnd = onChangeFinished,
+                    onDragCancel = onChangeFinished,
+                ) { pointer, amount ->
+                    pointer.consume()
+                    dragged = (dragged + amount / size.width).coerceIn(0f, 1f)
+                    onChange(dragged)
+                }
+            }
+            .pointerInput(label) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        onReset()
+                        onChangeFinished()
+                    },
+                )
+            }
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                stateDescription = text
+                progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+                setProgress {
+                    onChange(it)
+                    onChangeFinished()
+                    true
+                }
+            },
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, Modifier.weight(1f), QuietText, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+            Text(text, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+        }
+        Canvas(Modifier.fillMaxWidth().height(32.dp)) {
+            val inset = 8.dp.toPx()
+            val y = size.height / 2
+            fun at(position: Float) = Offset(inset + (size.width - inset * 2) * position, y)
+            val stroke = 4.dp.toPx()
+            drawLine(QuietLine, at(0f), at(1f), stroke, StrokeCap.Round)
+            val mark = Offset(0f, 8.dp.toPx())
+            drawLine(Color.Gray, at(original) - mark, at(original) + mark, 2.dp.toPx())
+            if (position > 0f) drawLine(UserColor, at(0f), at(position), stroke, StrokeCap.Round)
+            drawCircle(UserColor, inset, at(position))
+        }
+    }
+}
+
+@Composable
+private fun TimbreItem.format(value: Float): String = when (scale) {
+    TimbreScale.SHARE -> stringResource(R.string.unit_percent, (value * 100).roundToInt())
+    TimbreScale.RESONANCE -> stringResource(R.string.unit_percent, (positionOf(value) * 100).roundToInt())
+    TimbreScale.SECONDS ->
+        if (value < 0.1f) {
+            stringResource(R.string.unit_milliseconds, (value * 1000).short())
+        } else {
+            stringResource(R.string.unit_seconds, value.short())
+        }
+    TimbreScale.HERTZ, TimbreScale.HERTZ_WIDTH ->
+        if (value < 1000f) {
+            stringResource(R.string.unit_hertz, value.short())
+        } else {
+            stringResource(R.string.unit_kilohertz, (value / 1000).short())
+        }
+    TimbreScale.CENTS -> stringResource(R.string.unit_cents, (value * 100).roundToInt())
+    TimbreScale.NOTE -> value.roundToInt().let { NOTE_NAMES[it % 12] + (it / 12 - 1) }
+    TimbreScale.STEPS -> value.roundToInt().toString()
+}
+
+/** 有効数字 2 桁。 */
+private fun Float.short(): String =
+    BigDecimal(toDouble()).round(MathContext(2)).stripTrailingZeros().toPlainString()
+
+private val TimbrePart.label
+    @StringRes get() = when (this) {
+        TimbrePart.PAD -> R.string.section_pad
+        TimbrePart.ARPEGGIO -> R.string.section_arpeggio
+        TimbrePart.DRUMS -> R.string.section_drums
+        TimbrePart.EFFECTS -> R.string.timbre_effects
+    }
+
+private val TimbreItem.label
+    @StringRes get() = when (this) {
+        TimbreItem.PAD_LEVEL, TimbreItem.ARP_LEVEL -> R.string.timbre_level
+        TimbreItem.PAD_CUTOFF, TimbreItem.ARP_CUTOFF, TimbreItem.DRUM_CUTOFF -> R.string.timbre_cutoff
+        TimbreItem.PAD_ATTACK, TimbreItem.ARP_ATTACK -> R.string.timbre_attack
+        TimbreItem.PAD_RELEASE -> R.string.timbre_release
+        TimbreItem.PAD_SOFT, TimbreItem.ARP_SOFT -> R.string.timbre_soft
+        TimbreItem.PAD_REVERB, TimbreItem.ARP_REVERB, TimbreItem.DRUM_REVERB -> R.string.timbre_reverb
+        TimbreItem.PAD_DAMPING, TimbreItem.ARP_DAMPING -> R.string.timbre_resonance
+        TimbreItem.PAD_REGISTER, TimbreItem.ARP_REGISTER -> R.string.timbre_register
+        TimbreItem.PAD_DETUNE -> R.string.timbre_detune
+        TimbreItem.PAD_DELAY, TimbreItem.ARP_DELAY, TimbreItem.DRUM_DELAY -> R.string.timbre_delay
+        TimbreItem.ARP_DECAY -> R.string.timbre_decay
+        TimbreItem.ARP_SWEEP -> R.string.timbre_sweep
+        TimbreItem.ARP_SUB -> R.string.timbre_sub
+        TimbreItem.ARP_WIDTH -> R.string.timbre_width
+        TimbreItem.DRUM_LEVEL -> R.string.timbre_drum_level
+        TimbreItem.DRUM_KICK -> R.string.timbre_kick
+        TimbreItem.DRUM_SNARE -> R.string.timbre_snare
+        TimbreItem.DRUM_HAT -> R.string.timbre_hat
+        TimbreItem.DRUM_RAIN -> R.string.timbre_rain
+        TimbreItem.DRUM_KICK_DECAY -> R.string.timbre_kick_decay
+        TimbreItem.DRUM_SNARE_DECAY -> R.string.timbre_snare_decay
+        TimbreItem.DRUM_HAT_DECAY -> R.string.timbre_hat_decay
+        TimbreItem.DELAY_STEPS -> R.string.timbre_delay_steps
+        TimbreItem.DELAY_FEEDBACK -> R.string.timbre_delay_feedback
+        TimbreItem.DELAY_CUTOFF -> R.string.timbre_delay_cutoff
+        TimbreItem.REVERB_LEVEL -> R.string.timbre_reverb_level
+        TimbreItem.REVERB_SECONDS -> R.string.timbre_reverb_seconds
+        TimbreItem.REVERB_CUTOFF -> R.string.timbre_reverb_cutoff
+    }

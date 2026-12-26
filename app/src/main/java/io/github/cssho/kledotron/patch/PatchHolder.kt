@@ -17,6 +17,9 @@ interface PatchOutput {
     fun setAmount(route: Route, amount: Float)
 
     fun setMacros(macros: List<Macro>)
+
+    /** 1 つのパートだけを聴かせる。null なら全部を鳴らす。 */
+    fun setSolo(part: TimbrePart?)
 }
 
 /** アプリを終了しても残す、最後の状態。 */
@@ -66,6 +69,16 @@ class PatchHolder(
     /** 保存してある方のキー、進行、リズム。段を並べ直す時に、もとの音の並びを取り出すのに使う。 */
     val savedTheory by derivedStateOf { saved?.let { Theory.from(it.sound) } ?: theory }
 
+    /** 今のパッチの音色とエフェクト。 */
+    val timbre by derivedStateOf { Timbre.from(sound) }
+
+    /** 保存してある方の音色。元の値を見せるのに使う。 */
+    val savedTimbre by derivedStateOf { saved?.let { Timbre.from(it.sound) } ?: timbre }
+
+    /** 1 つだけ聴いているパート。パッチには保存しない。 */
+    var solo by mutableStateOf<TimbrePart?>(null)
+        private set
+
     val isModified by derivedStateOf { saved?.let(patch::differsFrom) ?: true }
 
     init {
@@ -97,10 +110,29 @@ class PatchHolder(
     fun editTheory(change: (Theory) -> Theory) {
         val next = change(theory)
         if (next == theory) return
-        val sound = next.applyTo(patch.sound)
-        if (!output.editSound(sound)) return
+        if (editSound(next.applyTo(patch.sound))) saveLastState()
+    }
+
+    /** 音色を変える。スライダーを動かしている間は [saveLastState] を呼ばず、離した時に呼ぶ。 */
+    fun editTimbre(item: TimbreItem, value: Float) {
+        if (value != timbre[item]) editSound(Timbre.edit(patch.sound, item, value))
+    }
+
+    fun soloOnly(part: TimbrePart?) {
+        if (part == solo) return
+        solo = part
+        output.setSolo(part)
+    }
+
+    private fun editSound(edited: String): Boolean {
+        // 元の値に戻した時は、項目を書き足した跡も残さず、「変更あり」を消す。
+        val original = saved?.sound?.takeIf {
+            Timbre.from(edited) == savedTimbre && Theory.from(edited) == savedTheory
+        }
+        val sound = original ?: edited
+        if (!output.editSound(sound)) return false
         patch = patch.copy(sound = sound)
-        saveLastState()
+        return true
     }
 
     fun setMacroPosition(index: Int, position: Float) {
@@ -117,6 +149,7 @@ class PatchHolder(
     fun select(id: String): Boolean {
         val next = library.load(id) ?: return false
         if (!output.setSound(next.sound)) return false
+        soloOnly(null)
         currentId = id
         saved = next
         show(next)

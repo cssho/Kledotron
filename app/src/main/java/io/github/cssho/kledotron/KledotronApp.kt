@@ -12,6 +12,7 @@ import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.PatchLibrary
 import io.github.cssho.kledotron.patch.PatchOutput
 import io.github.cssho.kledotron.patch.Route
+import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.source.SourceRegistry
 import java.io.File
 
@@ -43,6 +44,8 @@ private class EngineOutput(private val sources: SourceRegistry, private val sour
 
     override fun setAmount(route: Route, amount: Float) =
         NativeEngine.setAmount(sourceIds.indexOf(route.sourceId), route.destination.ordinal, amount)
+
+    override fun setSolo(part: TimbrePart?) = NativeEngine.setSolo(part?.ordinal ?: -1)
 
     override fun setMacros(macros: List<Macro>) = sources.macros.forEachIndexed { index, source ->
         val macro = macros.getOrNull(index)

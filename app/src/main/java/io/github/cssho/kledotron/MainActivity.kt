@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        patchHolder.soloOnly(null)
         sources.stop()
         NativeEngine.stop()
         midi.stop()

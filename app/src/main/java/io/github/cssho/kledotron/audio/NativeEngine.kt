@@ -49,11 +49,14 @@ object NativeEngine {
     }
 
     /**
-     * パッチの `sound` の部分を JSON で渡す。次の拍から切り替わる。読めなければ false。
+     * パッチの `sound` の部分を JSON で渡す。音色はすぐに、ほかは次の拍から変わる。読めなければ false。
      *
      * [restarts] なら曲の頭から始め、そうでなければ今の位置のまま書き換える。
      */
     external fun setSound(json: String, restarts: Boolean): Boolean
+
+    /** 1 つのパートだけを聴かせる。[part] は `TimbrePart` の並び順で、負の数なら全部を鳴らす。 */
+    external fun setSolo(part: Int)
 
     /** 全ソースの寄与(-1〜+1)を、[SourceRegistry][io.github.cssho.kledotron.source.SourceRegistry] の並び順で渡す。 */
     external fun setContributions(values: FloatArray)

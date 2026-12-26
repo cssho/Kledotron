@@ -10,6 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -25,7 +29,7 @@ import io.github.cssho.kledotron.patch.TEMPOS
 import io.github.cssho.kledotron.patch.rootName
 import kotlin.math.roundToInt
 
-/** 曲の骨組み(キー、進行、リズム)を編集し、MIDI の送り先を選ぶ画面。 */
+/** 曲の骨組み(キー、進行、リズム)と音色を編集し、MIDI の送り先を選ぶ画面。 */
 @Composable
 fun DetailScreen(
     holder: PatchHolder,
@@ -50,6 +54,27 @@ fun DetailScreen(
         RhythmEditor(holder, songStep)
         MidiSection(midi)
     }
+    var showsTimbre by rememberSaveable { mutableStateOf(false) }
+    Column(modifier, Arrangement.spacedBy(16.dp)) {
+        EvenRows(listOf(false, true), 2) { _, isTimbre ->
+            ChoiceCell(
+                stringResource(if (isTimbre) R.string.detail_timbre else R.string.detail_song),
+                isTimbre == showsTimbre,
+                { showsTimbre = isTimbre },
+                Modifier.weight(1f),
+            )
+        }
+        val rest = Modifier.weight(1f)
+        if (showsTimbre) {
+            ScrollingColumn(rest) { TimbreEditor(holder, isWide) }
+        } else {
+            Song(isWide, harmony, rhythm, rest)
+        }
+    }
+}
+
+@Composable
+private fun Song(isWide: Boolean, harmony: @Composable () -> Unit, rhythm: @Composable () -> Unit, modifier: Modifier) {
     if (isWide) {
         Row(modifier, Arrangement.spacedBy(24.dp)) {
             ScrollingColumn(Modifier.weight(1f)) { harmony() }
