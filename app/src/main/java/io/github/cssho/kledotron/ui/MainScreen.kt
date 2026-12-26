@@ -71,7 +71,7 @@ private val LargeDial = 64.dp
 /** 縦画面で、パッドに必ず残す高さの割合。 */
 private const val LEAST_PAD_RATIO = 0.27f
 /** ラインが横に渡る場所の高さ。 */
-private val BusHeight = 34.dp
+private val BusHeight = 42.dp
 
 /** 枠の明るさの刻み。これより小さい変化は見えないので、描き直さない。 */
 private const val PORT_STEPS = 50

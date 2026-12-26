@@ -28,7 +28,7 @@ private val LineWidth = 1.25.dp
 private val DotGap = 44.dp
 private val Corner = 5.dp
 /** 動いていない接続の明るさ。 */
-private const val QUIET = 0.22f
+private const val QUIET = 0.13f
 private const val SMOOTHING_SECONDS = 0.12f
 private const val LONGEST_GAP_SECONDS = 0.25f
 
@@ -72,13 +72,40 @@ private fun GlowScope.glowPath(points: List<Offset>, color: Color, level: Float,
     }
 }
 
-private fun lengthOf(points: List<Offset>): Float {
-    var length = 0f
-    for (i in 1 until points.size) length += (points[i] - points[i - 1]).getDistance()
-    return length
+/** プレイ画面のライン全体の動き。接続ごとの明るさと、ひと続きの線ごとの粒の位置を持つ。 */
+private class PlayMotion {
+    private var lastNanos = 0L
+    private var seconds = 0f
+    private val levels = mutableMapOf<Link, Float>()
+    private val tracks = mutableMapOf<String, LineMotion>()
+
+    fun advance(nowNanos: Long) {
+        seconds = ((nowNanos - lastNanos) / 1e9f).coerceIn(0f, LONGEST_GAP_SECONDS)
+        lastNanos = nowNanos
+        for (track in tracks.values) track.advance(nowNanos)
+    }
+
+    fun move(link: Link, target: Float) {
+        val before = levels[link] ?: target
+        val rate = if (lastNanos != 0L) 1f - exp(-seconds / SMOOTHING_SECONDS) else 1f
+        levels[link] = before + (target - before) * rate
+    }
+
+    fun levelOf(route: LineRoute): Float {
+        var level = 0f
+        for (i in route.links.indices) level = maxOf(level, levels[route.links[i]] ?: 0f)
+        return level
+    }
+
+    /** 粒の速さは、その線の中で一番大きい動きに合わせる。 */
+    fun track(route: LineRoute, level: Float): LineMotion {
+        val motion = tracks.getOrPut(route.track) { LineMotion() }
+        motion.level(route, level, isAnimated = false)
+        return motion
+    }
 }
 
-/** プレイ画面の、全ソースから 4 つの受け口へのライン。表示専用。 */
+/** プレイ画面の、全ソースから 4 つの受け口へのライン。表示専用。詳しいつながりは、つなぐ画面で見せる。 */
 @Composable
 fun PlayLines(
     anchors: Anchors,
@@ -90,31 +117,33 @@ fun PlayLines(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val routes by remember(anchors, density) {
+    val layout by remember(anchors, density) {
         derivedStateOf { with(density) { playRoutes(anchors, sources, holder.patch) } }
     }
-    val motions = remember { mutableMapOf<String, LineMotion>() }
+    val links by remember { derivedStateOf { layout.routes.flatMap { it.links }.distinct() } }
+    // 経路が変わったら、古い線の動きは捨てる。
+    val motion = remember(layout) { PlayMotion() }
     val byId = remember(sources) { sources.all.associateBy { it.id } }
     GlowCanvas(changes = { watch(isPlaying, frame, animationFrame) }, modifier, isLayered = true) {
         watch(isPlaying, frame, animationFrame)
-        for (route in routes) {
-            val source = byId.getValue(route.sourceId)
-            val motion = motions.getOrPut(route.sourceId) { LineMotion() }
-            motion.advance(animationFrame.longValue)
-            val contribution = if (isPlaying) source.contribution else 0f
-            val color = source.origin.color
-            val trunkLength = lengthOf(route.trunk)
-            var strongest = 0f
-            for ((section, points) in route.branches) {
-                val target = holder.patch.linkLevel(route.sourceId, section, contribution)
-                val level = motion.level(section, target, animationFrame.longValue != 0L)
-                strongest = maxOf(strongest, level)
-                glowPath(points, color, level, motion, trunkLength)
-            }
-            glowPath(route.trunk, color, strongest, motion, 0f)
+        motion.advance(animationFrame.longValue)
+        for (link in links) {
+            val contribution = if (isPlaying) byId.getValue(link.sourceId).contribution else 0f
+            motion.move(link, holder.patch.linkLevel(link.sourceId, link.section, contribution))
+        }
+        for (route in layout.routes) {
+            val level = motion.levelOf(route)
+            glowPath(route.points, route.color, level, motion.track(route, level), route.before)
+        }
+        for (joint in layout.joints) {
+            val strength = QUIET + (1f - QUIET) * motion.levelOf(joint).pow(0.6f)
+            dot(joint.points.first(), with(scope) { 2.dp.toPx() }, joint.color, strength)
         }
     }
 }
+
+/** 受け口の手前で束ねた線は、色を混ぜず、控えめな灰色にする。 */
+private val LineRoute.color get() = origin?.color ?: QuietText
 
 /** 描き直すきっかけになる値を読む。止めている間は [animationFrame] が進まないので、描き直しも起きない。 */
 private fun watch(isPlaying: Boolean, frame: LongState, animationFrame: LongState) {
@@ -122,10 +151,11 @@ private fun watch(isPlaying: Boolean, frame: LongState, animationFrame: LongStat
     if (isPlaying) frame.longValue
 }
 
-private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, patch: Patch): List<LineRoute> {
+private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, patch: Patch): LineLayout {
     val ports = Section.entries.mapNotNull { section -> anchors[Part.Port(section)]?.let { section to it } }.toMap()
-    val area = anchors[Part.SourceArea] ?: return emptyList()
-    val top = ports.values.minOfOrNull { it.top } ?: return emptyList()
+    val empty = LineLayout(emptyList(), emptyList())
+    val area = anchors[Part.SourceArea] ?: return empty
+    val top = ports.values.minOfOrNull { it.top } ?: return empty
     val lanes = sources.metered.mapNotNull { anchors[Part.Cell(it.id)]?.right }.distinct().sorted()
     val macros = sources.macros.mapNotNull { anchors[Part.Dial(it.id)]?.center?.x }
     val starts = sources.all.mapNotNull { source ->
@@ -143,14 +173,13 @@ private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, patch:
         val next = if (cell == null) macros.firstOrNull { it > dial.center.x } else null
         val between = next?.let { (dial.center.x + it) / 2 }?.takeIf { it < lane }
         val detour = between?.let { Offset(it, area.top + 2.dp.toPx()) }
-        LineStart(source.id, from, lane + 4.dp.toPx(), sections, detour)
+        LineStart(source.id, source.origin, from, lane + 4.dp.toPx(), sections, detour)
     }
     return routeToPorts(
         starts,
         ports,
         bus = area.bottom + 3.dp.toPx()..top - 5.dp.toPx(),
-        laneWidth = 14.dp.toPx(),
-        spacing = 3.dp.toPx(),
+        spacing = 5.dp.toPx(),
         corner = Corner.toPx(),
     )
 }
