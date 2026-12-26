@@ -24,7 +24,7 @@ pub use controls::{Controls, Part};
 pub use engine::Engine;
 pub use harmony::MAX_PAD_VOICES;
 pub use modulation::{Destination, ModMatrix, MAX_SOURCES};
-pub use note_queue::{NoteQueue, PlaybackClock, RELEASE_ALL};
+pub use note_queue::{bar_message, NoteQueue, PlaybackClock, RELEASE_ALL};
 pub use notes::NoteEvent;
 pub use patch::Patch;
 pub use sample_ring::{SampleRing, MAX_BLOCK};

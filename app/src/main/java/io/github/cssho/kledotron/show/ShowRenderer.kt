@@ -2,7 +2,6 @@ package io.github.cssho.kledotron.show
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import android.opengl.EGLSurface
 import android.os.Handler
 import android.os.HandlerThread
@@ -14,7 +13,6 @@ import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.patch.Destination
 import io.github.cssho.kledotron.patch.Route
 import io.github.cssho.kledotron.patch.movementsInto
-import io.github.cssho.kledotron.record.Recorder
 import io.github.cssho.kledotron.record.VideoSize
 import io.github.cssho.kledotron.source.Availability
 import io.github.cssho.kledotron.source.Origin
@@ -32,8 +30,9 @@ private const val MOST_LINES = 6000
 private const val DISPLAY_DELAY_NANOS = 25_000_000L
 /** 描く間隔の下限。これより細かい画面では、何回かに 1 回だけ描く。 */
 private const val SHORTEST_FRAME_NANOS = 15_000_000L
-/** 録画を始めるまでの、最低限の時間。先に作られる音を取りこぼさないようにする。 */
-private const val RECORD_LEAD_NANOS = 400_000_000L
+/** 音の列に混ざっている、小節の中での位置の合図と、その細かさ。Rust 側の bar_message と一致させる。 */
+private const val BAR_POSITION = 0xFE
+private const val BAR_SCALE = 4096f
 private const val RELEASE_WAIT_SECONDS = 2L
 /** 環境の値が変わった時の、光の強さと消える速さ。 */
 private const val STIR_GAIN = 5f
@@ -64,11 +63,12 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     @Volatile var picture = Picture.ORBIT
     @Volatile var connections: Map<Route, Float> = emptyMap()
 
+    val recordings = RecordingControl(context)
+
     // 以下は、描くスレッドだけが触る。
     private var egl: ShowEgl? = null
     private var painter: ShowPainter? = null
     private var screen: EGLSurface? = null
-    private var recorder: Recorder? = null
     private var recording: EGLSurface? = null
     private var lastRecorded = 0L
     private var caption: Bitmap? = null
@@ -138,25 +138,8 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         done.await(RELEASE_WAIT_SECONDS, TimeUnit.SECONDS)
     }
 
-    /** [seconds] 秒の録画を始める。[onFinish] は画面のスレッドで呼ぶ。 */
-    fun record(seconds: Float, onFinish: (Uri?) -> Unit) {
-        handler.post {
-            val egl = egl
-            if (egl == null || recorder != null) return@post
-            val start = System.nanoTime() + RECORD_LEAD_NANOS
-            val end = start + (seconds * 1e9f).toLong()
-            try {
-                val next = Recorder(context, ShowSize, start, end) { uri -> main.post { onFinish(uri) } }
-                recording = egl.open(next.surface)
-                recorder = next
-                lastRecorded = 0L
-                next.start()
-            } catch (error: Exception) {
-                // 録画用のコーデックが使えない。
-                Log.w("Kledotron", "recording could not start", error)
-                main.post { onFinish(null) }
-            }
-        }
+    fun record(take: Take) {
+        handler.post { recordings.request(take, System.nanoTime()) }
     }
 
     fun stopRecording() {
@@ -166,8 +149,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     private fun closeRecording() {
         recording?.let { egl?.close(it) }
         recording = null
-        recorder?.finishVideo()
-        recorder = null
+        recordings.finish()
     }
 
     private fun begin() {
@@ -197,6 +179,10 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         lastFrame = frameNanos
         val began = System.nanoTime()
         prepare(frameNanos + DISPLAY_DELAY_NANOS, seconds)
+        recordings.advance(System.nanoTime()) { surface ->
+            recording = egl?.open(surface)
+            lastRecorded = 0L
+        }
         light.clear()
         scenes.getValue(picture).draw(light, state, stage)
         paint(seconds)
@@ -205,10 +191,18 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         if (began > reportAt) report()
     }
 
+    private fun receive(nanos: Long, message: Int) {
+        if (message and 0xFF == BAR_POSITION) {
+            recordings.grid.mark(nanos, (message shr 8 and 0xFFFF) / BAR_SCALE, NativeEngine.stepsPerSecond())
+        } else {
+            state.onNote(nanos, message)
+        }
+    }
+
     private fun prepare(nanos: Long, seconds: Float) {
         do {
             val count = NativeEngine.takeShowNotes(notes)
-            for (i in 0 until count) state.onNote(notes[i * 2], notes[i * 2 + 1].toInt())
+            for (i in 0 until count) receive(notes[i * 2], notes[i * 2 + 1].toInt())
         } while (count == NOTE_BATCH)
         val pace = NativeEngine.stepsPerSecond()
         state.echo = Echo(if (pace > 0f) delaySteps / pace else 0f, delayFeedback, delaySend)
@@ -297,7 +291,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     }
 
     private fun recordFrame(egl: ShowEgl, painter: ShowPainter) {
-        val recorder = recorder ?: return
+        val recorder = recordings.recorder ?: return
         val target = recording ?: return
         val nanos = stage.nanos
         if (nanos >= recorder.endNanos) {

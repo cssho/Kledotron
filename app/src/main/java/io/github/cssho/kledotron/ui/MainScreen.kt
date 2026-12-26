@@ -99,7 +99,15 @@ fun MainScreen(
     var isShowing by rememberSaveable { mutableStateOf(false) }
     var picture by rememberSaveable { mutableStateOf(Picture.ORBIT) }
     if (isShowing) {
-        ShowScreen(sources, patchHolder, picture, onPicture = { picture = it }, onClose = { isShowing = false })
+        ShowScreen(
+            sources,
+            patchHolder,
+            picture,
+            onPicture = { picture = it },
+            isPlaying,
+            onToggle,
+            onClose = { isShowing = false },
+        )
         return
     }
     val frame = rememberMeterFrame()

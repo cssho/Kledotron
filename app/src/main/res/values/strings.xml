@@ -186,7 +186,6 @@
     <string name="show_caption_show">文字を出す</string>
     <string name="show_caption_hide">文字を消す</string>
     <string name="show_record">録画</string>
-    <string name="show_record_stop">録画を止める</string>
     <string name="detail_sensors">センサー</string>
     <string name="sensor_title">動作確認と、使うもの</string>
     <string name="sensor_about">値を動かすと「反応あり」に変わります。切ったものは画面に出なくなり、音も動かしません。パッチの接続は残るので、また入れれば元どおりに動きます。</string>
@@ -204,4 +203,23 @@
     <string name="hint_traffic">ほかのアプリの通信で動く</string>
     <string name="hint_missing">この端末にはないか、値を読めません</string>
     <string name="hint_wait">自動で少しずつ変わる。しばらく待つ</string>
+    <string name="take_short">15 秒</string>
+    <string name="take_middle">30 秒</string>
+    <string name="take_long">60 秒</string>
+    <string name="take_sound">音声のみ</string>
+    <string name="record_waiting">小節の頭で始めます</string>
+    <string name="record_cancel">やめる</string>
+    <string name="record_stop">止める %1$d:%2$02d</string>
+    <string name="record_saving">保存しています</string>
+    <string name="record_too_short">1 秒より短いので、残しませんでした</string>
+    <string name="record_failed">保存できませんでした。端末の空き容量を確かめてください</string>
+    <string name="review_sound">音声のみ</string>
+    <string name="review_movie_place">「ムービー」の KLEDOTRON フォルダに保存しました</string>
+    <string name="review_sound_place">「ミュージック」の KLEDOTRON フォルダに保存しました</string>
+    <string name="review_play">再生</string>
+    <string name="review_pause">一時停止</string>
+    <string name="review_delete">削除</string>
+    <string name="review_delete_question">この録画を端末から消しますか?</string>
+    <string name="review_keep">残す</string>
+    <string name="review_share">共有</string>
 </resources>

@@ -5,6 +5,13 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 const CAPACITY: u32 = 512;
 /// 鳴っている音を全部止める合図(MIDI のシステムリセット)。
 pub const RELEASE_ALL: [u8; 3] = [0xFF, 0, 0];
+const BAR_POSITION: u8 = 0xFE;
+
+/// 小節の中での位置(0 以上 16 未満)を、音と同じ列に流すためのメッセージ。1/4096 ステップまで表せる。
+pub fn bar_message(position: f32) -> [u8; 3] {
+    let [low, high] = ((position * 4096.0) as u16).to_le_bytes();
+    [BAR_POSITION, low, high]
+}
 
 /// 書く側と読む側は、それぞれ 1 つのスレッドだけ。
 pub struct NoteQueue {
@@ -135,6 +142,15 @@ impl PlaybackClock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bar_position_survives_the_message() {
+        for position in [0.0, 0.25, 7.5, 15.999] {
+            let [status, low, high] = bar_message(position);
+            let restored = f32::from(u16::from_le_bytes([low, high])) / 4096.0;
+            assert!(status == 0xFE && (restored - position).abs() < 0.001);
+        }
+    }
 
     #[test]
     fn messages_cross_threads_in_order() {

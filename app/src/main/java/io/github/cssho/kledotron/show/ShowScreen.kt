@@ -13,8 +13,8 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,10 +54,11 @@ import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.source.SourceRegistry
-import kotlinx.coroutines.delay
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.delay
 
 private const val AWAKE_MILLIS = 3_000L
+private const val SECONDS_CHECK_MILLIS = 200L
 private const val ASLEEP_ALPHA = 0.3f
 
 /** 見せるための全画面の絵。なぞると、XY パッドと同じように音が変わる。 */
@@ -65,16 +68,25 @@ fun ShowScreen(
     holder: PatchHolder,
     picture: Picture,
     onPicture: (Picture) -> Unit,
+    isPlaying: Boolean,
+    onToggle: () -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val renderer = remember { ShowRenderer(context.applicationContext, sources) }
-    var isRecording by remember { mutableStateOf(false) }
+    val recording = renderer.recordings.state
+    var choosesTake by remember { mutableStateOf(false) }
     var hasCaption by rememberSaveable { mutableStateOf(true) }
     /** 触るたびに増える。ボタンを明るくするきっかけにする。 */
     var touches by remember { mutableIntStateOf(0) }
     DisposableEffect(renderer) { onDispose(renderer::release) }
-    BackHandler(onBack = onClose)
+    BackHandler {
+        when {
+            recording == Recording.Waiting || recording is Recording.Running -> renderer.stopRecording()
+            choosesTake -> choosesTake = false
+            else -> onClose()
+        }
+    }
     HideSystemBars()
 
     val appName = stringResource(R.string.app_name)
@@ -98,6 +110,16 @@ fun ShowScreen(
         snapshotFlow { motion?.scaleFactor != 0f }.collect { renderer.isMoving = it }
     }
 
+    if (recording is Recording.Saved) {
+        // 録ったものの音と重ならないように、見ている間は演奏を止める。
+        DisposableEffect(recording) {
+            if (isPlaying) onToggle()
+            onDispose { if (isPlaying) onToggle() }
+        }
+        ReviewScreen(recording, onClose = renderer.recordings::dismiss)
+        return
+    }
+
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
             awaitEachGesture {
@@ -109,19 +131,34 @@ fun ShowScreen(
     ) {
         Picture(renderer, sources)
         val controls = @Composable {
-            ShowButton(R.string.show_close, onClick = onClose)
-            val change = stringResource(R.string.show_change, stringResource(picture.label))
-            ShowButton(picture.label, Modifier.semantics { contentDescription = change }) { onPicture(picture.next) }
-            ShowButton(if (hasCaption) R.string.show_caption_hide else R.string.show_caption_show) { hasCaption = !hasCaption }
-            ShowButton(if (isRecording) R.string.show_record_stop else R.string.show_record) {
-                if (isRecording) {
-                    renderer.stopRecording()
-                } else {
-                    isRecording = true
-                    renderer.record(seconds = 60f) { isRecording = false }
+            when {
+                recording == Recording.Waiting -> {
+                    ShowButton(R.string.record_waiting) {}
+                    ShowButton(R.string.record_cancel, onClick = renderer::stopRecording)
+                }
+                recording is Recording.Running -> StopButton(renderer)
+                recording == Recording.Saving -> ShowButton(R.string.record_saving) {}
+                choosesTake -> {
+                    for (take in Take.entries) {
+                        ShowButton(take.label) {
+                            choosesTake = false
+                            renderer.record(take)
+                        }
+                    }
+                    ShowButton(R.string.record_cancel) { choosesTake = false }
+                }
+                else -> {
+                    ShowButton(R.string.show_close, onClick = onClose)
+                    val change = stringResource(R.string.show_change, stringResource(picture.label))
+                    ShowButton(picture.label, Modifier.semantics { contentDescription = change }) { onPicture(picture.next) }
+                    ShowButton(if (hasCaption) R.string.show_caption_hide else R.string.show_caption_show) {
+                        hasCaption = !hasCaption
+                    }
+                    ShowButton(R.string.show_record) { choosesTake = true }
                 }
             }
         }
+        Message(recording, renderer.recordings::dismiss, Modifier.align(Alignment.Center))
         val brightness = rememberBrightness(touches)
         val faded = Modifier.graphicsLayer { alpha = brightness() }
         // 絵は縦長なので、横長の画面では右、縦長の画面では下が余る。
@@ -132,9 +169,40 @@ fun ShowScreen(
                 Alignment.CenterHorizontally,
             ) { controls() }
         } else {
-            Row(faded.align(Alignment.BottomCenter).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) { controls() }
+            // 1 行に入り切らない時は、折り返す。
+            FlowRow(
+                faded.align(Alignment.BottomCenter).padding(horizontal = 8.dp).padding(bottom = 10.dp),
+                Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) { controls() }
         }
     }
+}
+
+/** 動画の残り時間か、録音した長さを見せる。押すと、そこまでを保存する。 */
+@Composable
+private fun StopButton(renderer: ShowRenderer) {
+    val seconds by produceState(renderer.recordings.seconds(System.nanoTime())) {
+        while (true) {
+            value = renderer.recordings.seconds(System.nanoTime())
+            delay(SECONDS_CHECK_MILLIS)
+        }
+    }
+    ShowButton(stringResource(R.string.record_stop, seconds / 60, seconds % 60), onClick = renderer::stopRecording)
+}
+
+/** 録れなかったことを、しばらく出す。 */
+@Composable
+private fun Message(recording: Recording, onEnd: () -> Unit, modifier: Modifier) {
+    val text = when (recording) {
+        Recording.TooShort -> R.string.record_too_short
+        Recording.Failed -> R.string.record_failed
+        else -> return
+    }
+    LaunchedEffect(recording) {
+        delay(AWAKE_MILLIS)
+        onEnd()
+    }
+    Text(stringResource(text), modifier.background(Color.Black.copy(alpha = 0.7f)).padding(16.dp), color = Color.White)
 }
 
 /** 触ってからしばらくは明るく、その後は絵のじゃまにならない明るさになる。 */
@@ -151,12 +219,16 @@ private fun rememberBrightness(touches: Int): () -> Float {
 }
 
 @Composable
-private fun ShowButton(label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) = OutlinedButton(
+private fun ShowButton(label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    ShowButton(stringResource(label), modifier, onClick)
+
+@Composable
+private fun ShowButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = OutlinedButton(
     onClick,
     modifier,
     colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black.copy(alpha = 0.6f)),
     contentPadding = PaddingValues(horizontal = 16.dp),
-) { Text(stringResource(label)) }
+) { Text(label, maxLines = 1) }
 
 @Composable
 private fun Picture(renderer: ShowRenderer, sources: SourceRegistry) {
@@ -206,10 +278,14 @@ private fun HideSystemBars() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         val behavior = controller.systemBarsBehavior
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
             controller.show(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = behavior
         }
+    }
+    // 共有の画面やダイアログから戻ると、また出ていることがある。
+    val isFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(window, isFocused) {
+        if (isFocused) WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
     }
 }

@@ -6,7 +6,9 @@
 use crate::log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
-use engine_core::{Controls, Engine, NoteQueue, PlaybackClock, SampleRing, MAX_BLOCK, RELEASE_ALL};
+use engine_core::{
+    bar_message, Controls, Engine, NoteQueue, PlaybackClock, SampleRing, MAX_BLOCK, RELEASE_ALL,
+};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -293,7 +295,8 @@ impl Output {
                 let started = Instant::now();
                 engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
                 // 耳に届くのはバッファより後なので、進める前の位置を見せる。
-                BAR_POSITION.store(engine.bar_position().to_bits(), Ordering::Relaxed);
+                let bar_position = engine.bar_position();
+                BAR_POSITION.store(bar_position.to_bits(), Ordering::Relaxed);
                 SONG_STEP.store(engine.song_step(), Ordering::Relaxed);
                 STEPS_PER_SECOND.store(engine.steps_per_second().to_bits(), Ordering::Relaxed);
                 engine.render(output, usize::from(CHANNELS), &CONTROLS);
@@ -307,6 +310,10 @@ impl Output {
                     for message in engine.held_pad() {
                         SHOW_NOTES.push(start, message);
                     }
+                }
+                if shows {
+                    // 録画を小節に合わせるために、耳に届く時刻の付いた位置も渡す。
+                    SHOW_NOTES.push(start, bar_message(bar_position));
                 }
                 did_show = shows;
                 for (queue, is_used) in [(&NOTES, &SENDS_NOTES), (&SHOW_NOTES, &SHOWS_NOTES)] {

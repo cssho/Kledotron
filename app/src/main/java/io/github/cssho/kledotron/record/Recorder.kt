@@ -27,6 +27,8 @@ private const val AAC_DELAY_FRAMES = 2048
 private const val USUAL_SAMPLE_RATE = 48_000
 private const val IDLE_MILLIS = 5L
 private const val WAIT_MICROS = 10_000L
+/** これより短い録画は残さない。 */
+private const val SHORTEST_NANOS = 1_000_000_000L
 /** 仕上げが進まなくなったとみなす時間。 */
 private const val FINISH_LIMIT_NANOS = 8_000_000_000L
 
@@ -34,51 +36,60 @@ private const val FINISH_LIMIT_NANOS = 8_000_000_000L
 data class VideoSize(val width: Int, val height: Int, val framesPerSecond: Int)
 
 /**
- * アプリの中の音と、[surface] に描かれた絵を、1 つの MP4 にする。
+ * アプリの中の音と、[surface] に描かれた絵を、1 つの MP4 にする。[video] がなければ、音だけの M4A にする。
  *
  * 音と絵の時刻は、どちらも System.nanoTime で受け取り、[startNanos] を 0 秒とする。
  *
  * @param endNanos この時刻で止める。途中で早めてもよい。
- * @param onFinish 保存したファイルを受け取る。保存できなければ null。録画用のスレッドから呼ぶ。
+ * @param onFinish 結果を受け取る。録画用のスレッドから呼ぶ。
  */
 class Recorder(
     context: Context,
-    private val video: VideoSize,
+    private val video: VideoSize?,
     val startNanos: Long,
     @Volatile var endNanos: Long,
-    private val onFinish: (Uri?) -> Unit,
+    private val onFinish: (Result) -> Unit,
 ) {
+    sealed interface Result {
+        data class Saved(val file: Uri) : Result
+
+        /** 短すぎるので、残さなかった。 */
+        data object TooShort : Result
+
+        data object Failed : Result
+    }
+
     private val resolver = context.applicationContext.contentResolver
     private val rate = NativeEngine.sampleRate().takeIf { it > 0 } ?: USUAL_SAMPLE_RATE
     private val timeline = AudioTimeline(startNanos + AAC_DELAY_FRAMES * 1_000_000_000L / rate, rate)
 
-    private val videoTrack = Encoded(videoFormat())
+    private val videoTrack = video?.let { Encoded(videoFormat(it)) }
     private val audioTrack = Encoded(audioFormat())
-    private val tracks = listOf(videoTrack, audioTrack)
+    private val tracks = listOfNotNull(videoTrack, audioTrack)
 
-    /** 絵を描き込む場所。 */
-    val surface: Surface = videoTrack.codec.createInputSurface()
+    /** 絵を描き込む場所。音だけの時はない。 */
+    val surface: Surface? = videoTrack?.codec?.createInputSurface()
 
     @Volatile
-    private var isVideoOver = false
+    private var isFinishing = false
 
     fun start() {
         thread(name = "record") { run() }
     }
 
-    /** 絵を描き終えた後に呼ぶ。[surface] には、もう描いてはいけない。 */
-    fun finishVideo() {
+    /** 今までの分で終える。[surface] には、もう描いてはいけない。 */
+    fun finish() {
         endNanos = minOf(endNanos, System.nanoTime())
-        isVideoOver = true
+        isFinishing = true
     }
 
     private fun run() {
-        var saved: Uri? = null
+        var isSaved = false
         val file = createFile()
         try {
             if (file != null) {
                 resolver.openFileDescriptor(file, "rw")?.use { write(it) }
-                saved = file
+                isSaved = true
             }
         } catch (error: Exception) {
             // コーデックの失敗や空き容量の不足。録画だけをあきらめ、演奏は続ける。
@@ -86,12 +97,19 @@ class Recorder(
         } finally {
             NativeEngine.setRecording(false)
             for (track in tracks) track.release()
-            surface.release()
+            surface?.release()
         }
+        val isTooShort = endNanos - startNanos < SHORTEST_NANOS
         if (file != null) {
-            if (saved != null) publish(file) else resolver.delete(file, null, null)
+            if (isSaved && !isTooShort) publish(file) else resolver.delete(file, null, null)
         }
-        onFinish(saved)
+        onFinish(
+            when {
+                isTooShort -> Result.TooShort
+                file != null && isSaved -> Result.Saved(file)
+                else -> Result.Failed
+            },
+        )
     }
 
     private fun write(file: ParcelFileDescriptor) {
@@ -99,14 +117,14 @@ class Recorder(
         try {
             for (track in tracks) track.codec.start()
             startAudio()
-            var hasEndedVideo = false
+            var hasFinished = false
             var deadline = Long.MAX_VALUE
             var isWriting = false
             while (tracks.any { !it.isOver }) {
                 feedAudio()
-                if (isVideoOver && !hasEndedVideo) {
-                    videoTrack.codec.signalEndOfInputStream()
-                    hasEndedVideo = true
+                if (isFinishing && !hasFinished) {
+                    videoTrack?.codec?.signalEndOfInputStream()
+                    hasFinished = true
                     deadline = System.nanoTime() + FINISH_LIMIT_NANOS
                 }
                 for (track in tracks) track.collect()
@@ -186,12 +204,13 @@ class Recorder(
     private fun createFile(): Uri? {
         val name = "KLEDOTRON_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "$name.mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/KLEDOTRON")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, if (video != null) "$name.mp4" else "$name.m4a")
+            put(MediaStore.MediaColumns.MIME_TYPE, if (video != null) "video/mp4" else "audio/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, if (video != null) "Movies/KLEDOTRON" else "Music/KLEDOTRON")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val files = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
+        val files = if (video != null) MediaStore.Video.Media.getContentUri(volume) else MediaStore.Audio.Media.getContentUri(volume)
         return try {
             resolver.insert(files, values)
         } catch (error: RuntimeException) {
@@ -201,10 +220,10 @@ class Recorder(
     }
 
     private fun publish(file: Uri) {
-        resolver.update(file, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+        resolver.update(file, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
     }
 
-    private fun videoFormat() =
+    private fun videoFormat(video: VideoSize) =
         MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, video.width, video.height).apply {
             val pixels = video.width * video.height * video.framesPerSecond
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
