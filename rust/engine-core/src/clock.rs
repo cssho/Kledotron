@@ -26,6 +26,15 @@ impl Clock {
         self.frames_per_step = new;
     }
 
+    /// 次に鳴るステップの番号。
+    pub fn next_step(&self) -> u64 {
+        self.next_step
+    }
+
+    pub fn frames_per_step(&self) -> f64 {
+        self.frames_per_step
+    }
+
     /// 1 フレーム進める。ステップの先頭のフレームでだけ、その番号を返す。
     pub fn tick(&mut self) -> Option<u64> {
         let step = (self.frames_until_step <= 0.0).then(|| {

@@ -4,10 +4,10 @@
 mod log;
 mod output;
 
-use engine_core::{Destination, MAX_SOURCES};
+use engine_core::{Destination, Patch, MAX_SOURCES};
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};
-use jni::objects::{JFloatArray, JObject};
-use jni::sys::{jfloat, jint};
+use jni::objects::{JFloatArray, JObject, JString};
+use jni::sys::{jboolean, jfloat, jint};
 use jni::EnvUnowned;
 
 /// `Application.onCreate` から 1 回だけ呼ぶ。2 回目は `ndk_context` がパニックする。
@@ -68,6 +68,36 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_xrunCou
     output::xrun_count() as jint
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takePeakLoad<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jint {
+    output::take_peak_load() as jint
+}
+
+/// パッチの `sound` の部分を渡す。読めなければ、今の音のままで `false` を返す。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setSound<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    json: JString<'local>,
+) -> jboolean {
+    env.with_env(|env| -> jni::errors::Result<jboolean> {
+        Ok(match Patch::from_json(&json.try_to_string(env)?) {
+            Ok(patch) => {
+                output::CONTROLS.set_patch(&patch);
+                true
+            }
+            Err(reason) => {
+                log::warn(&format!("bad patch: {reason}"));
+                false
+            }
+        })
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
 /// 全ソースの寄与をまとめて渡す。制御レートで呼ばれる。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setContributions<
@@ -82,7 +112,7 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setCont
         let count = values.len(env)?.min(MAX_SOURCES);
         values.get_region(env, 0, &mut buffer[..count])?;
         for (source, value) in buffer[..count].iter().enumerate() {
-            output::MATRIX.set_contribution(source, *value);
+            output::CONTROLS.matrix.set_contribution(source, *value);
         }
         Ok(())
     })
@@ -101,6 +131,8 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setAmou
         .ok()
         .and_then(Destination::from_index);
     if let (Ok(source), Some(destination)) = (usize::try_from(source), destination) {
-        output::MATRIX.set_amount(source, destination, amount);
+        output::CONTROLS
+            .matrix
+            .set_amount(source, destination, amount);
     }
 }

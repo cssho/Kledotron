@@ -3,13 +3,13 @@ package io.github.cssho.kledotron.patch
 import androidx.annotation.StringRes
 import io.github.cssho.kledotron.R
 
-/** 変調の送り先。並びは Rust 側の `Destination` の値と一致させる。[id] は保存に使うので変えない。 */
-enum class Destination(val id: String, @param:StringRes val label: Int) {
-    PITCH("pitch", R.string.destination_pitch),
-    VOLUME("volume", R.string.destination_volume),
-    BRIGHTNESS("brightness", R.string.destination_brightness),
-    DENSITY("density", R.string.destination_density),
-    TEMPO("tempo", R.string.destination_tempo),
+/** 変調の送り先。[index] は Rust 側の `Destination` の値と一致させる。[id] は保存に使うので変えない。 */
+enum class Destination(val id: String, val index: Int, @param:StringRes val label: Int) {
+    PITCH("pitch", 5, R.string.destination_pitch),
+    VOLUME("volume", 6, R.string.destination_volume),
+    BRIGHTNESS("brightness", 7, R.string.destination_brightness),
+    DENSITY("density", 8, R.string.destination_density),
+    TEMPO("tempo", 14, R.string.destination_tempo),
 }
 
 /** ソースと送り先の組。同じ組の接続は 1 本だけ。 */

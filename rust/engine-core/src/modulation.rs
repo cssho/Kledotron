@@ -1,26 +1,48 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 pub const MAX_SOURCES: usize = 32;
-const DESTINATIONS: usize = 5;
+const DESTINATIONS: usize = 16;
 
-/// 変調の送り先。番号は Kotlin 側の `Destination` の並びと一致させる。
+/// 変調の送り先。番号は Kotlin 側の `Destination` と一致させる。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum Destination {
-    Pitch = 0,
-    Volume = 1,
-    Brightness = 2,
-    Density = 3,
-    Tempo = 4,
+    PadPitch = 0,
+    PadVolume = 1,
+    PadBrightness = 2,
+    PadDensity = 3,
+    PadSend = 4,
+    ArpPitch = 5,
+    ArpVolume = 6,
+    ArpBrightness = 7,
+    ArpDensity = 8,
+    ArpSend = 9,
+    DrumVolume = 10,
+    DrumBrightness = 11,
+    DrumDensity = 12,
+    DrumSend = 13,
+    Tempo = 14,
+    ReverbDepth = 15,
 }
 
 impl Destination {
     pub const ALL: [Self; DESTINATIONS] = [
-        Self::Pitch,
-        Self::Volume,
-        Self::Brightness,
-        Self::Density,
+        Self::PadPitch,
+        Self::PadVolume,
+        Self::PadBrightness,
+        Self::PadDensity,
+        Self::PadSend,
+        Self::ArpPitch,
+        Self::ArpVolume,
+        Self::ArpBrightness,
+        Self::ArpDensity,
+        Self::ArpSend,
+        Self::DrumVolume,
+        Self::DrumBrightness,
+        Self::DrumDensity,
+        Self::DrumSend,
         Self::Tempo,
+        Self::ReverbDepth,
     ];
 
     pub fn from_index(index: usize) -> Option<Self> {
@@ -84,18 +106,18 @@ fn sanitize(value: f32) -> f32 {
     }
 }
 
-struct AtomicF32(AtomicU32);
+pub(crate) struct AtomicF32(AtomicU32);
 
 impl AtomicF32 {
-    const fn zero() -> Self {
+    pub(crate) const fn zero() -> Self {
         Self(AtomicU32::new(0)) // 0.0_f32 のビット列は 0
     }
 
-    fn load(&self) -> f32 {
+    pub(crate) fn load(&self) -> f32 {
         f32::from_bits(self.0.load(Ordering::Relaxed))
     }
 
-    fn store(&self, value: f32) {
+    pub(crate) fn store(&self, value: f32) {
         self.0.store(value.to_bits(), Ordering::Relaxed);
     }
 }
@@ -103,6 +125,13 @@ impl AtomicF32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_match_the_order() {
+        for (index, destination) in Destination::ALL.into_iter().enumerate() {
+            assert_eq!(destination as usize, index);
+        }
+    }
 
     #[test]
     fn unconnected_matrix_does_nothing() {
@@ -118,14 +147,14 @@ mod tests {
         let matrix = ModMatrix::new();
         matrix.set_contribution(0, 0.5);
         matrix.set_contribution(3, -0.5);
-        matrix.set_amount(0, Destination::Pitch, 1.0);
-        matrix.set_amount(0, Destination::Volume, -0.5);
-        matrix.set_amount(3, Destination::Pitch, 0.5);
-        assert_eq!(matrix.modulation(Destination::Pitch), 0.25);
-        assert_eq!(matrix.modulation(Destination::Volume), -0.25);
+        matrix.set_amount(0, Destination::ArpPitch, 1.0);
+        matrix.set_amount(0, Destination::ArpVolume, -0.5);
+        matrix.set_amount(3, Destination::ArpPitch, 0.5);
+        assert_eq!(matrix.modulation(Destination::ArpPitch), 0.25);
+        assert_eq!(matrix.modulation(Destination::ArpVolume), -0.25);
         assert_eq!(matrix.modulation(Destination::Tempo), 0.0);
-        matrix.set_amount(0, Destination::Pitch, 0.0);
-        assert_eq!(matrix.modulation(Destination::Pitch), -0.25);
+        matrix.set_amount(0, Destination::ArpPitch, 0.0);
+        assert_eq!(matrix.modulation(Destination::ArpPitch), -0.25);
     }
 
     #[test]
@@ -140,6 +169,6 @@ mod tests {
             matrix.set_contribution(0, bad);
             assert!(matrix.modulation(Destination::Tempo).is_finite());
         }
-        assert_eq!(Destination::from_index(5), None);
+        assert_eq!(Destination::from_index(DESTINATIONS), None);
     }
 }

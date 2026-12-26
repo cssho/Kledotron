@@ -5,3 +5,7 @@ members = ["engine-core", "engine-android"]
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# 長い時間の音を作るテストがあるので、テストも最適化する。
+[profile.test]
+opt-level = 2

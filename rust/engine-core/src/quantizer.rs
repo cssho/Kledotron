@@ -1,18 +1,21 @@
 /// 1 オクターブ内の音を、ルートからの半音数で昇順に並べたもの。
-pub struct Scale(&'static [i32]);
+#[derive(Clone, Copy)]
+pub struct Scale(pub &'static [i32]);
 
 impl Scale {
     pub const MINOR_PENTATONIC: Self = Self(&[0, 3, 5, 7, 10]);
+    pub const MAJOR_PENTATONIC: Self = Self(&[0, 2, 4, 7, 9]);
 }
 
 /// 「スケール内の何番目の音か」を実際の音高に変える。
+#[derive(Clone, Copy)]
 pub struct Quantizer {
     root_midi: i32,
     scale: Scale,
 }
 
 impl Quantizer {
-    pub fn new(root_midi: i32, scale: Scale) -> Self {
+    pub const fn new(root_midi: i32, scale: Scale) -> Self {
         Self { root_midi, scale }
     }
 
@@ -24,8 +27,12 @@ impl Quantizer {
         self.root_midi + octave * 12 + self.scale.0[index]
     }
 
-    pub fn frequency(&self, degree: i32) -> f32 {
-        midi_to_hz(self.midi_note(degree))
+    /// その音以下で一番近い、スケール内の度数。
+    pub fn degree_below(&self, note: i32) -> i32 {
+        let semitones = note - self.root_midi;
+        let within = semitones.rem_euclid(12);
+        let index = self.scale.0.iter().filter(|s| **s <= within).count() as i32 - 1;
+        semitones.div_euclid(12) * self.scale.0.len() as i32 + index
     }
 }
 
@@ -37,33 +44,29 @@ pub fn midi_to_hz(note: i32) -> f32 {
 mod tests {
     use super::*;
 
-    fn a_minor() -> Quantizer {
-        Quantizer::new(57, Scale::MINOR_PENTATONIC)
-    }
+    const A_MINOR: Quantizer = Quantizer::new(57, Scale::MINOR_PENTATONIC);
 
     #[test]
     fn every_degree_is_in_the_scale_and_ascending() {
-        let q = a_minor();
         for degree in -20..20 {
-            let semitone = (q.midi_note(degree) - 57).rem_euclid(12);
+            let semitone = (A_MINOR.midi_note(degree) - 57).rem_euclid(12);
             assert!([0, 3, 5, 7, 10].contains(&semitone));
-            assert!(q.midi_note(degree + 1) > q.midi_note(degree));
+            assert!(A_MINOR.midi_note(degree + 1) > A_MINOR.midi_note(degree));
         }
     }
 
     #[test]
     fn octave_boundaries() {
-        let q = a_minor();
-        assert_eq!(q.midi_note(0), 57);
-        assert_eq!(q.midi_note(4), 67);
-        assert_eq!(q.midi_note(5), 69);
-        assert_eq!(q.midi_note(-1), 55);
-        assert_eq!(q.midi_note(-5), 45);
+        for (degree, note) in [(0, 57), (4, 67), (5, 69), (-1, 55), (-5, 45)] {
+            assert_eq!(A_MINOR.midi_note(degree), note);
+            assert_eq!(A_MINOR.degree_below(note), degree);
+        }
+        assert_eq!(A_MINOR.degree_below(59), 0);
     }
 
     #[test]
     fn frequency_matches_concert_pitch() {
-        assert!((a_minor().frequency(5) - 440.0).abs() < 0.001);
+        assert!((midi_to_hz(69) - 440.0).abs() < 0.001);
         assert!((midi_to_hz(60) - 261.6256).abs() < 0.001);
     }
 }

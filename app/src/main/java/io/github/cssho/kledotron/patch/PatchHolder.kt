@@ -44,5 +44,5 @@ class PatchHolder(
     fun save() = preferences.edit { putString(KEY_LAST_PATCH, patch.toJson()) }
 
     private fun send(route: Route, amount: Float) =
-        setAmount(sourceIds.indexOf(route.sourceId), route.destination.ordinal, amount)
+        setAmount(sourceIds.indexOf(route.sourceId), route.destination.index, amount)
 }

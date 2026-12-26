@@ -1,4 +1,4 @@
-use engine_core::{Destination, Engine, ModMatrix};
+use engine_core::{Controls, Destination, Engine, Patch};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -23,113 +23,225 @@ unsafe impl GlobalAlloc for CountingAllocator {
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
-/// 何もつながっていないマトリクス。
-static EMPTY: ModMatrix = ModMatrix::new();
+const RATE: f32 = 48_000.0;
 
-const RATES: [f32; 2] = [44_100.0, 48_000.0];
+/// 全ブロックを鳴らす、にぎやかなパッチ。
+const BUSY: &str = r#"{
+    "tempo": 104,
+    "chords": [{"degree":1,"tones":4,"bars":1},{"degree":6,"tones":5,"bars":1}],
+    "patterns": {
+        "arp": "0 1 2 3+ 4 3 2 1 0 . 1 3 5 4 3+ 2",
+        "kick": "X...X...X...X...", "snare": "....X.......X..x", "hat": "o.x.o.x.o.x.o.xx"
+    },
+    "pad": {"attack": 0.1, "delay": 0.2}, "drums": {"delay": 0.2, "reverb": 0.4},
+    "effects": {"delay_feedback": 0.7, "reverb_seconds": 5}
+}"#;
+/// 雰囲気もテンポも大きく違うパッチ。
+const CALM: &str = r#"{
+    "tempo": 60, "root": "D", "mode": "lydian",
+    "chords": [{"degree":2,"tones":3,"bars":2}],
+    "patterns": {"arp": "0 . . . . . 2+ . . . . . 1 . . ."},
+    "pad": {"soft": 1, "register": 62}, "arp": {"soft": 1, "decay": 2, "sub": 0.5},
+    "effects": {"delay_steps": 6, "reverb_seconds": 9}
+}"#;
 
-fn play(sample_rate: f32, seconds: f32) -> Vec<f32> {
-    let mut engine = Engine::new(sample_rate);
+fn controls(json: &str) -> Controls {
+    let controls = Controls::new();
+    controls.set_patch(&Patch::from_json(json).unwrap());
+    controls
+}
+
+fn playing_engine(rate: f32) -> Engine {
+    let mut engine = Engine::new(rate);
     engine.set_playing(true);
-    let mut out = vec![0.0; (sample_rate * seconds) as usize];
-    engine.render(&mut out, 1, &EMPTY);
-    out
-}
-
-#[test]
-fn output_is_finite_and_within_range() {
-    for rate in RATES {
-        let out = play(rate, 20.0);
-        let peak = out.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
-        assert!(out.iter().all(|s| s.is_finite()));
-        assert!((0.2..=1.0).contains(&peak), "peak {peak}");
-    }
-}
-
-#[test]
-fn phrase_never_falls_silent() {
-    for rate in RATES {
-        for window in play(rate, 20.0).chunks_exact((rate * 0.1) as usize) {
-            let rms = (window.iter().map(|s| s * s).sum::<f32>() / window.len() as f32).sqrt();
-            assert!(rms > 0.003, "rms {rms}");
-        }
-    }
-}
-
-/// ノコギリ波は音が鳴っている間、通常でも 0.18 程度の傾きを持つ。
-/// 発音の瞬間は前の音が減衰しているので、それよりずっと滑らかなはずである。
-#[test]
-fn note_onsets_do_not_click() {
-    for rate in RATES {
-        let out = play(rate, 20.0);
-        let step_frames = (rate * 0.15) as usize; // 100 BPM の 16 分音符
-        let onset_frames = (rate * 0.001) as usize;
-        for i in 1..out.len() {
-            let jump = (out[i] - out[i - 1]).abs();
-            let limit = if i % step_frames < onset_frames {
-                0.1
-            } else {
-                0.2
-            };
-            assert!(jump < limit, "frame {i}: jump {jump}");
-        }
-    }
-}
-
-#[test]
-fn buffer_size_does_not_change_the_sound() {
-    let expected = play(48_000.0, 5.0);
-    let mut engine = Engine::new(48_000.0);
-    engine.set_playing(true);
-    let mut actual = vec![0.0; expected.len()];
-    let mut rest = actual.as_mut_slice();
-    for size in [1, 96, 192, 441, 1024].into_iter().cycle() {
-        if rest.is_empty() {
-            break;
-        }
-        let (head, tail) = rest.split_at_mut(size.min(rest.len()));
-        engine.render(head, 1, &EMPTY);
-        rest = tail;
-    }
-    assert_eq!(expected, actual);
-}
-
-#[test]
-fn all_channels_carry_the_same_signal() {
-    let mut engine = Engine::new(48_000.0);
-    engine.set_playing(true);
-    let mut out = vec![0.0; 9600];
-    engine.render(&mut out, 2, &EMPTY);
-    assert!(out.chunks(2).all(|f| f[0] == f[1]));
-    assert!(out.iter().any(|s| *s != 0.0));
+    engine
 }
 
 fn peak(samples: &[f32]) -> f32 {
     samples.iter().fold(0.0, |m, s| m.max(s.abs()))
 }
 
-/// 発音の直前、直後、音の途中など、どの時点で止めても自然に消えること。
+fn slope(samples: &[f32]) -> f32 {
+    samples
+        .windows(2)
+        .fold(0.0, |m, w| m.max((w[1] - w[0]).abs()))
+}
+
+/// 全送り先へ、時間とともに端から端まで飛ぶ変調をかけ、パッチと声部も変えながら鳴らす。
+fn render_with_jumps(
+    engine: &mut Engine,
+    controls: &Controls,
+    patches: &[Patch; 2],
+    out: &mut [f32],
+) {
+    for (index, destination) in Destination::ALL.into_iter().enumerate() {
+        controls.matrix.set_amount(index, destination, 1.0);
+    }
+    for (block, chunk) in out.chunks_mut(960 * 2).enumerate() {
+        for index in 0..Destination::ALL.len() {
+            let high = (block / (index + 3)) % 2 == 0;
+            controls
+                .matrix
+                .set_contribution(index, if high { 1.0 } else { -1.0 });
+        }
+        if block % 70 == 0 {
+            controls.set_patch(&patches[block / 70 % 2]);
+        }
+        controls.set_pad_voices(&[1.0, 0.8, 0.6, 0.4, 0.3, 0.2, 0.1, 0.1][..block / 50 % 8]);
+        engine.render(chunk, 2, controls);
+    }
+}
+
+fn both_patches() -> [Patch; 2] {
+    [BUSY, CALM].map(|json| Patch::from_json(json).unwrap())
+}
+
+#[test]
+fn extreme_modulation_never_clips_or_breaks() {
+    for rate in [44_100.0, 48_000.0] {
+        let mut out = vec![0.0; rate as usize * 2 * 60];
+        let (mut engine, controls) = (playing_engine(rate), Controls::new());
+        render_with_jumps(&mut engine, &controls, &both_patches(), &mut out);
+        assert!(out.iter().all(|s| s.is_finite()));
+        let peak = peak(&out);
+        assert!((0.3..0.99).contains(&peak), "peak {peak}");
+    }
+}
+
+/// `from` から `to` へ変えた時の跳びが、どちらかのまま鳴らし続けた時の波形の傾きを超えないこと。
+fn assert_no_click(name: &str, from: impl Fn(&Controls), to: impl Fn(&Controls)) {
+    let render = |first: &dyn Fn(&Controls), second: &dyn Fn(&Controls)| {
+        let (mut engine, controls) = (playing_engine(RATE), controls(BUSY));
+        let mut out = vec![0.0; 48_000 * 8];
+        let (before, after) = out.split_at_mut(48_000 * 3 + 3000);
+        first(&controls);
+        engine.render(before, 1, &controls);
+        second(&controls);
+        engine.render(after, 1, &controls);
+        slope(&out)
+    };
+    let usual = render(&from, &from).max(render(&to, &to));
+    let changed = render(&from, &to);
+    assert!(changed <= usual * 1.2, "{name}: {changed} > {usual}");
+}
+
+#[test]
+fn sudden_modulation_changes_do_not_click() {
+    std::thread::scope(|scope| {
+        for destination in Destination::ALL {
+            scope.spawn(move || {
+                let set = |value: f32| {
+                    move |controls: &Controls| {
+                        controls.matrix.set_amount(0, destination, 1.0);
+                        controls.matrix.set_contribution(0, value);
+                    }
+                };
+                for (from, to) in [(-1.0, 1.0), (1.0, -1.0), (0.0, 1.0), (0.0, -1.0)] {
+                    let name = format!("{destination:?} {from}->{to}");
+                    assert_no_click(&name, set(from), set(to));
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn switching_patches_does_not_click() {
+    let set = |json: &'static str| {
+        move |controls: &Controls| controls.set_patch(&Patch::from_json(json).unwrap())
+    };
+    assert_no_click("busy to calm", set(BUSY), set(CALM));
+    assert_no_click("calm to busy", set(CALM), set(BUSY));
+}
+
+#[test]
+fn nothing_depends_on_buffer_size() {
+    let controls = controls(BUSY);
+    for (index, destination) in Destination::ALL.into_iter().enumerate() {
+        let amount = if index % 2 == 0 { 0.4 } else { -0.4 };
+        controls.matrix.set_contribution(index, 0.6);
+        controls.matrix.set_amount(index, destination, amount);
+    }
+    let render = |sizes: &[usize]| {
+        let mut engine = playing_engine(RATE);
+        let mut out = vec![0.0; 48_000 * 2 * 6];
+        let mut rest = out.as_mut_slice();
+        for size in sizes.iter().cycle() {
+            if rest.is_empty() {
+                break;
+            }
+            let (head, tail) = rest.split_at_mut((size * 2).min(rest.len()));
+            engine.render(head, 2, &controls);
+            rest = tail;
+        }
+        out
+    };
+    assert!(render(&[1024]) == render(&[1, 96, 192, 441, 7]));
+}
+
+/// 密度を変えても、発音は必ず 16 分音符の頭にそろう。
+#[test]
+fn notes_start_on_the_grid() {
+    let dry = r#"{
+        "tempo": 100, "patterns": {"arp": "0 . . . 1 . . . 2 . . . 1 . . ."},
+        "pad": {"level": 0}, "drums": {"level": 0},
+        "arp": {"decay": 0.03, "delay": 0, "reverb": 0}
+    }"#;
+    for density in [-0.5, 0.0, 0.5] {
+        let controls = controls(dry);
+        controls.matrix.set_contribution(0, density);
+        controls.matrix.set_amount(0, Destination::ArpDensity, 1.0);
+        let mut out = vec![0.0; 48_000 * 60];
+        playing_engine(RATE).render(&mut out, 1, &controls);
+        // 1 ステップは 7200 フレーム。次の音の前には、ほぼ消えている。
+        let sounding = |s: &[f32]| peak(s) > 0.02;
+        let mut notes = 0;
+        for step in out.as_chunks::<7200>().0 {
+            assert!(!sounding(&step[6000..]), "a note started late");
+            notes += usize::from(sounding(&step[..2000]));
+        }
+        let expected = if density < 0.0 {
+            20..95
+        } else if density > 0.0 {
+            200..300
+        } else {
+            100..101
+        };
+        assert!(
+            expected.contains(&notes),
+            "density {density}: {notes} notes"
+        );
+    }
+}
+
+#[test]
+fn left_and_right_differ_but_stay_balanced() {
+    let mut out = vec![0.0; 48_000 * 2 * 20];
+    playing_engine(RATE).render(&mut out, 2, &controls(BUSY));
+    assert!(out.chunks(2).any(|f| (f[0] - f[1]).abs() > 0.05));
+    let power = |side: usize| out.iter().skip(side).step_by(2).map(|s| s * s).sum::<f32>();
+    let db = 10.0 * (power(0) / power(1)).log10();
+    assert!(db.abs() < 1.5, "{db} dB");
+}
+
+/// 発音の直前、直後、音の途中など、どの時点で止めても、残響ごと自然に消えること。
 #[test]
 fn stop_fades_out_smoothly_at_any_moment() {
-    let rate = 48_000.0;
-    for stop_at in (24_000..72_000).step_by(997) {
-        let mut engine = Engine::new(rate);
-        engine.set_playing(true);
+    let controls = controls(BUSY);
+    for stop_at in (96_000..144_000).step_by(1997) {
+        let mut engine = playing_engine(RATE);
         let mut before = vec![0.0; stop_at];
-        engine.render(&mut before, 1, &EMPTY);
+        engine.render(&mut before, 1, &controls);
         engine.set_playing(false);
         let mut after = vec![0.0; 24_000];
-        engine.render(&mut after, 1, &EMPTY);
+        engine.render(&mut after, 1, &controls);
 
-        assert!((after[0] - before[stop_at - 1]).abs() < 0.2);
-        // 発音の立ち上がりが終わった後は、新しい音が鳴らずに小さくなり続ける。
-        let peaks: Vec<f32> = after[480..].chunks(960).map(peak).collect();
-        assert!(
-            peaks.windows(2).all(|w| w[1] <= w[0] * 1.05),
-            "{stop_at}: {peaks:?}"
-        );
+        let usual = slope(&before[24_000..]);
+        assert!((after[0] - before[stop_at - 1]).abs() <= usual);
+        assert!(slope(&after) <= usual);
         // すぐには消えず、0.3 秒後には完全な無音になる。
         assert!(peak(&after[4_800..5_760]) > 0.0);
+        assert!(peak(&after[12_000..]) < 0.15);
         assert!(after[14_410..].iter().all(|s| *s == 0.0));
         assert!(engine.is_silent());
     }
@@ -137,117 +249,23 @@ fn stop_fades_out_smoothly_at_any_moment() {
 
 #[test]
 fn restarting_during_the_fade_brings_the_sound_back() {
-    let mut engine = Engine::new(48_000.0);
+    let controls = controls(BUSY);
+    let mut engine = playing_engine(RATE);
     let mut out = vec![0.0; 24_000];
-    engine.set_playing(true);
-    engine.render(&mut out, 1, &EMPTY);
+    engine.render(&mut out, 1, &controls);
     engine.set_playing(false);
-    engine.render(&mut out[..4_800], 1, &EMPTY);
+    engine.render(&mut out[..4_800], 1, &controls);
     assert!(!engine.is_silent());
     engine.set_playing(true);
-    engine.render(&mut out, 1, &EMPTY);
+    engine.render(&mut out, 1, &controls);
     assert!(peak(&out) > 0.2);
 }
 
 #[test]
 fn render_does_not_touch_the_allocator() {
-    let mut engine = Engine::new(48_000.0);
-    engine.set_playing(true);
-    let mut out = [0.0_f32; 384];
+    let (mut engine, controls, patches) = (playing_engine(RATE), Controls::new(), both_patches());
+    let mut out = vec![0.0_f32; 1920 * 500];
     let before = ALLOCATIONS.with(Cell::get);
-    for _ in 0..2_000 {
-        engine.render(&mut out, 2, &EMPTY);
-    }
-    assert_eq!(ALLOCATIONS.with(Cell::get), before);
-}
-
-/// 全送り先へ、時間とともに端から端まで飛ぶ変調をかけて鳴らす。
-fn render_with_jumps(engine: &mut Engine, matrix: &ModMatrix, out: &mut [f32], channels: usize) {
-    for (index, destination) in Destination::ALL.into_iter().enumerate() {
-        matrix.set_amount(index, destination, 1.0);
-    }
-    for (block, chunk) in out.chunks_mut(960 * channels).enumerate() {
-        for index in 0..Destination::ALL.len() {
-            let high = (block / (index + 3)) % 2 == 0;
-            matrix.set_contribution(index, if high { 1.0 } else { -1.0 });
-        }
-        engine.render(chunk, channels, matrix);
-    }
-}
-
-#[test]
-fn extreme_modulation_never_clips_or_breaks() {
-    for rate in RATES {
-        let mut engine = Engine::new(rate);
-        engine.set_playing(true);
-        let mut out = vec![0.0; rate as usize * 30];
-        render_with_jumps(&mut engine, &ModMatrix::new(), &mut out, 1);
-        assert!(out.iter().all(|s| s.is_finite()));
-        let peak = peak(&out);
-        assert!((0.3..1.0).contains(&peak), "peak {peak}");
-    }
-}
-
-#[test]
-fn sudden_modulation_changes_do_not_click() {
-    let rate = 48_000.0;
-    for destination in Destination::ALL {
-        for (from, to) in [(-1.0, 1.0), (1.0, -1.0), (0.0, 1.0), (0.0, -1.0)] {
-            let matrix = ModMatrix::new();
-            matrix.set_amount(0, destination, 1.0);
-            let mut engine = Engine::new(rate);
-            engine.set_playing(true);
-            matrix.set_contribution(0, from);
-            let mut before = vec![0.0; 48_000 + 3000];
-            engine.render(&mut before, 1, &matrix);
-            matrix.set_contribution(0, to);
-            let mut after = vec![0.0; 48_000];
-            engine.render(&mut after, 1, &matrix);
-
-            // 切り替えの直後の跳びが、前後の普通の波形の傾きより大きくならない。
-            let slope = |s: &[f32]| {
-                s.windows(2)
-                    .fold(0.0_f32, |m, w| m.max((w[1] - w[0]).abs()))
-            };
-            let usual = slope(&before[24_000..])
-                .max(slope(&after[4800..]))
-                .max(0.02);
-            let seam = (after[0] - before[before.len() - 1]).abs();
-            let jump = seam.max(slope(&after[..480]));
-            assert!(
-                jump <= usual * 1.1,
-                "{destination:?} {from}->{to}: {jump} > {usual}"
-            );
-        }
-    }
-}
-
-#[test]
-fn modulated_sound_does_not_depend_on_buffer_size() {
-    let matrix = ModMatrix::new();
-    for (index, destination) in Destination::ALL.into_iter().enumerate() {
-        matrix.set_contribution(index, 0.6);
-        matrix.set_amount(index, destination, if index % 2 == 0 { 0.7 } else { -0.7 });
-    }
-    let render = |size: usize| {
-        let mut engine = Engine::new(48_000.0);
-        engine.set_playing(true);
-        let mut out = vec![0.0; 48_000 * 5];
-        for chunk in out.chunks_mut(size) {
-            engine.render(chunk, 1, &matrix);
-        }
-        out
-    };
-    assert_eq!(render(96), render(1024));
-}
-
-#[test]
-fn modulated_render_does_not_touch_the_allocator() {
-    let matrix = ModMatrix::new();
-    let mut engine = Engine::new(48_000.0);
-    engine.set_playing(true);
-    let mut out = [0.0_f32; 1920 * 50];
-    let before = ALLOCATIONS.with(Cell::get);
-    render_with_jumps(&mut engine, &matrix, &mut out, 2);
+    render_with_jumps(&mut engine, &controls, &patches, &mut out);
     assert_eq!(ALLOCATIONS.with(Cell::get), before);
 }

@@ -1,16 +1,39 @@
-use crate::{Clock, Destination, ModMatrix, Phrase, Quantizer, Scale, Voice};
+use crate::arpeggio::Arpeggio;
+use crate::clock::Clock;
+use crate::delay::Delay;
+use crate::dsp::{Random, Smoothed, CONTROL_FRAMES};
+use crate::harmony::{Chord, Key, MAX_PAD_VOICES, MIN_PAD_VOICES};
+use crate::limiter::Limiter;
+use crate::pad::Pad;
+use crate::patch::ArpStep;
+use crate::percussion::Percussion;
+use crate::quantizer::midi_to_hz;
+use crate::reverb::Reverb;
+use crate::{Controls, Destination, ModMatrix, Patch};
 
-const BASE_BPM: f32 = 100.0;
-const TEMPO_DOWN_BPM: f32 = 40.0;
-const TEMPO_UP_BPM: f32 = 60.0;
-const ROOT_A3: i32 = 57;
-const OUTPUT_GAIN: f32 = 0.45;
+const STEPS_PER_BEAT: u64 = 4;
+const STEPS_PER_BAR: u64 = 16;
 
-const PITCH_RANGE_DEGREES: f32 = 7.0;
+const PAD_GAIN: f32 = 0.22;
+const ARP_GAIN: f32 = 0.5;
+const DRUM_GAIN: f32 = 0.7;
+const REVERB_GAIN: f32 = 0.5;
+
+const TEMPO_DOWN: f32 = 0.4;
+const TEMPO_UP: f32 = 0.6;
+const PAD_RANGE_SEMITONES: f32 = 12.0;
+const ARP_RANGE_DEGREES: f32 = 7.0;
 const VOLUME_BOOST: f32 = 0.6;
 const BRIGHTNESS_RANGE_OCTAVES: f32 = 2.5;
+const SEND_BOOST: f32 = 0.5;
 /// 密度を最小にしても、音が完全にはなくならないようにする。
 const MAX_DROP_PROBABILITY: f32 = 0.9;
+const DEFAULT_PAD_VOICES: usize = 4;
+
+/// 拍の頭と、それ以外のアルペジオの強さ。
+const ACCENTED: f32 = 1.0;
+const UNACCENTED: f32 = 0.78;
+const GHOST_HAT: f32 = 0.35;
 
 /// ソースの値は 50 Hz で届くので、その段差が聞こえない程度にならす。
 const CONTROL_SMOOTHING_SECONDS: f32 = 0.03;
@@ -21,19 +44,29 @@ const FADE_IN_SECONDS: f32 = 0.01;
 /// 音がぶつ切りに聞こえないように、停止は余韻を残して消す。
 const FADE_OUT_SECONDS: f32 = 0.3;
 
-/// クロック、フレーズ、クオンタイザ、ボイスをつないで音を作る。
+/// クロック、進行、3 つのボイス、エフェクトをつないで音を作る。
 ///
 /// `render` は音声コールバックから呼ばれる。メモリ確保、ロック、入出力をしない。
 pub struct Engine {
     clock: Clock,
-    phrase: Phrase,
-    quantizer: Quantizer,
-    voice: Voice,
+    patch: Patch,
+    patch_version: u32,
+    next_patch: Option<Patch>,
+    key: Key,
+    chord: Chord,
+    /// 今のパッチが始まったステップ。
+    song_start: u64,
+    last_arp_index: i32,
     random: Random,
-    last_degree: i32,
-    volume: Smoothed,
-    brightness: Smoothed,
+    pad: Pad,
+    arpeggio: Arpeggio,
+    percussion: Percussion,
+    delay: Delay,
+    reverb: Reverb,
+    limiter: Limiter,
+    mix: Mix,
     tempo: Smoothed,
+    control_countdown: usize,
     playing: bool,
     fade: f32,
     fade_in_step: f32,
@@ -43,16 +76,27 @@ pub struct Engine {
 impl Engine {
     /// 停止した状態で作る。
     pub fn new(sample_rate: f32) -> Self {
+        let patch = Patch::default();
+        let (key, chord) = harmony_at(&patch, 0);
         Self {
-            clock: Clock::new(sample_rate, BASE_BPM),
-            phrase: Phrase::DEFAULT,
-            quantizer: Quantizer::new(ROOT_A3, Scale::MINOR_PENTATONIC),
-            voice: Voice::new(sample_rate),
-            random: Random::new(),
-            last_degree: 0,
-            volume: Smoothed::new(sample_rate, CONTROL_SMOOTHING_SECONDS),
-            brightness: Smoothed::new(sample_rate, CONTROL_SMOOTHING_SECONDS),
+            clock: Clock::new(sample_rate, patch.tempo),
+            patch,
+            patch_version: 0,
+            next_patch: None,
+            key,
+            chord,
+            song_start: 0,
+            last_arp_index: 0,
+            random: Random::new(0x9E37_79B9),
+            pad: Pad::new(sample_rate),
+            arpeggio: Arpeggio::new(sample_rate),
+            percussion: Percussion::new(sample_rate),
+            delay: Delay::new(sample_rate),
+            reverb: Reverb::new(sample_rate),
+            limiter: Limiter::new(sample_rate),
+            mix: Mix::new(sample_rate),
             tempo: Smoothed::new(sample_rate, TEMPO_SMOOTHING_SECONDS),
+            control_countdown: 0,
             playing: false,
             fade: 0.0,
             fade_in_step: 1.0 / (FADE_IN_SECONDS * sample_rate),
@@ -69,199 +113,427 @@ impl Engine {
         !self.playing && self.fade == 0.0
     }
 
-    /// インターリーブ形式のバッファを埋める。全チャンネルに同じ音を出す。
-    pub fn render(&mut self, output: &mut [f32], channels: usize, matrix: &ModMatrix) {
-        let targets = Targets::read(matrix);
+    /// インターリーブ形式のバッファを埋める。1 チャンネルなら左右を混ぜる。
+    pub fn render(&mut self, output: &mut [f32], channels: usize, controls: &Controls) {
+        if let Some(patch) = controls.patch.load_newer(&mut self.patch_version) {
+            self.next_patch = Some(patch);
+        }
+        let targets = Targets::read(controls);
         if self.fade == 0.0 {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
-            self.volume.jump_to(targets.volume);
-            self.brightness.jump_to(targets.brightness);
-            self.tempo.jump_to(targets.tempo);
-            self.clock.set_bpm(bpm(targets.tempo));
+            if let Some(patch) = self.next_patch.take() {
+                self.start_patch(patch, self.clock.next_step());
+            }
+            self.mix.each(&self.patch, &targets, Smoothed::jump_to);
+            self.tempo.jump_to(targets.get(Destination::Tempo));
         }
         for frame in output.chunks_mut(channels) {
-            frame.fill(self.next_sample(&targets));
+            let [left, right] = self.next_frame(&targets);
+            match frame {
+                [mono] => *mono = (left + right) * 0.5,
+                [l, r, rest @ ..] => {
+                    (*l, *r) = (left, right);
+                    rest.fill(0.0);
+                }
+                [] => {}
+            }
         }
     }
 
-    fn next_sample(&mut self, targets: &Targets) -> f32 {
+    fn next_frame(&mut self, targets: &Targets) -> [f32; 2] {
         if self.playing {
             self.fade = (self.fade + self.fade_in_step).min(1.0);
         } else {
             self.fade = (self.fade - self.fade_out_step).max(0.0);
             if self.fade == 0.0 {
-                return 0.0;
+                return [0.0; 2];
             }
         }
-        let volume = self.volume.advance(targets.volume);
-        let brightness = self.brightness.advance(targets.brightness);
-        if self.tempo.current != targets.tempo {
-            let tempo = self.tempo.advance(targets.tempo);
-            self.clock.set_bpm(bpm(tempo));
+        if self.control_countdown == 0 {
+            self.control_countdown = CONTROL_FRAMES;
+            self.control(targets);
         }
-
+        self.control_countdown -= 1;
         if let Some(step) = self.clock.tick() {
             // 消えていく途中で次の音が鳴ると、切れ方が不自然になる。
             if self.playing {
                 self.play_step(step, targets);
             }
         }
+
+        let frame = self.mix_voices();
         // 両端の傾きが 0 の曲線で、消え際の角をなくす。
         let fade = self.fade * self.fade * (3.0 - 2.0 * self.fade);
-        let sample = self
-            .voice
-            .next_sample(brightness * BRIGHTNESS_RANGE_OCTAVES);
-        (sample * OUTPUT_GAIN * volume_gain(volume) * fade).clamp(-1.0, 1.0)
+        self.limiter.process(frame).map(|sample| sample * fade)
+    }
+
+    /// 重い計算をまとめて行う。間のフレームは、各ブロックが直線でつなぐ。
+    fn control(&mut self, targets: &Targets) {
+        self.mix.each(&self.patch, targets, Smoothed::retarget);
+        self.tempo.retarget(targets.get(Destination::Tempo));
+        // 区間の終わりの値まで進める。テンポはフレームごとに変えなくても聞き分けられない。
+        for _ in 0..CONTROL_FRAMES {
+            self.tempo.advance();
+        }
+        let bpm = self.patch.tempo * tempo_ratio(self.tempo.value());
+        self.clock.set_bpm(bpm);
+
+        let (mix, effects) = (&self.mix, &self.patch.effects);
+        self.pad.control(mix.pad_cutoff.value(), CONTROL_FRAMES);
+        self.arpeggio
+            .control(mix.arp_brightness.value(), self.patch.arp_sound.width);
+        self.percussion.control(mix.drum_cutoff.value().exp2());
+        self.delay.follow(self.delay_frames());
+        self.delay
+            .control(effects.delay_feedback, effects.delay_cutoff);
+        let seconds = mix.reverb_seconds.value();
+        self.reverb
+            .control(seconds, effects.reverb_cutoff, CONTROL_FRAMES);
+    }
+
+    fn delay_frames(&self) -> f32 {
+        self.patch.effects.delay_steps * self.clock.frames_per_step() as f32
+    }
+
+    fn mix_voices(&mut self) -> [f32; 2] {
+        let mix = &mut self.mix;
+        mix.advance();
+        let sound = &self.patch.pad_sound;
+        let pad = self
+            .pad
+            .next_frame(mix.pad_attack.value(), mix.pad_release.value(), sound)
+            .map(|s| s * mix.pad_level.value());
+        let arp = self
+            .arpeggio
+            .next_frame()
+            .map(|s| s * mix.arp_level.value());
+        let drums = self.percussion.next_sample() * mix.drum_level.value();
+
+        let send = |pad_send: &Smoothed, arp_send: &Smoothed, drum_send: &Smoothed| {
+            [0, 1].map(|i| {
+                pad[i] * pad_send.value() + arp[i] * arp_send.value() + drums * drum_send.value()
+            })
+        };
+        let echo = self
+            .delay
+            .process(send(&mix.pad_delay, &mix.arp_delay, &mix.drum_delay));
+        let mut to_reverb = send(&mix.pad_reverb, &mix.arp_reverb, &mix.drum_reverb);
+        for (input, echo) in to_reverb.iter_mut().zip(echo) {
+            // くり返しの音も少し響かせて、原音となじませる。
+            *input += echo * 0.25;
+        }
+        let tail = self.reverb.process(to_reverb);
+        [0, 1].map(|i| pad[i] + arp[i] + drums + echo[i] + tail[i] * mix.reverb_level.value())
+    }
+
+    fn start_patch(&mut self, patch: Patch, step: u64) {
+        self.patch = patch;
+        self.song_start = step;
+        self.clock
+            .set_bpm(patch.tempo * tempo_ratio(self.tempo.value()));
+        self.delay.switch_to(self.delay_frames());
     }
 
     fn play_step(&mut self, step: u64, targets: &Targets) {
+        if step.is_multiple_of(STEPS_PER_BEAT) {
+            if let Some(patch) = self.next_patch.take() {
+                self.start_patch(patch, step);
+            }
+        }
+        let position = step - self.song_start;
+        if position.is_multiple_of(STEPS_PER_BEAT) {
+            self.play_pad(position, targets);
+        }
+        self.play_arpeggio(position, targets);
+        self.play_drums(position, targets);
+    }
+
+    fn play_pad(&mut self, position: u64, targets: &Targets) {
+        let density = targets.get(Destination::PadDensity);
         let chance = self.random.next();
-        let written = self.phrase.degree_at(step);
-        let plays = match written {
-            Some(_) => chance >= -targets.density * MAX_DROP_PROBABILITY,
-            None => chance < targets.density,
+        let bar = position / STEPS_PER_BAR;
+        let is_new = position.is_multiple_of(STEPS_PER_BAR) && self.patch.chord_at(bar).1 == 0;
+        if is_new {
+            (self.key, self.chord) = harmony_at(&self.patch, bar);
+            if chance < -density * MAX_DROP_PROBABILITY {
+                self.pad.rest();
+                return;
+            }
+        }
+        let restrike = !is_new && chance < density;
+        if is_new || restrike {
+            let sound = &self.patch.pad_sound;
+            let shift = targets.get(Destination::PadPitch) * PAD_RANGE_SEMITONES;
+            let register = (sound.register + shift).round() as i32;
+            let (levels, count) = &targets.pad_voices;
+            let (notes, _) = self.chord.voicing(register, *count);
+            self.pad.play(&notes, levels, sound, restrike);
+        }
+    }
+
+    fn play_arpeggio(&mut self, position: u64, targets: &Targets) {
+        let density = targets.get(Destination::ArpDensity);
+        let chance = self.random.next();
+        let written = self.patch.arp[(position % u64::from(self.patch.arp_len)) as usize];
+        let is_rest = written.kind == ArpStep::REST;
+        let plays = if is_rest {
+            chance < density
+        } else {
+            chance >= -density * MAX_DROP_PROBABILITY
         };
+        if !is_rest {
+            self.last_arp_index = written.index;
+        }
+        if !plays {
+            return;
+        }
         // 休符を埋める時は、直前の音をくり返す。
-        self.last_degree = written.unwrap_or(self.last_degree);
-        if plays {
-            let shift = (targets.pitch * PITCH_RANGE_DEGREES).round() as i32;
-            self.voice
-                .note_on(self.quantizer.frequency(self.last_degree + shift));
+        let on_beat = position.is_multiple_of(STEPS_PER_BEAT);
+        let passing = i32::from(written.kind == ArpStep::PASSING);
+        let shift = (targets.get(Destination::ArpPitch) * ARP_RANGE_DEGREES).round() as i32;
+        let sound = &self.patch.arp_sound;
+        let note = self.key.melody_note(
+            &self.chord,
+            sound.register as i32,
+            self.last_arp_index,
+            shift + passing,
+            on_beat || passing == 0,
+        );
+        let velocity = if on_beat { ACCENTED } else { UNACCENTED };
+        self.arpeggio.note_on(midi_to_hz(note), velocity, sound);
+    }
+
+    fn play_drums(&mut self, position: u64, targets: &Targets) {
+        let density = targets.get(Destination::DrumDensity);
+        let index = (position % u64::from(self.patch.drum_len)) as usize;
+        for drum in 0..self.patch.drums.len() {
+            let chance = self.random.next();
+            let velocity = self.patch.drums[drum][index];
+            let hit = if velocity > 0.0 {
+                (chance >= -density * MAX_DROP_PROBABILITY).then_some(velocity)
+            } else {
+                // 増やす時は、曲の骨組みを変えないようにハイハットだけを足す。
+                (drum == Percussion::HAT && chance < density).then_some(GHOST_HAT)
+            };
+            if let Some(velocity) = hit {
+                self.percussion.hit(drum, velocity, &self.patch.drum_sound);
+            }
         }
     }
 }
 
-/// 各送り先に届いている変調(-1〜+1)。0 で元の音。
+fn harmony_at(patch: &Patch, bar: u64) -> (Key, Chord) {
+    let key = Key::new(patch.root, patch.mode as usize);
+    let (step, _) = patch.chord_at(bar);
+    (key, key.chord(step.degree, step.tones as usize))
+}
+
+/// ブロックごとの音量、明るさ、送り量。どれも滑らかに変わる。
+struct Mix {
+    pad_level: Smoothed,
+    pad_cutoff: Smoothed,
+    pad_attack: Smoothed,
+    pad_release: Smoothed,
+    pad_delay: Smoothed,
+    pad_reverb: Smoothed,
+    arp_level: Smoothed,
+    arp_brightness: Smoothed,
+    arp_delay: Smoothed,
+    arp_reverb: Smoothed,
+    drum_level: Smoothed,
+    drum_cutoff: Smoothed,
+    drum_delay: Smoothed,
+    drum_reverb: Smoothed,
+    reverb_level: Smoothed,
+    reverb_seconds: Smoothed,
+    sample_rate: f32,
+}
+
+impl Mix {
+    fn new(sample_rate: f32) -> Self {
+        let new = || Smoothed::new(sample_rate, CONTROL_SMOOTHING_SECONDS);
+        Self {
+            pad_level: new(),
+            pad_cutoff: new(),
+            pad_attack: new(),
+            pad_release: new(),
+            pad_delay: new(),
+            pad_reverb: new(),
+            arp_level: new(),
+            arp_brightness: new(),
+            arp_delay: new(),
+            arp_reverb: new(),
+            drum_level: new(),
+            drum_cutoff: new(),
+            drum_delay: new(),
+            drum_reverb: new(),
+            reverb_level: new(),
+            reverb_seconds: new(),
+            sample_rate,
+        }
+    }
+
+    /// パッチと変調から目標値を決め、`set` で渡す。
+    fn each(&mut self, patch: &Patch, targets: &Targets, set: fn(&mut Smoothed, f32)) {
+        use Destination as D;
+        let (pad, arp, drums) = (&patch.pad_sound, &patch.arp_sound, &patch.drum_sound);
+        let volume = |level: f32, d| level * volume_gain(targets.get(d));
+        let octaves = |d| targets.get(d) * BRIGHTNESS_RANGE_OCTAVES;
+        let send = |amount: f32, d| send_amount(amount, targets.get(d));
+        let rate = |seconds: f32| 1.0 / (seconds * self.sample_rate);
+
+        set(
+            &mut self.pad_level,
+            PAD_GAIN * volume(pad.level, D::PadVolume),
+        );
+        set(
+            &mut self.pad_cutoff,
+            pad.cutoff.log2() + octaves(D::PadBrightness),
+        );
+        // 1 フレームごとの割合。とても小さいので、滑らかにせずそのまま使う。
+        self.pad_attack.jump_to(rate(pad.attack));
+        self.pad_release.jump_to(rate(pad.release));
+        set(&mut self.pad_delay, send(pad.delay, D::PadSend));
+        set(&mut self.pad_reverb, send(pad.reverb, D::PadSend));
+
+        set(
+            &mut self.arp_level,
+            ARP_GAIN * volume(arp.level, D::ArpVolume),
+        );
+        set(&mut self.arp_brightness, octaves(D::ArpBrightness));
+        set(&mut self.arp_delay, send(arp.delay, D::ArpSend));
+        set(&mut self.arp_reverb, send(arp.reverb, D::ArpSend));
+
+        set(
+            &mut self.drum_level,
+            DRUM_GAIN * volume(drums.level, D::DrumVolume),
+        );
+        set(
+            &mut self.drum_cutoff,
+            drums.cutoff.log2() + octaves(D::DrumBrightness),
+        );
+        set(&mut self.drum_delay, send(drums.delay, D::DrumSend));
+        set(&mut self.drum_reverb, send(drums.reverb, D::DrumSend));
+
+        let depth = targets.get(D::ReverbDepth);
+        let level = send_amount(patch.effects.reverb_level, depth);
+        set(&mut self.reverb_level, REVERB_GAIN * level);
+        // 深くすると、大きくなるだけでなく長く残る。
+        set(
+            &mut self.reverb_seconds,
+            patch.effects.reverb_seconds * (depth * 0.7).exp2(),
+        );
+    }
+
+    fn advance(&mut self) {
+        for value in [
+            &mut self.pad_level,
+            &mut self.pad_cutoff,
+            &mut self.pad_delay,
+            &mut self.pad_reverb,
+            &mut self.arp_level,
+            &mut self.arp_brightness,
+            &mut self.arp_delay,
+            &mut self.arp_reverb,
+            &mut self.drum_level,
+            &mut self.drum_cutoff,
+            &mut self.drum_delay,
+            &mut self.drum_reverb,
+            &mut self.reverb_level,
+            &mut self.reverb_seconds,
+        ] {
+            value.advance();
+        }
+    }
+}
+
+/// 各送り先に届いている変調(-1〜+1)と、パッドの声部。変調が 0 でパッチのとおりの音。
 struct Targets {
-    pitch: f32,
-    volume: f32,
-    brightness: f32,
-    density: f32,
-    tempo: f32,
+    modulation: [f32; Destination::ALL.len()],
+    pad_voices: ([f32; MAX_PAD_VOICES], usize),
 }
 
 impl Targets {
-    fn read(matrix: &ModMatrix) -> Self {
+    fn read(controls: &Controls) -> Self {
+        let matrix: &ModMatrix = &controls.matrix;
         Self {
-            pitch: matrix.modulation(Destination::Pitch),
-            volume: matrix.modulation(Destination::Volume),
-            brightness: matrix.modulation(Destination::Brightness),
-            density: matrix.modulation(Destination::Density),
-            tempo: matrix.modulation(Destination::Tempo),
+            modulation: Destination::ALL.map(|d| matrix.modulation(d)),
+            pad_voices: balance_voices(controls.pad_voices()),
         }
     }
+
+    fn get(&self, destination: Destination) -> f32 {
+        self.modulation[destination as usize]
+    }
+}
+
+/// 声部の数が変わっても、和音全体の大きさが変わらないようにそろえる。
+fn balance_voices(given: [f32; MAX_PAD_VOICES]) -> ([f32; MAX_PAD_VOICES], usize) {
+    let (mut levels, mut count) = (given, given.iter().filter(|v| **v > 0.0).count());
+    if count == 0 {
+        count = DEFAULT_PAD_VOICES;
+        levels[..count].fill(1.0);
+    } else if count < MIN_PAD_VOICES {
+        count = MIN_PAD_VOICES;
+        let strongest = levels.iter().copied().fold(0.0, f32::max);
+        for level in levels[..count].iter_mut().filter(|v| **v == 0.0) {
+            *level = strongest * 0.5;
+        }
+    }
+    let power: f32 = levels[..count].iter().map(|v| v * v).sum();
+    let gain = (DEFAULT_PAD_VOICES as f32 / power).sqrt();
+    (levels.map(|v| v * gain), count)
 }
 
 fn volume_gain(modulation: f32) -> f32 {
     1.0 + modulation * if modulation < 0.0 { 1.0 } else { VOLUME_BOOST }
 }
 
-fn bpm(modulation: f32) -> f32 {
-    let range = if modulation < 0.0 {
-        TEMPO_DOWN_BPM
+fn send_amount(base: f32, modulation: f32) -> f32 {
+    if modulation < 0.0 {
+        base * (1.0 + modulation)
     } else {
-        TEMPO_UP_BPM
-    };
-    BASE_BPM + modulation * range
+        base + modulation * SEND_BOOST
+    }
 }
 
-/// 目標値に滑らかに近づく値。
-struct Smoothed {
-    current: f32,
-    rate: f32,
-}
-
-impl Smoothed {
-    /// これより近づいたら目標値に一致させる。
-    const SNAP: f32 = 1.0e-5;
-
-    fn new(sample_rate: f32, seconds: f32) -> Self {
-        Self {
-            current: 0.0,
-            rate: 1.0 - (-1.0 / (seconds * sample_rate)).exp(),
-        }
-    }
-
-    fn jump_to(&mut self, target: f32) {
-        self.current = target;
-    }
-
-    fn advance(&mut self, target: f32) -> f32 {
-        let distance = target - self.current;
-        if distance.abs() < Self::SNAP {
-            self.current = target;
+fn tempo_ratio(modulation: f32) -> f32 {
+    1.0 + modulation
+        * if modulation < 0.0 {
+            TEMPO_DOWN
         } else {
-            self.current += distance * self.rate;
+            TEMPO_UP
         }
-        self.current
-    }
-}
-
-/// 確保のいらない簡単な擬似乱数(xorshift)。
-struct Random(u32);
-
-impl Random {
-    fn new() -> Self {
-        Self(0x9E37_79B9)
-    }
-
-    /// 0 以上 1 未満。
-    fn next(&mut self) -> f32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 17;
-        self.0 ^= self.0 << 5;
-        (self.0 >> 8) as f32 / (1 << 24) as f32
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const RATE: f32 = 48_000.0;
-
-    /// 1 つの送り先だけを動かして鳴らし、発音したステップと周波数を集める。
-    fn notes(destination: Destination, modulation: f32, steps: u64) -> Vec<(u64, f32)> {
-        let matrix = ModMatrix::new();
-        matrix.set_contribution(0, 1.0);
-        matrix.set_amount(0, destination, modulation);
-        let targets = Targets::read(&matrix);
-        let mut engine = Engine::new(RATE);
-        (0..steps)
-            .filter_map(|step| {
-                engine.voice = Voice::new(RATE);
-                engine.play_step(step, &targets);
-                engine.voice.frequency().map(|f| (step, f))
-            })
-            .collect()
-    }
-
-    #[test]
-    fn shifted_pitches_stay_in_the_scale() {
-        for i in -20..=20 {
-            for (_, hz) in notes(Destination::Pitch, i as f32 / 20.0, 32) {
-                let note = 69.0 + 12.0 * (hz / 440.0).log2();
-                assert!((note - note.round()).abs() < 0.01, "{hz} Hz");
-                let semitone = (note.round() as i32 - ROOT_A3).rem_euclid(12);
-                assert!([0, 3, 5, 7, 10].contains(&semitone), "{hz} Hz");
-            }
-        }
-    }
-
-    #[test]
-    fn density_thins_out_and_fills_in() {
-        let count = |m| notes(Destination::Density, m, 3200).len();
-        let written = count(0.0);
-        assert!(count(-1.0) > 0 && count(-1.0) < written / 5);
-        assert!((written * 2 / 5..written * 7 / 10).contains(&count(-0.5)));
-        assert!(count(0.5) > written && count(0.5) < 3200);
-        assert_eq!(count(1.0), 3200);
-    }
-
     #[test]
     fn ranges_match_the_specification() {
-        assert_eq!((bpm(-1.0), bpm(0.0), bpm(1.0)), (60.0, 100.0, 160.0));
-        assert_eq!((volume_gain(-1.0), volume_gain(0.0)), (0.0, 1.0));
-        assert!((volume_gain(1.0) - 1.6).abs() < 1e-6);
+        let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-6, "{a} != {b}");
+        for (modulation, tempo, volume) in [(-1.0, 0.6, 0.0), (0.0, 1.0, 1.0), (1.0, 1.6, 1.6)] {
+            near(tempo_ratio(modulation), tempo);
+            near(volume_gain(modulation), volume);
+        }
+        near(send_amount(0.4, -1.0), 0.0);
+        near(send_amount(0.4, 0.0), 0.4);
+    }
+
+    #[test]
+    fn chord_loudness_does_not_depend_on_the_number_of_voices() {
+        for given in [
+            [0.0; 6],
+            [0.9, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [0.9, 0.5, 0.3, 0.2, 0.1, 0.1],
+        ] {
+            let (levels, count) = balance_voices(given);
+            assert!((MIN_PAD_VOICES..=MAX_PAD_VOICES).contains(&count));
+            assert!(levels[..count].iter().all(|v| *v > 0.0));
+            assert!(levels[count..].iter().all(|v| *v == 0.0));
+            let power: f32 = levels.iter().map(|v| v * v).sum();
+            assert!((power - 4.0).abs() < 1e-4);
+        }
     }
 }

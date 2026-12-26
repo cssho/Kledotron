@@ -1,15 +1,22 @@
-//! 音楽ロジックと音の合成。Android に依存しないので PC 上でテストできる。
+//! 音楽ロジックと音声処理。Android に依存せず、PC 上でテストできる。
 
+mod arpeggio;
 mod clock;
+mod controls;
+mod delay;
+mod dsp;
 mod engine;
+mod harmony;
+mod limiter;
 mod modulation;
-mod phrase;
+mod pad;
+mod patch;
+mod percussion;
 mod quantizer;
+mod reverb;
 mod voice;
 
-pub use clock::Clock;
+pub use controls::Controls;
 pub use engine::Engine;
 pub use modulation::{Destination, ModMatrix, MAX_SOURCES};
-pub use phrase::Phrase;
-pub use quantizer::{midi_to_hz, Quantizer, Scale};
-pub use voice::Voice;
+pub use patch::Patch;

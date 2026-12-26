@@ -6,7 +6,7 @@
 use crate::log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
-use engine_core::{Engine, ModMatrix};
+use engine_core::{Controls, Engine};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -39,12 +39,14 @@ pub enum Status {
     Error = 2,
 }
 
-/// ストリームを開き直しても接続が残るように、プロセス全体で 1 つだけ持つ。
-pub static MATRIX: ModMatrix = ModMatrix::new();
+/// ストリームを開き直してもパッチと接続が残るように、プロセス全体で 1 つだけ持つ。
+pub static CONTROLS: Controls = Controls::new();
 
 static COMMANDS: OnceLock<Sender<Command>> = OnceLock::new();
 static STATUS: AtomicU8 = AtomicU8::new(Status::Stopped as u8);
 static XRUNS: AtomicU32 = AtomicU32::new(0);
+/// 音を作るのにかかった時間の、使える時間に対する割合の最大値(%)。
+static PEAK_LOAD: AtomicU32 = AtomicU32::new(0);
 
 pub fn send(command: Command) {
     if matches!(command, Command::Start) {
@@ -69,6 +71,11 @@ pub fn status() -> u8 {
 /// アプリを起動してから音が途切れた回数。
 pub fn xrun_count() -> u32 {
     XRUNS.load(Ordering::Relaxed)
+}
+
+/// 前回読んでからの、音声処理の負荷の最大値(%)。100 を超えると音が途切れる。
+pub fn take_peak_load() -> u32 {
+    PEAK_LOAD.swap(0, Ordering::Relaxed)
 }
 
 fn set_status(status: Status) {
@@ -206,8 +213,13 @@ impl Output {
         let stream = device.build_output_stream(
             config,
             move |output: &mut [f32], _| {
+                let started = Instant::now();
                 engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
-                engine.render(output, usize::from(CHANNELS), &MATRIX);
+                engine.render(output, usize::from(CHANNELS), &CONTROLS);
+                let frames = output.len() / usize::from(CHANNELS);
+                let available = frames as f32 / sample_rate as f32;
+                let load = started.elapsed().as_secs_f32() / available * 100.0;
+                PEAK_LOAD.fetch_max(load as u32, Ordering::Relaxed);
                 for_audio
                     .silent
                     .store(engine.is_silent(), Ordering::Relaxed);
