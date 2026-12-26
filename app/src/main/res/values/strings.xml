@@ -93,6 +93,9 @@
     <plurals name="bars">
         <item quantity="other">%1$d 小節</item>
     </plurals>
+    <plurals name="beats">
+        <item quantity="other">%1$d 拍</item>
+    </plurals>
     <string name="chord_earlier">前へ</string>
     <string name="chord_later">後ろへ</string>
     <string name="chord_add">追加</string>
@@ -101,6 +104,7 @@
     <string name="chord_seventh">7th</string>
     <string name="chord_ninth">9th</string>
     <string name="chord_bars">長さ(小節)</string>
+    <string name="chord_beats">+ 拍</string>
     <string name="chord_outside">スケール外も使う</string>
     <string name="chord_shift">半音ずらす</string>
     <string name="theory_rhythm">リズム</string>

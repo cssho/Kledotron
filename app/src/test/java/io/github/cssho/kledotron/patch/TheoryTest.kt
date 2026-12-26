@@ -127,7 +127,7 @@ class TheoryTest {
 
     @Test
     fun findingTheSoundingChord() {
-        val theory = theoryOf(0, ScaleType.IONIAN).copy(chords = listOf(ChordStep(1, bars = 2), ChordStep(4)))
+        val theory = theoryOf(0, ScaleType.IONIAN).copy(chords = listOf(ChordStep(1, beats = 8), ChordStep(4)))
         assertEquals(listOf(0, 0, 1, 0), listOf(0, 31, 32, 48).map(theory::chordIndexAt))
     }
 }

@@ -52,7 +52,7 @@ pub struct ChordStep {
     /// 0 ならスケールの音を重ねる。1 以上なら [`QUALITY_NAMES`] の番号に 1 を足した値。
     pub quality: u32,
     pub tones: u32,
-    pub bars: u32,
+    pub beats: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -289,17 +289,17 @@ impl Patch {
             .into_patch()
     }
 
-    /// 曲の先頭から数えた小節で鳴る、コードの番号と、そのコードの何小節目か。
-    pub fn chord_at(&self, bar: u64) -> (&ChordStep, u64) {
+    /// 曲の先頭から数えた拍で鳴るコードと、そのコードの何拍目か。
+    pub fn chord_at(&self, beat: u64) -> (&ChordStep, u64) {
         let chords = &self.chords[..self.chord_count as usize];
-        let total: u64 = chords.iter().map(|c| u64::from(c.bars)).sum();
-        let mut left = bar % total;
+        let total: u64 = chords.iter().map(|c| u64::from(c.beats)).sum();
+        let mut left = beat % total;
         for chord in chords {
-            let bars = u64::from(chord.bars);
-            if left < bars {
+            let beats = u64::from(chord.beats);
+            if left < beats {
                 return (chord, left);
             }
-            left -= bars;
+            left -= beats;
         }
         unreachable!("the remainder is always inside the progression")
     }
@@ -338,7 +338,11 @@ struct ChordJson {
     degree: i32,
     /// `quality` がある時は使わない。
     tones: u32,
+    /// 長さは、小節(4 拍)と拍を足したもの。片方は省ける。
+    #[serde(default)]
     bars: u32,
+    #[serde(default)]
+    beats: u32,
     /// ルートを半音上げるなら 1、下げるなら -1。
     #[serde(default)]
     shift: i32,
@@ -377,6 +381,7 @@ impl Default for SoundJson {
                 degree: 1,
                 tones: 3,
                 bars: 1,
+                beats: 0,
                 shift: 0,
                 quality: None,
             }],
@@ -407,9 +412,10 @@ impl SoundJson {
         }
         patch.chord_count = self.chords.len() as u32;
         for (step, chord) in patch.chords.iter_mut().zip(&self.chords) {
+            let beats = chord.bars.saturating_mul(4).saturating_add(chord.beats);
             if !(1..=7).contains(&chord.degree)
                 || !(3..=5).contains(&chord.tones)
-                || !(1..=16).contains(&chord.bars)
+                || !(1..=64).contains(&beats)
                 || !(-1..=1).contains(&chord.shift)
             {
                 return Err("chord out of range".into());
@@ -423,7 +429,7 @@ impl SoundJson {
                 shift: chord.shift,
                 quality,
                 tones: chord.tones,
-                bars: chord.bars,
+                beats,
             };
         }
 
@@ -569,8 +575,17 @@ mod tests {
         let json =
             r#"{"chords":[{"degree":1,"tones":3,"bars":2},{"degree":6,"tones":4,"bars":1}]}"#;
         let patch = Patch::from_json(json).unwrap();
-        let degrees: Vec<_> = (0..6).map(|bar| patch.chord_at(bar).0.degree).collect();
+        let degrees: Vec<_> = (0..6).map(|bar| patch.chord_at(bar * 4).0.degree).collect();
         assert_eq!(degrees, [0, 0, 5, 0, 0, 5]);
-        assert_eq!(patch.chord_at(4).1, 1);
+        assert_eq!(patch.chord_at(4 * 4).1, 4);
+    }
+
+    #[test]
+    fn a_chord_can_be_shorter_than_a_bar() {
+        let json = r#"{"chords":[{"degree":1,"tones":3,"beats":3},{"degree":6,"tones":4,"beats":1},
+            {"degree":2,"tones":3,"bars":1,"beats":2}]}"#;
+        let patch = Patch::from_json(json).unwrap();
+        let degrees: Vec<_> = (0..11).map(|b| patch.chord_at(b).0.degree).collect();
+        assert_eq!(degrees, [0, 0, 0, 5, 1, 1, 1, 1, 1, 1, 0]);
     }
 }

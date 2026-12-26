@@ -6,11 +6,13 @@ import org.json.JSONObject
 const val MAX_CHORDS = 8
 const val MAX_STEPS = 32
 val TEMPOS = 40..180
-val CHORD_BARS = 1..16
+const val BEATS_PER_BAR = 4
+/** コードの長さ(拍)。 */
+val CHORD_BEATS = 1..16 * BEATS_PER_BAR
 
 /** 空の並びの長さ。Rust 側と合わせる。 */
 private const val EMPTY_ROW_STEPS = 16
-private const val STEPS_PER_BAR = 16
+private const val STEPS_PER_BEAT = 4
 
 /** スケール。[id] は JSON での名前、[steps] はルートからの半音数。 */
 enum class ScaleType(val id: String, val steps: List<Int>) {
@@ -47,7 +49,7 @@ enum class Quality(val id: String, val intervals: List<Int>) {
 data class ChordStep(
     val degree: Int,
     val tones: Int = 3,
-    val bars: Int = 1,
+    val beats: Int = BEATS_PER_BAR,
     val shift: Int = 0,
     val quality: Quality? = null,
 ) {
@@ -113,12 +115,15 @@ data class Theory(
 
     fun with(index: Int, chord: ChordStep) = copy(chords = chords.mapIndexed { i, c -> if (i == index) chord else c })
 
+    /** 進行 1 周の長さ(拍)。 */
+    val progressionBeats get() = chords.sumOf { it.beats }
+
     /** 曲の頭から数えた [step] で鳴っているコードの番号。 */
     fun chordIndexAt(step: Int): Int {
-        var bar = step / STEPS_PER_BAR % chords.sumOf { it.bars }
+        var beat = step / STEPS_PER_BEAT % progressionBeats
         return chords.indexOfFirst { chord ->
-            bar -= chord.bars
-            bar < 0
+            beat -= chord.beats
+            beat < 0
         }
     }
 
@@ -183,12 +188,14 @@ data class Theory(
         private fun chordFrom(json: JSONObject) = ChordStep(
             degree = json.getInt("degree"),
             tones = json.getInt("tones"),
-            bars = json.getInt("bars"),
+            beats = json.optInt("bars") * BEATS_PER_BAR + json.optInt("beats"),
             shift = json.optInt("shift"),
             quality = Quality.entries.find { it.id == json.optString("quality") },
         )
 
-        private fun ChordStep.toJson() = JSONObject().put("degree", degree).put("tones", tones).put("bars", bars).also {
+        private fun ChordStep.toJson() = JSONObject().put("degree", degree).put("tones", tones).also {
+            if (beats >= BEATS_PER_BAR) it.put("bars", beats / BEATS_PER_BAR)
+            if (beats % BEATS_PER_BAR > 0) it.put("beats", beats % BEATS_PER_BAR)
             if (shift != 0) it.put("shift", shift)
             if (quality != null) it.put("quality", quality.id)
         }

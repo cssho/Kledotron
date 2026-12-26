@@ -378,7 +378,7 @@ impl Engine {
         self.patch.set_timbre(&timbre);
         self.clock.set_swing(patch.swing, self.song_start);
         let before = self.chord;
-        (self.key, self.chord) = harmony_at(&patch, (step - self.song_start) / STEPS_PER_BAR);
+        (self.key, self.chord) = harmony_at(&patch, (step - self.song_start) / STEPS_PER_BEAT);
         self.is_chord_edited |= self.chord != before;
     }
 
@@ -430,7 +430,7 @@ impl Engine {
             return;
         }
         let sound = &self.patch.bass_sound;
-        let (chord, _) = self.patch.chord_at(position / STEPS_PER_BAR);
+        let (chord, _) = self.patch.chord_at(position / STEPS_PER_BEAT);
         let note = self
             .key
             .bass_note(chord, sound.register as i32, written.degree)
@@ -444,10 +444,10 @@ impl Engine {
     fn play_pad(&mut self, position: u64, targets: &Targets) {
         let density = targets.get(Destination::PadDensity);
         let chance = self.random.next();
-        let bar = position / STEPS_PER_BAR;
-        let is_new = position.is_multiple_of(STEPS_PER_BAR) && self.patch.chord_at(bar).1 == 0;
+        let beat = position / STEPS_PER_BEAT;
+        let is_new = position.is_multiple_of(STEPS_PER_BEAT) && self.patch.chord_at(beat).1 == 0;
         if is_new {
-            (self.key, self.chord) = harmony_at(&self.patch, bar);
+            (self.key, self.chord) = harmony_at(&self.patch, beat);
             if chance < -density * MAX_DROP_PROBABILITY {
                 self.pad.rest();
                 self.notes.rest_pad();
@@ -538,9 +538,9 @@ impl Engine {
     }
 }
 
-fn harmony_at(patch: &Patch, bar: u64) -> (Key, Chord) {
+fn harmony_at(patch: &Patch, beat: u64) -> (Key, Chord) {
     let key = Key::new(patch.root, patch.mode as usize, patch.melody == 1);
-    let (step, _) = patch.chord_at(bar);
+    let (step, _) = patch.chord_at(beat);
     (key, key.chord_for(step))
 }
 

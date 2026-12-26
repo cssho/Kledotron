@@ -236,7 +236,7 @@ mod tests {
                     shift: (i / 7 % 3) as i32 - 1,
                     quality: i / 21,
                     tones: 4,
-                    bars: 1,
+                    beats: 4,
                 };
                 (key, key.chord_for(&step))
             })
@@ -253,7 +253,7 @@ mod tests {
                 shift,
                 quality: quality.map_or(0, |i| i as u32 + 1),
                 tones: 3,
-                bars: 1,
+                beats: 4,
             });
             chord.classes[..chord.len].to_vec()
         };

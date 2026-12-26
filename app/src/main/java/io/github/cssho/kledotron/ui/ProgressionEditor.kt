@@ -28,7 +28,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
-import io.github.cssho.kledotron.patch.CHORD_BARS
+import io.github.cssho.kledotron.patch.BEATS_PER_BAR
+import io.github.cssho.kledotron.patch.CHORD_BEATS
 import io.github.cssho.kledotron.patch.ChordStep
 import io.github.cssho.kledotron.patch.MAX_CHORDS
 import io.github.cssho.kledotron.patch.PatchHolder
@@ -66,7 +67,7 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
                 isSelected = i == index,
                 onClick = { selected = i },
                 Modifier.weight(1f),
-                detail = pluralStringResource(R.plurals.bars, item.bars, item.bars),
+                detail = item.lengthText(),
                 isSounding = i == sounding,
             )
         }
@@ -87,10 +88,26 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
-            Stepper(stringResource(R.string.chord_bars), chord.bars, CHORD_BARS, { edit(chord.copy(bars = it)) }, Modifier.weight(1f))
+            val (bars, beats) = chord.beats / BEATS_PER_BAR to chord.beats % BEATS_PER_BAR
+            Stepper(
+                stringResource(R.string.chord_bars),
+                bars,
+                (if (beats == 0) 1 else 0)..(CHORD_BEATS.last - beats) / BEATS_PER_BAR,
+                { edit(chord.copy(beats = it * BEATS_PER_BAR + beats)) },
+                Modifier.weight(1f),
+            )
+            Stepper(
+                stringResource(R.string.chord_beats),
+                beats,
+                (if (bars == 0) 1 else 0)..(if (chord.beats == CHORD_BEATS.last) 0 else BEATS_PER_BAR - 1),
+                { edit(chord.copy(beats = bars * BEATS_PER_BAR + it)) },
+                Modifier.weight(1f),
+            )
+        }
+        Row(Modifier.fillMaxWidth()) {
             Row(
                 Modifier
-                    .weight(1.4f)
+                    .weight(1f)
                     .heightIn(min = 48.dp)
                     .toggleable(settings.showsOutsideChords, role = Role.Switch, onValueChange = settings::showOutsideChords),
                 Arrangement.spacedBy(10.dp),
@@ -104,6 +121,15 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
         DegreeChoices(theory, chord, edit)
         KindChoices(theory, chord, settings.showsOutsideChords, edit)
     }
+}
+
+@Composable
+private fun ChordStep.lengthText(): String {
+    val (bars, beats) = this.beats / BEATS_PER_BAR to this.beats % BEATS_PER_BAR
+    return listOfNotNull(
+        pluralStringResource(R.plurals.bars, bars, bars).takeIf { bars > 0 },
+        pluralStringResource(R.plurals.beats, beats, beats).takeIf { beats > 0 },
+    ).joinToString(" ")
 }
 
 @Composable
