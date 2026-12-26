@@ -156,12 +156,14 @@ fun MainScreen(
                     Modifier.weight(1f),
                 )
                 Page.DETAIL -> DetailScreen(
+                    sources,
                     patchHolder,
                     settings,
                     midi,
                     isPlaying,
                     frame,
                     isWide,
+                    onEnableWifiScan,
                     Modifier.weight(1f),
                 )
             }
@@ -304,7 +306,7 @@ private fun Meters(
         val columns = (maxWidth / widest).toInt().coerceIn(2, METER_COLUMNS)
         // 上の余白は、一番上の段の光がスクロールの境目で切れないようにするため。
         Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 14.dp), Arrangement.spacedBy(6.dp)) {
-            for (row in sources.metered.chunked(columns)) {
+            for (row in sources.shown.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (source in row) SourceMeter(source, frame, diameter, anchors, onEnableWifiScan, Modifier.weight(1f))
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }

@@ -12,7 +12,7 @@ import kotlin.math.exp
  * @param restsAtLow 静止時の値を 0 とみなす。false なら、動きがない間は真ん中に落ち着く。
  */
 class Normalizer(
-    private val minSpan: Float,
+    val minSpan: Float,
     private val shrinkSeconds: Float,
     private val slewSeconds: Float,
     private val bounds: ClosedFloatingPointRange<Float> = Float.NEGATIVE_INFINITY..Float.POSITIVE_INFINITY,

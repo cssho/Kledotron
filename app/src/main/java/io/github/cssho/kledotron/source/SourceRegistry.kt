@@ -32,11 +32,13 @@ private const val THERMAL_PERIOD_MILLIS = 10_000L
  *
  * @param onContributions 全ソースの寄与を、[all] の並び順で受け取る。配列は使い回す。
  * @param onWifiLevels 周辺 WiFi の電波の強さを、強い順に受け取る。
+ * @param unusedIds 使わないソースの ID。
  */
 class SourceRegistry(
     context: Context,
     private val onContributions: (FloatArray) -> Unit,
-    onWifiLevels: (FloatArray) -> Unit,
+    private val onWifiLevels: (FloatArray) -> Unit,
+    unusedIds: Set<String>,
 ) {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -57,7 +59,7 @@ class SourceRegistry(
         context,
         context.getSystemService(WifiManager::class.java),
         context.getSystemService(LocationManager::class.java),
-        onWifiLevels,
+        ::passWifiLevels,
     )
 
     private val loads = listOf(
@@ -112,15 +114,28 @@ class SourceRegistry(
         R.string.source_load,
         Normalizer(minSpan = 0.3f, shrinkSeconds = 300f, slewSeconds = 0.5f, bounds = 0f..1f),
         LOAD_PERIOD_MILLIS,
-    ) { averageOfAvailable(loads.map { load -> load.value.takeIf { load.availability == Availability.ACTIVE } }) }
+    ) { averageOfAvailable(loads.map { load -> load.value.takeIf { load.isUsed && load.availability == Availability.ACTIVE } }) }
 
     val all: List<Source> = macros + metered
+
+    /** 使わない設定にできるソース。指とつまみは、いつも使う。 */
+    val switchable: List<Source> = metered - setOf(touchX, touchY)
+
+    /** 画面に出すソース。 */
+    val shown get() = metered.filter { it.isUsed }
+
+    init {
+        for (source in switchable) source.isUsed = source.id !in unusedIds
+    }
 
     private val handler = Handler(
         HandlerThread("sources", Process.THREAD_PRIORITY_DEFAULT).apply { start() }.looper,
     )
     private val contributions = FloatArray(all.size)
     private var lastTickMillis = 0L
+    // 以下の 2 つは、ソース用のスレッドだけが触る。
+    private var isStarted = false
+    private var isChecking = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -138,24 +153,62 @@ class SourceRegistry(
 
     fun start() {
         handler.post {
-            for (source in all) source.start(handler)
+            isStarted = true
+            for (source in all) if (isNeeded(source)) source.start(handler)
             tick.run()
         }
     }
 
     fun stop() {
         handler.post {
+            isStarted = false
             handler.removeCallbacks(tick)
-            for (source in all) source.stop()
+            for (source in all) if (isNeeded(source)) source.stop()
         }
     }
 
     /** 許可の状態が変わった後に呼ぶ。 */
     fun restart(source: Source) {
         handler.post {
+            if (!isStarted || !isNeeded(source)) return@post
             source.stop()
             source.start(handler)
         }
+    }
+
+    /** 使わないソースは止め、画面にも出さない。接続は残るので、また使えば元どおり動く。 */
+    fun setUsed(source: Source, isUsed: Boolean) {
+        handler.post {
+            val wasNeeded = isNeeded(source)
+            source.isUsed = isUsed
+            val needs = isNeeded(source)
+            if (isStarted && needs && !wasNeeded) source.start(handler)
+            if (isStarted && !needs && wasNeeded) source.stop()
+            // その場所の和音は、使わない間は出さない。戻した時は、次に読んだ時から出る。
+            if (source === wifiScan && !isUsed) onWifiLevels(FloatArray(0))
+        }
+    }
+
+    /** 動作確認を始める。使わないソースも、確かめられるように動かす。 */
+    fun startCheck() {
+        handler.post {
+            for (source in switchable) source.beginCheck(isStarted && isNeeded(source))
+            if (isStarted) for (source in switchable) if (!isNeeded(source)) source.start(handler)
+            isChecking = true
+        }
+    }
+
+    fun stopCheck() {
+        handler.post {
+            isChecking = false
+            if (isStarted) for (source in switchable) if (!isNeeded(source)) source.stop()
+        }
+    }
+
+    private fun isNeeded(source: Source) = source.isUsed || isChecking
+
+    private fun passWifiLevels(levels: FloatArray) {
+        if (wifiScan.isUsed) onWifiLevels(levels)
     }
 
     private fun touchNormalizer() =

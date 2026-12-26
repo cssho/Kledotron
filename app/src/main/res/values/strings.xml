@@ -187,4 +187,21 @@
     <string name="show_caption_hide">文字を消す</string>
     <string name="show_record">録画</string>
     <string name="show_record_stop">録画を止める</string>
+    <string name="detail_sensors">センサー</string>
+    <string name="sensor_title">動作確認と、使うもの</string>
+    <string name="sensor_about">値を動かすと「反応あり」に変わります。切ったものは画面に出なくなり、音も動かしません。パッチの接続は残るので、また入れれば元どおりに動きます。</string>
+    <string name="sensor_reacted">反応あり</string>
+    <string name="sensor_not_yet">まだ反応なし</string>
+    <string name="hint_tilt_side">左右に傾ける</string>
+    <string name="hint_tilt_forward">前後に傾ける</string>
+    <string name="hint_shake">端末を振る</string>
+    <string name="hint_spin">端末をひねるように回す</string>
+    <string name="hint_light">画面の上側を手で覆う</string>
+    <string name="hint_proximity">画面の上端に手をかざす。機種によっては反応しません</string>
+    <string name="hint_pressure">端末を高く持ち上げる。階段だと分かりやすい</string>
+    <string name="hint_magnetic">端末の向きを変える。金属に近づける</string>
+    <string name="hint_wifi_signal">WiFi の親機に近づく、離れる</string>
+    <string name="hint_traffic">ほかのアプリの通信で動く</string>
+    <string name="hint_missing">この端末にはないか、値を読めません</string>
+    <string name="hint_wait">自動で少しずつ変わる。しばらく待つ</string>
 </resources>

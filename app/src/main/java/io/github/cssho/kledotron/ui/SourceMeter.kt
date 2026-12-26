@@ -98,10 +98,10 @@ fun SourceRow(source: Source, frame: LongState, connectionCount: Int, modifier: 
     }
 }
 
-private val Source.textColor get() = if (availability == Availability.ACTIVE) Color.White else QuietText
+val Source.textColor get() = if (availability == Availability.ACTIVE) Color.White else QuietText
 
 @Composable
-private fun StatusText(source: Source, @StringRes permissionText: Int) {
+fun StatusText(source: Source, @StringRes permissionText: Int) {
     val (text, color) = when (source.availability) {
         Availability.ACTIVE -> return
         Availability.WAITING -> R.string.source_waiting to QuietText
@@ -113,7 +113,7 @@ private fun StatusText(source: Source, @StringRes permissionText: Int) {
 
 /** [frame] が進むたびに値を確かめ、見た目が変わる時だけ描き直す。 */
 @Composable
-private fun MeterDial(source: Source, frame: LongState, diameter: Dp, modifier: Modifier = Modifier) {
+fun MeterDial(source: Source, frame: LongState, diameter: Dp, modifier: Modifier = Modifier) {
     val isActive = source.availability == Availability.ACTIVE
     val level by remember(source) {
         derivedStateOf {

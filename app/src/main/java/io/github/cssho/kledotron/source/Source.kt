@@ -5,6 +5,11 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.math.max
+import kotlin.math.min
+
+/** 「反応した」とみなす動きの大きさ。ソースごとの、意味のある幅に対する割合。 */
+private const val REACTION_SHARE = 0.3f
 
 enum class Availability { WAITING, ACTIVE, NEEDS_PERMISSION, UNAVAILABLE }
 
@@ -36,9 +41,23 @@ abstract class Source(
     var availability by mutableStateOf(Availability.WAITING)
         protected set
 
-    /** 音をどれだけ動かすか(-1〜+1)。静止位置で 0 になる。取れないソースも 0。 */
+    /** 使うかどうか。使わないソースは、値があっても音と絵を動かさない。 */
+    var isUsed by mutableStateOf(true)
+        internal set
+
+    // 動作確認を始めてからの、生の値の範囲。
+    @Volatile
+    private var lowest = Float.NaN
+
+    @Volatile
+    private var highest = Float.NaN
+
+    /** 動作確認を始めてから、値がはっきり動いたか。 */
+    val hasReacted get() = highest - lowest >= normalizer.minSpan * REACTION_SHARE
+
+    /** 音をどれだけ動かすか(-1〜+1)。静止位置で 0 になる。取れないソースも、使わないソースも 0。 */
     val contribution: Float
-        get() = if (availability == Availability.ACTIVE) contributionOf(value, restsAtCenter) else 0f
+        get() = if (isUsed && availability == Availability.ACTIVE) contributionOf(value, restsAtCenter) else 0f
 
     /** パッチが付けた名前。なければ [label] を使う。 */
     open val customName: String? get() = null
@@ -51,12 +70,21 @@ abstract class Source(
         if (availability == Availability.ACTIVE) value = normalizer.update(raw, seconds)
     }
 
+    /** 動作確認を始める。[isRunning] でなければ、残っている古い値は比べる相手にしない。 */
+    fun beginCheck(isRunning: Boolean) {
+        val first = if (isRunning) raw else Float.NaN
+        lowest = first
+        highest = first
+    }
+
     /** 新しい生の値を受け取る。null は「取れなかった」。 */
     protected fun report(newRaw: Float?) {
         if (newRaw == null || !newRaw.isFinite()) {
             availability = Availability.UNAVAILABLE
         } else {
             raw = newRaw
+            lowest = if (lowest.isNaN()) newRaw else min(lowest, newRaw)
+            highest = if (highest.isNaN()) newRaw else max(highest, newRaw)
             availability = Availability.ACTIVE
         }
     }

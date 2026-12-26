@@ -63,11 +63,12 @@ fun ConnectScreen(
     var sourceId by rememberSaveable { mutableStateOf(sources.all.first().id) }
     var destination by rememberSaveable { mutableStateOf<Destination?>(null) }
     var section by rememberSaveable { mutableStateOf(Section.PAD) }
-    val source = sources.all.first { it.id == sourceId }
+    // 選んだ後に使わなくしたソースは、選び直しにする。
+    val source = sources.all.first { it.id == sourceId }.takeIf { it.isUsed } ?: sources.all.first()
     val anchors = remember { Anchors() }
 
     val sourceList = @Composable { listModifier: Modifier ->
-        SourceList(sources, holder, frame, sourceId, anchors, listModifier) {
+        SourceList(sources, holder, frame, source.id, anchors, listModifier) {
             sourceId = it.id
             destination = null
         }
@@ -121,7 +122,7 @@ private fun SourceList(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(bottom = 6.dp),
     ) {
-        items(sources.all) { source ->
+        items(sources.macros + sources.shown) { source ->
             val isSelected = source.id == selectedId
             SourceRow(
                 source,

@@ -27,17 +27,20 @@ import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.ScaleType
 import io.github.cssho.kledotron.patch.TEMPOS
 import io.github.cssho.kledotron.patch.rootName
+import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
 
 /** 曲の骨組み(キー、進行、リズム)と音色を編集し、MIDI の送り先を選ぶ画面。 */
 @Composable
 fun DetailScreen(
+    sources: SourceRegistry,
     holder: PatchHolder,
     settings: Settings,
     midi: MidiOutput,
     isPlaying: Boolean,
     frame: LongState,
     isWide: Boolean,
+    onEnableWifiScan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val songStep = remember(isPlaying) {
@@ -54,23 +57,26 @@ fun DetailScreen(
         RhythmEditor(holder, songStep)
         MidiSection(midi)
     }
-    var showsTimbre by rememberSaveable { mutableStateOf(false) }
+    var part by rememberSaveable { mutableStateOf(DetailPart.SONG) }
     Column(modifier, Arrangement.spacedBy(16.dp)) {
-        EvenRows(listOf(false, true), 2) { _, isTimbre ->
-            ChoiceCell(
-                stringResource(if (isTimbre) R.string.detail_timbre else R.string.detail_song),
-                isTimbre == showsTimbre,
-                { showsTimbre = isTimbre },
-                Modifier.weight(1f),
-            )
+        EvenRows(DetailPart.entries, DetailPart.entries.size) { _, choice ->
+            ChoiceCell(stringResource(choice.label), choice == part, { part = choice }, Modifier.weight(1f))
         }
         val rest = Modifier.weight(1f)
-        if (showsTimbre) {
-            ScrollingColumn(rest) { TimbreEditor(holder, isWide) }
-        } else {
-            Song(isWide, harmony, rhythm, rest)
+        when (part) {
+            DetailPart.SONG -> Song(isWide, harmony, rhythm, rest)
+            DetailPart.TIMBRE -> ScrollingColumn(rest) { TimbreEditor(holder, isWide) }
+            DetailPart.SENSORS -> ScrollingColumn(rest) {
+                SensorSection(sources, settings, frame, isWide, onEnableWifiScan)
+            }
         }
     }
+}
+
+private enum class DetailPart(@param:StringRes val label: Int) {
+    SONG(R.string.detail_song),
+    TIMBRE(R.string.detail_timbre),
+    SENSORS(R.string.detail_sensors),
 }
 
 @Composable

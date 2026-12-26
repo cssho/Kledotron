@@ -250,7 +250,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         var sum = 0f
         var count = 0
         for ((i, source) in environment.withIndex()) {
-            if (source.availability != Availability.ACTIVE || count == Stage.MOST_SENSES) continue
+            if (!source.isUsed || source.availability != Availability.ACTIVE || count == Stage.MOST_SENSES) continue
             val value = abs(source.contribution)
             val change = if (lastValues[i].isNaN()) 0f else abs(value - lastValues[i])
             lastValues[i] = value

@@ -8,6 +8,7 @@ import androidx.core.content.edit
 
 private const val OUTSIDE_CHORDS = "outside_chords"
 private const val MIDI_DESTINATIONS = "midi_destinations"
+private const val UNUSED_SOURCES = "unused_sources"
 
 /** パッチには入れない、アプリの設定。 */
 class Settings(private val preferences: SharedPreferences) {
@@ -18,6 +19,15 @@ class Settings(private val preferences: SharedPreferences) {
     /** 音を送る MIDI 機器の名前。外した機器も覚えておき、つなぎ直した時にまた送る。 */
     var midiDestinations: Set<String> = preferences.getStringSet(MIDI_DESTINATIONS, null).orEmpty().toSet()
         private set
+
+    /** 使わないソースの ID。センサーの有無や反応は端末で違うので、パッチには入れない。 */
+    var unusedSources: Set<String> = preferences.getStringSet(UNUSED_SOURCES, null).orEmpty().toSet()
+        private set
+
+    fun setSourceUsed(id: String, isUsed: Boolean) {
+        unusedSources = if (isUsed) unusedSources - id else unusedSources + id
+        preferences.edit { putStringSet(UNUSED_SOURCES, unusedSources) }
+    }
 
     fun setMidiOn(name: String, isOn: Boolean) {
         midiDestinations = if (isOn) midiDestinations + name else midiDestinations - name
