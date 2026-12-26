@@ -59,9 +59,15 @@ interface GlowScope {
  * 太い線をぼかして細い線の下に敷く。
  *
  * @param changes [draw] の中で読む、変化する値を読む。Android 12 で、ぼかしの結果を更新するのに使う。
+ * @param blurStrength Android 12 のぼかしの明るさ(0〜1)。太い線が近くに集まる所では、光が強くなりすぎるので下げる。
  */
 @Composable
-fun GlowCanvas(changes: () -> Unit, modifier: Modifier = Modifier, draw: GlowScope.() -> Unit) {
+fun GlowCanvas(
+    changes: () -> Unit,
+    modifier: Modifier = Modifier,
+    blurStrength: Float = 1f,
+    draw: GlowScope.() -> Unit,
+) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Spacer(modifier.drawBehind { ShaderGlow(this).draw() })
     } else {
@@ -74,6 +80,7 @@ fun GlowCanvas(changes: () -> Unit, modifier: Modifier = Modifier, draw: GlowSco
                         changes()
                         val radius = BlurRadius.toPx() * BLUR_SCALE
                         renderEffect = BlurEffect(radius + refresh.next(), radius, TileMode.Decal)
+                        alpha = blurStrength
                         scaleX = 1 / BLUR_SCALE
                         scaleY = 1 / BLUR_SCALE
                         transformOrigin = TransformOrigin(0f, 0f)

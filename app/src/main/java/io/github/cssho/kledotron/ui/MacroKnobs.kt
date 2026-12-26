@@ -124,7 +124,7 @@ private fun Knob(
 @Composable
 private fun KnobDial(position: Float) {
     val current by rememberUpdatedState(position)
-    GlowCanvas(changes = { current }, Modifier.size(KnobSize)) {
+    GlowCanvas(changes = { current }, Modifier.size(KnobSize), blurStrength = 0.5f) {
         val radius = scope.size.minDimension / 2 - with(scope) { 6.dp.toPx() }
         val turn = (current - CENTER) * DIAL_SWEEP
         dialTrack(radius)
