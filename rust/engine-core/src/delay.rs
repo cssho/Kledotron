@@ -46,6 +46,11 @@ impl Delay {
         self.frames = self.limit(frames);
     }
 
+    /// 前の間隔の音と入れ替えている途中か。この間に、もう一度入れ替えると音が跳ぶ。
+    pub fn is_switching(&self) -> bool {
+        self.crossfade > 0.0
+    }
+
     pub fn control(&mut self, feedback: f32, cutoff: f32) {
         self.feedback = feedback;
         self.damping = 1.0 - (-TAU * cutoff / self.sample_rate).exp();

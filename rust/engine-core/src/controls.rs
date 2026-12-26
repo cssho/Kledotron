@@ -7,10 +7,25 @@ use bytemuck::Zeroable;
 use std::sync::atomic::{fence, AtomicU32, Ordering};
 use std::sync::Mutex;
 
+/// 1 つだけを聴けるパート。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Part {
+    Pad = 1,
+    Arp,
+    Drums,
+}
+
+impl Part {
+    pub const ALL: [Self; 3] = [Self::Pad, Self::Arp, Self::Drums];
+}
+
 pub struct Controls {
     pub matrix: ModMatrix,
     pub(crate) patch: PatchCell,
     pad_voices: [AtomicF32; MAX_PAD_VOICES],
+    /// [`Part`] の番号。0 なら全部を鳴らす。
+    solo: AtomicU32,
 }
 
 impl Controls {
@@ -19,6 +34,7 @@ impl Controls {
             matrix: ModMatrix::new(),
             patch: PatchCell::new(),
             pad_voices: [const { AtomicF32::zero() }; MAX_PAD_VOICES],
+            solo: AtomicU32::new(0),
         }
     }
 
@@ -27,9 +43,22 @@ impl Controls {
         self.patch.store(patch, true);
     }
 
-    /// 今の曲を書き換える。次の拍から変わり、曲の中での位置はそのまま進む。
+    /// 今の曲を書き換える。曲の中での位置はそのまま進む。
+    ///
+    /// 音色はすぐに変わり、キー、進行、リズムは次の拍から変わる。
     pub fn edit_patch(&self, patch: &Patch) {
         self.patch.store(patch, false);
+    }
+
+    /// `part` だけを聴かせる。`None` なら全部を鳴らす。
+    pub fn set_solo(&self, part: Option<Part>) {
+        self.solo
+            .store(part.map_or(0, |p| p as u32), Ordering::Relaxed);
+    }
+
+    pub(crate) fn solo(&self) -> Option<Part> {
+        let number = self.solo.load(Ordering::Relaxed);
+        Part::ALL.into_iter().find(|p| *p as u32 == number)
     }
 
     /// パッドの声部ごとの音量(0〜1)。渡した数が声部の数になる。空なら標準の和音に戻る。

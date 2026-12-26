@@ -54,6 +54,7 @@ impl Pad {
     }
 
     /// 和音を変える。同じ音が続く声部は、そのまま伸ばす。音量が 0 の声部は消える。
+    /// `restrike` なら、同じ音の声部も鳴らし直す。
     pub fn play(
         &mut self,
         notes: &[i32; MAX_PAD_VOICES],
@@ -74,9 +75,11 @@ impl Pad {
             }
             layers[*side].target = levels[voice];
         }
-        if restrike {
-            self.accent_target = 1.0;
-        }
+    }
+
+    /// 打ち直したことが分かるように、一瞬だけ明るくする。
+    pub fn accent(&mut self) {
+        self.accent_target = 1.0;
     }
 
     pub fn rest(&mut self) {

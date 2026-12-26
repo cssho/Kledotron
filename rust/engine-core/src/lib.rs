@@ -19,7 +19,7 @@ mod rain;
 mod reverb;
 mod voice;
 
-pub use controls::Controls;
+pub use controls::{Controls, Part};
 pub use engine::Engine;
 pub use harmony::MAX_PAD_VOICES;
 pub use modulation::{Destination, ModMatrix, MAX_SOURCES};

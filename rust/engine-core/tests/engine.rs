@@ -448,3 +448,183 @@ fn midi_notes_match_the_music() {
     assert_eq!(on(9), [(0, 36), (240, 38), (480, 36), (720, 38)]);
     assert_eq!(on(0), [(0, 45), (0, 57), (0, 60), (0, 64)]);
 }
+
+/// 8 小節続く和音と、休みのないアルペジオ。
+const STEADY: &str = r#"{"tempo":120,"chords":[{"degree":1,"tones":3,"bars":8}],
+    "patterns":{"arp":"0 1 2 1","kick":"X..."},"pad":{"attack":0.05}}"#;
+
+fn with_sound(json: &str, part: &str, items: &str) -> Patch {
+    let mut value: serde_json::Value = serde_json::from_str(json).unwrap();
+    let items: serde_json::Value = serde_json::from_str(items).unwrap();
+    for (name, item) in items.as_object().unwrap() {
+        value[part][name] = item.clone();
+    }
+    Patch::from_json(&value.to_string()).unwrap()
+}
+
+/// `change` を `at` 秒後にかけた時、何もしない時と音が変わり始めるまでの秒数。
+fn delay_until_heard(json: &str, at: f32, change: impl Fn(&Controls)) -> Option<f32> {
+    let render = |changes: bool| {
+        let (mut engine, controls) = (playing_engine(RATE), controls(json));
+        let mut out = vec![0.0; RATE as usize * 5 * 2];
+        let (before, after) = out.split_at_mut((RATE * at) as usize * 2);
+        engine.render(before, 2, &controls);
+        if changes {
+            change(&controls);
+        }
+        for part in after.chunks_mut(192 * 2) {
+            engine.render(part, 2, &controls);
+        }
+        after.to_vec()
+    };
+    let (plain, changed) = (render(false), render(true));
+    let first = plain.iter().zip(&changed).position(|(a, b)| a != b)?;
+    Some(first as f32 / 2.0 / RATE)
+}
+
+#[test]
+fn timbre_changes_without_waiting_for_a_beat() {
+    // 拍は 0.5 秒ごと。拍のすぐ後に変える。
+    for (part, items) in [
+        ("pad", r#"{"level":0.1}"#),
+        ("pad", r#"{"cutoff":4000}"#),
+        ("arp", r#"{"cutoff":4000}"#),
+        ("effects", r#"{"reverb_cutoff":900}"#),
+        ("effects", r#"{"delay_steps":5}"#),
+    ] {
+        let edited = with_sound(STEADY, part, items);
+        let heard = delay_until_heard(STEADY, 2.02, |c| c.edit_patch(&edited)).unwrap();
+        assert!(heard < 0.01, "{part} {items}: {heard}");
+    }
+    // 鳴らし直さないと聞こえないものは、次の拍で鳴らし直す。
+    for items in [r#"{"attack":2}"#, r#"{"detune":0.4}"#, r#"{"register":64}"#] {
+        let edited = with_sound(STEADY, "pad", items);
+        let heard = delay_until_heard(STEADY, 2.02, |c| c.edit_patch(&edited)).unwrap();
+        assert!((0.4..0.5).contains(&heard), "{items}: {heard}");
+    }
+}
+
+#[test]
+fn timbre_edits_do_not_leak_into_the_song_being_left() {
+    let (calm, edited) = (
+        Patch::from_json(CALM).unwrap(),
+        with_sound(CALM, "effects", r#"{"reverb_level":0}"#),
+    );
+    let heard = delay_until_heard(STEADY, 2.02, |c| {
+        c.set_patch(&calm);
+        c.edit_patch(&edited);
+    });
+    assert!((0.4..0.5).contains(&heard.unwrap()), "{heard:?}");
+}
+
+#[test]
+fn timbre_edits_settle_on_the_same_sound() {
+    let edited = with_sound(BUSY, "pad", r#"{"cutoff":3000,"level":0.9}"#);
+    let controls = controls(BUSY);
+    let mut steps = Vec::new();
+    render_seconds(&controls, 6, |second, engine| {
+        steps.push(engine.song_step());
+        if second > 2 {
+            controls.edit_patch(&edited);
+        }
+    });
+    assert!(steps.windows(2).all(|w| (6..=8).contains(&(w[1] - w[0]))));
+}
+
+#[test]
+fn dragging_any_timbre_item_does_not_click_or_break() {
+    let ends = [
+        (
+            "pad",
+            r#"{"level":0,"attack":0.01,"release":0.05,"cutoff":80,"damping":0.3,"register":48,"detune":0,"soft":0,"delay":0,"reverb":0}"#,
+            r#"{"level":1,"attack":8,"release":10,"cutoff":12000,"damping":2,"register":72,"detune":0.5,"soft":1,"delay":1,"reverb":1}"#,
+        ),
+        (
+            "arp",
+            r#"{"level":0,"attack":0.002,"decay":0.03,"cutoff":80,"sweep":0,"damping":0.3,"register":45,"soft":0,"sub":0,"width":0,"delay":0,"reverb":0}"#,
+            r#"{"level":1,"attack":1,"decay":4,"cutoff":12000,"sweep":12000,"damping":2,"register":81,"soft":1,"sub":1,"width":1,"delay":1,"reverb":1}"#,
+        ),
+        (
+            "drums",
+            r#"{"level":0,"cutoff":200,"kick":0,"snare":0,"hat":0,"rain":0,"kick_decay":0.03,"snare_decay":0.02,"hat_decay":0.005,"delay":0,"reverb":0}"#,
+            r#"{"level":1,"cutoff":18000,"kick":1,"snare":1,"hat":1,"rain":1,"kick_decay":1,"snare_decay":1,"hat_decay":0.5,"delay":1,"reverb":1}"#,
+        ),
+        (
+            "effects",
+            r#"{"delay_steps":1,"delay_feedback":0,"delay_cutoff":300,"reverb_level":0,"reverb_seconds":0.3,"reverb_cutoff":500}"#,
+            r#"{"delay_steps":8,"delay_feedback":0.85,"delay_cutoff":16000,"reverb_level":1,"reverb_seconds":12,"reverb_cutoff":16000}"#,
+        ),
+    ];
+    std::thread::scope(|scope| {
+        for (part, low, high) in ends {
+            let (low, high): (serde_json::Value, serde_json::Value) = (
+                serde_json::from_str(low).unwrap(),
+                serde_json::from_str(high).unwrap(),
+            );
+            for (name, value) in low.as_object().unwrap().clone() {
+                let high = high[&name].clone();
+                scope.spawn(move || {
+                    let ends = [&value, &high]
+                        .map(|v| with_sound(BUSY, part, &format!(r#"{{"{name}":{v}}}"#)));
+                    for (from, to) in [(0, 1), (1, 0)] {
+                        assert_no_click(
+                            &format!("{part}.{name} {from}->{to}"),
+                            |c| c.edit_patch(&ends[from]),
+                            |c| c.edit_patch(&ends[to]),
+                        );
+                    }
+                    // 指で速く往復させた時。
+                    let controls = controls(BUSY);
+                    let mut engine = playing_engine(RATE);
+                    let mut out = vec![0.0; 800 * 2];
+                    for turn in 0..240 {
+                        controls.edit_patch(&ends[turn / 3 % 2]);
+                        engine.render(&mut out, 2, &controls);
+                        assert!(out.iter().all(|s| s.is_finite() && s.abs() < 0.99));
+                    }
+                });
+            }
+        }
+    });
+}
+
+#[test]
+fn solo_leaves_only_one_part_and_comes_back() {
+    use engine_core::Part;
+    let dry = r#"{"tempo":120,"chords":[{"degree":1,"tones":3,"bars":8}],"patterns":{PATTERNS},
+        "pad":{"level":PAD,"reverb":0},"arp":{"delay":0,"reverb":0},"drums":{"reverb":0}}"#;
+    let song = |patterns: &str, pad: &str| dry.replace("PATTERNS", patterns).replace("PAD", pad);
+    let all = song(r#""arp":"0 1 2 1","kick":"X...""#, "0.5");
+    let alone = [
+        (Part::Pad, song(r#""arp":".""#, "0.5")),
+        (Part::Arp, song(r#""arp":"0 1 2 1""#, "0")),
+        (Part::Drums, song(r#""arp":".","kick":"X...""#, "0")),
+    ];
+    let rms = |s: &[f32]| (s.iter().map(|s| s * s).sum::<f32>() / s.len() as f32).sqrt();
+    let second = RATE as usize * 2;
+    let plain = render_seconds(&controls(&all), 6, |_, _| {});
+    for (part, json) in alone {
+        let soloed = controls(&all);
+        let out = render_seconds(&soloed, 6, |s, _| {
+            soloed.set_solo((2..4).contains(&s).then_some(part));
+        });
+        let expected = render_seconds(&controls(&json), 6, |_, _| {});
+        let range = second * 3..second * 4;
+        let error: Vec<f32> = out[range.clone()]
+            .iter()
+            .zip(&expected[range.clone()])
+            .map(|(a, b)| a - b)
+            .collect();
+        assert!(rms(&error) < rms(&expected[range]) * 0.02, "{part:?}");
+        let last = second * 5..second * 6;
+        let error: Vec<f32> = out[last.clone()]
+            .iter()
+            .zip(&plain[last.clone()])
+            .map(|(a, b)| a - b)
+            .collect();
+        assert!(
+            rms(&error) < rms(&plain[last]) * 0.02,
+            "{part:?} did not come back"
+        );
+    }
+}

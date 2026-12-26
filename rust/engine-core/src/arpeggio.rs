@@ -40,6 +40,14 @@ impl Arpeggio {
             .note_on(frequency * 2.0, velocity * DOUBLE_VELOCITY, sound);
     }
 
+    /// 鳴っている音の音色を変える。
+    pub fn follow(&mut self, sound: &ArpSound) {
+        self.double.follow(sound);
+        for voice in &mut self.voices {
+            voice.follow(sound);
+        }
+    }
+
     pub fn control(&mut self, brightness: f32, width: f32) {
         self.double.control(brightness);
         for ((voice, gains), pan) in self.voices.iter_mut().zip(&mut self.gains).zip(PANS) {

@@ -4,7 +4,7 @@
 mod log;
 mod output;
 
-use engine_core::{Destination, Patch, MAX_PAD_VOICES, MAX_SOURCES};
+use engine_core::{Destination, Part, Patch, MAX_PAD_VOICES, MAX_SOURCES};
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};
 use jni::objects::{JFloatArray, JLongArray, JObject, JString};
 use jni::sys::{jboolean, jfloat, jint};
@@ -162,6 +162,17 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setSoun
         })
     })
     .resolve::<LogErrorAndDefault>()
+}
+
+/// 1 つのパートだけを聴かせる。`part` は [`Part::ALL`] の番号で、負の数なら全部を鳴らす。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setSolo<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    part: jint,
+) {
+    let index = usize::try_from(part).ok();
+    output::CONTROLS.set_solo(index.and_then(|i| Part::ALL.get(i).copied()));
 }
 
 /// 全ソースの寄与をまとめて渡す。制御レートで呼ばれる。

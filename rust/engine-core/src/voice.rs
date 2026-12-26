@@ -57,6 +57,11 @@ impl Voice {
         self.decay_factor = decay_factor(sound.decay, self.sample_rate);
     }
 
+    /// 鳴っている音の音色を変える。立ち上がりと長さは、次の音から変わる。
+    pub fn follow(&mut self, sound: &ArpSound) {
+        self.sound = *sound;
+    }
+
     /// `brightness` は、フィルターの明るさをずらすオクターブ数。
     pub fn control(&mut self, brightness: f32) {
         // 次の区間の終わりの音量に合わせて、明るさを動かす。

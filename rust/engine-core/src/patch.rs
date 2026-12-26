@@ -65,6 +65,9 @@ impl ArpStep {
     pub const PASSING: u32 = 2;
 }
 
+/// 残りがこれより小さくなったら、目標の値に合わせる。範囲の幅に対する割合。
+const SNAP: f32 = 1.0e-4;
+
 /// 数値だけの設定。JSON で省いた項目は初期値になり、範囲の外の値は端に収める。
 macro_rules! sound {
     ($(#[$meta:meta])* $name:ident { $($(#[$field_meta:meta])* $field:ident: $default:expr, $min:expr, $max:expr;)* }) => {
@@ -83,6 +86,18 @@ macro_rules! sound {
         impl $name {
             fn clamped(self) -> Self {
                 Self { $($field: self.$field.clamp($min, $max),)* }
+            }
+
+            /// `target` へ `rate` の割合だけ近づける。十分に近ければ一致させる。
+            fn approach(&mut self, target: &Self, rate: f32) {
+                $(
+                    let distance = target.$field - self.$field;
+                    if distance.abs() <= ($max - $min) * SNAP {
+                        self.$field = target.$field;
+                    } else {
+                        self.$field += distance * rate;
+                    }
+                )*
             }
         }
     };
@@ -150,7 +165,46 @@ sound!(Effects {
     reverb_cutoff: 5000.0, 500.0, 16_000.0;
 });
 
+/// 音色の部分。曲の途中で変えると、拍を待たずに滑らかに移る。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Timbre {
+    pub pad: PadSound,
+    pub arp: ArpSound,
+    pub drums: DrumSound,
+    pub effects: Effects,
+}
+
+impl Timbre {
+    /// `target` へ近づける。高さとくり返しの間隔は、途中の値に意味がないので動かさない。
+    pub fn approach(&mut self, target: &Self, rate: f32) {
+        let before = *self;
+        self.pad.approach(&target.pad, rate);
+        self.arp.approach(&target.arp, rate);
+        self.drums.approach(&target.drums, rate);
+        self.effects.approach(&target.effects, rate);
+        self.pad.register = before.pad.register;
+        self.arp.register = before.arp.register;
+        self.effects.delay_steps = before.effects.delay_steps;
+    }
+}
+
 impl Patch {
+    pub(crate) fn timbre(&self) -> Timbre {
+        Timbre {
+            pad: self.pad_sound,
+            arp: self.arp_sound,
+            drums: self.drum_sound,
+            effects: self.effects,
+        }
+    }
+
+    pub(crate) fn set_timbre(&mut self, timbre: &Timbre) {
+        self.pad_sound = timbre.pad;
+        self.arp_sound = timbre.arp;
+        self.drum_sound = timbre.drums;
+        self.effects = timbre.effects;
+    }
+
     /// パッチの `sound` の部分を読む。
     pub fn from_json(json: &str) -> Result<Self, String> {
         serde_json::from_str::<SoundJson>(json)

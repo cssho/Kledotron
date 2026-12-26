@@ -6,12 +6,12 @@ use crate::harmony::{Chord, Key, MAX_PAD_VOICES, MIN_PAD_VOICES};
 use crate::limiter::Limiter;
 use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
-use crate::patch::ArpStep;
+use crate::patch::{ArpStep, Timbre};
 use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
 use crate::reverb::Reverb;
-use crate::{Controls, Destination, ModMatrix, Patch};
+use crate::{Controls, Destination, ModMatrix, Part, Patch};
 
 const STEPS_PER_BEAT: u64 = 4;
 const STEPS_PER_BAR: u64 = 16;
@@ -66,10 +66,15 @@ pub struct Engine {
     patch: Patch,
     patch_version: u32,
     next_patch: Option<Patch>,
+    /// 向かっている音色。`patch` の音色は、滑らかにここへ近づく。
+    timbre: Timbre,
+    timbre_rate: f32,
     key: Key,
     chord: Chord,
     /// 編集でコードが変わり、まだパッドを鳴らし直していない。
     is_chord_edited: bool,
+    /// 鳴らし直さないと聞こえないパッドの音色が変わり、まだ鳴らし直していない。
+    is_pad_edited: bool,
     /// 今のパッチが始まったステップ。
     song_start: u64,
     last_arp_index: i32,
@@ -101,9 +106,13 @@ impl Engine {
             patch,
             patch_version: 0,
             next_patch: None,
+            timbre: patch.timbre(),
+            timbre_rate: 1.0
+                - (-(CONTROL_FRAMES as f32) / (CONTROL_SMOOTHING_SECONDS * sample_rate)).exp(),
             key,
             chord,
             is_chord_edited: false,
+            is_pad_edited: false,
             song_start: 0,
             last_arp_index: 0,
             random: Random::new(0x9E37_79B9),
@@ -159,6 +168,10 @@ impl Engine {
     /// インターリーブ形式のバッファを埋める。1 チャンネルなら左右を混ぜる。
     pub fn render(&mut self, output: &mut [f32], channels: usize, controls: &Controls) {
         if let Some(patch) = controls.patch.load_newer(&mut self.patch_version) {
+            // 別の曲が拍を待っている間は、今の曲の音色を変えない。
+            if patch.song == self.patch.song {
+                self.edit_timbre(patch.timbre());
+            }
             self.next_patch = Some(patch);
         }
         self.notes.begin();
@@ -170,6 +183,11 @@ impl Engine {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
             if let Some(patch) = self.next_patch.take() {
                 self.take_patch(patch, self.clock.next_step());
+            }
+            let steps = self.patch.effects.delay_steps;
+            self.patch.set_timbre(&self.timbre);
+            if self.patch.effects.delay_steps != steps {
+                self.delay.switch_to(self.delay_frames());
             }
             self.mix.each(&self.patch, &targets, Smoothed::jump_to);
             self.tempo.jump_to(targets.get(Destination::Tempo));
@@ -217,6 +235,7 @@ impl Engine {
 
     /// 重い計算をまとめて行う。間のフレームは、各ブロックが直線でつなぐ。
     fn control(&mut self, targets: &Targets) {
+        self.follow_timbre();
         self.mix.each(&self.patch, targets, Smoothed::retarget);
         self.tempo.retarget(targets.get(Destination::Tempo));
         // 区間の終わりの値まで進める。テンポはフレームごとに変えなくても聞き分けられない。
@@ -280,12 +299,42 @@ impl Engine {
         })
     }
 
+    fn edit_timbre(&mut self, timbre: Timbre) {
+        let (old, new) = (&self.timbre.pad, &timbre.pad);
+        self.is_pad_edited |= old.attack != new.attack || old.detune != new.detune;
+        self.is_chord_edited |= old.register != new.register;
+        self.timbre = timbre;
+        self.patch.pad_sound.register = timbre.pad.register;
+        self.patch.arp_sound.register = timbre.arp.register;
+    }
+
+    fn follow_timbre(&mut self) {
+        let mut now = self.patch.timbre();
+        if now == self.timbre {
+            return;
+        }
+        now.approach(&self.timbre, self.timbre_rate);
+        let steps = self.timbre.effects.delay_steps;
+        let changes_steps = now.effects.delay_steps != steps && !self.delay.is_switching();
+        if changes_steps {
+            now.effects.delay_steps = steps;
+        }
+        self.patch.set_timbre(&now);
+        self.arpeggio.follow(&now.arp);
+        if changes_steps {
+            self.delay.switch_to(self.delay_frames());
+        }
+    }
+
     fn take_patch(&mut self, patch: Patch, step: u64) {
         if patch.song != self.patch.song {
             self.start_patch(patch, step);
             return;
         }
+        // 音色は `follow_timbre` が動かしている途中なので、そのまま続ける。
+        let timbre = self.patch.timbre();
         self.patch = patch;
+        self.patch.set_timbre(&timbre);
         let before = self.chord;
         (self.key, self.chord) = harmony_at(&patch, (step - self.song_start) / STEPS_PER_BAR);
         self.is_chord_edited |= self.chord != before;
@@ -293,6 +342,8 @@ impl Engine {
 
     fn start_patch(&mut self, patch: Patch, step: u64) {
         self.is_chord_edited = false;
+        self.is_pad_edited = false;
+        self.timbre = patch.timbre();
         self.patch = patch;
         self.song_start = step;
         self.clock
@@ -328,7 +379,8 @@ impl Engine {
             }
         }
         let is_edited = std::mem::take(&mut self.is_chord_edited);
-        let restrike = !is_new && !is_edited && chance < density;
+        let is_accented = !is_new && !is_edited && chance < density;
+        let restrike = std::mem::take(&mut self.is_pad_edited) || is_accented;
         if is_new || is_edited || restrike {
             let sound = &self.patch.pad_sound;
             let shift = targets.get(Destination::PadPitch) * PAD_RANGE_SEMITONES;
@@ -336,6 +388,9 @@ impl Engine {
             let (levels, count) = &targets.pad_voices;
             let (notes, _) = self.chord.voicing(register, *count);
             self.pad.play(&notes, levels, sound, restrike);
+            if is_accented {
+                self.pad.accent();
+            }
             self.notes.pad(&notes, levels, restrike);
         }
     }
@@ -465,6 +520,13 @@ impl Mix {
         use Destination as D;
         let (pad, arp, drums) = (&patch.pad_sound, &patch.arp_sound, &patch.drum_sound);
         let volume = |level: f32, d| level * volume_gain(targets.get(d));
+        let audible = |part| {
+            if targets.solo.is_none_or(|solo| solo == part) {
+                1.0
+            } else {
+                0.0
+            }
+        };
         let octaves = |d| {
             let amount = targets.get(d);
             amount
@@ -479,7 +541,7 @@ impl Mix {
 
         set(
             &mut self.pad_level,
-            PAD_GAIN * volume(pad.level, D::PadVolume),
+            PAD_GAIN * audible(Part::Pad) * volume(pad.level, D::PadVolume),
         );
         set(
             &mut self.pad_cutoff,
@@ -493,7 +555,7 @@ impl Mix {
 
         set(
             &mut self.arp_level,
-            ARP_GAIN * volume(arp.level, D::ArpVolume),
+            ARP_GAIN * audible(Part::Arp) * volume(arp.level, D::ArpVolume),
         );
         set(&mut self.arp_brightness, octaves(D::ArpBrightness));
         set(&mut self.arp_delay, send(arp.delay, D::ArpSend));
@@ -501,7 +563,7 @@ impl Mix {
 
         set(
             &mut self.drum_level,
-            DRUM_GAIN * volume(drums.level, D::DrumVolume),
+            DRUM_GAIN * audible(Part::Drums) * volume(drums.level, D::DrumVolume),
         );
         set(
             &mut self.drum_cutoff,
@@ -560,6 +622,7 @@ impl Mix {
 struct Targets {
     modulation: [f32; Destination::ALL.len()],
     pad_voices: ([f32; MAX_PAD_VOICES], usize),
+    solo: Option<Part>,
 }
 
 impl Targets {
@@ -568,6 +631,7 @@ impl Targets {
         Self {
             modulation: Destination::ALL.map(|d| matrix.modulation(d)),
             pad_voices: balance_voices(controls.pad_voices()),
+            solo: controls.solo(),
         }
     }
 
