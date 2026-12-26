@@ -7,7 +7,7 @@ use crate::harmony::{Chord, Key, MAX_PAD_VOICES, MIN_PAD_VOICES};
 use crate::limiter::Limiter;
 use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
-use crate::patch::{ArpStep, BassStep, Timbre};
+use crate::patch::{ArpStep, BassStep, Timbre, DRUMS};
 use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
@@ -48,8 +48,15 @@ const ACCENTED: f32 = 1.0;
 const UNACCENTED: f32 = 0.78;
 /// 密度を上げた時に、オクターブ上の音を重ねる確率。
 const DOUBLE_PROBABILITY: f32 = 0.9;
-/// 密度を上げた時に、休みの所へ足すキック、スネア、ハイハットの確率と強さ。
-const FILLS: [(f32, f32); 3] = [(0.4, 0.65), (0.5, 0.45), (1.0, 0.7)];
+/// 密度を上げた時に、休みの所へ足す打楽器の確率と強さ。並びは、パッチの `drums` と同じ。
+const FILLS: [(f32, f32); DRUMS] = [
+    (0.4, 0.65),
+    (0.5, 0.45),
+    (1.0, 0.7),
+    (0.2, 0.5),
+    (0.25, 0.6),
+    (0.4, 0.55),
+];
 
 /// 密度を上げた時に、休みの所へ足すベースの確率と強さ。
 const BASS_FILL: (f32, f32) = (0.7, 0.75);
@@ -84,8 +91,8 @@ pub struct Engine {
     song_start: u64,
     last_arp_index: i32,
     random: Random,
-    /// ベースのない曲の音が変わらないように、乱数の列を分ける。
-    bass_random: Random,
+    /// ベースと、後から足した打楽器に使う。前からある曲の音が変わらないように、乱数の列を分ける。
+    extra_random: Random,
     pad: Pad,
     bass: Bass,
     arpeggio: Arpeggio,
@@ -124,7 +131,7 @@ impl Engine {
             song_start: 0,
             last_arp_index: 0,
             random: Random::new(0x9E37_79B9),
-            bass_random: Random::new(0x51ED_270B),
+            extra_random: Random::new(0x51ED_270B),
             pad: Pad::new(sample_rate),
             bass: Bass::new(sample_rate),
             arpeggio: Arpeggio::new(sample_rate),
@@ -369,6 +376,7 @@ impl Engine {
         let timbre = self.patch.timbre();
         self.patch = patch;
         self.patch.set_timbre(&timbre);
+        self.clock.set_swing(patch.swing, self.song_start);
         let before = self.chord;
         (self.key, self.chord) = harmony_at(&patch, (step - self.song_start) / STEPS_PER_BAR);
         self.is_chord_edited |= self.chord != before;
@@ -380,6 +388,7 @@ impl Engine {
         self.timbre = patch.timbre();
         self.patch = patch;
         self.song_start = step;
+        self.clock.set_swing(self.patch.swing, step);
         self.clock
             .set_bpm(patch.tempo * tempo_ratio(self.tempo.value()));
         self.delay.switch_to(self.delay_frames());
@@ -402,7 +411,7 @@ impl Engine {
 
     fn play_bass(&mut self, position: u64, targets: &Targets) {
         let density = targets.get(Destination::BassDensity);
-        let chance = self.bass_random.next();
+        let chance = self.extra_random.next();
         let steps = &self.patch.bass[..self.patch.bass_len as usize];
         let written = steps[(position % u64::from(self.patch.bass_len)) as usize];
         if written.kind == BassStep::HOLD {
@@ -489,7 +498,7 @@ impl Engine {
             self.last_arp_index,
             shift + passing,
             on_beat || passing == 0,
-        );
+        ) - i32::from(written.kind == ArpStep::FLAT && !is_rest);
         let velocity = if on_beat { ACCENTED } else { UNACCENTED };
         self.arpeggio.note_on(midi_to_hz(note), velocity, sound);
         self.notes.arpeggio(note, velocity, sound.decay);
@@ -504,7 +513,13 @@ impl Engine {
         let density = targets.get(Destination::DrumDensity);
         for drum in 0..self.patch.drums.len() {
             let index = (position % u64::from(self.patch.drum_len[drum])) as usize;
-            let chance = self.random.next();
+            // 後から足した楽器は、前からある曲の乱数の列を進めない。
+            let random = if drum < 3 {
+                &mut self.random
+            } else {
+                &mut self.extra_random
+            };
+            let chance = random.next();
             let velocity = self.patch.drums[drum][index];
             let hit = if velocity > 0.0 {
                 (chance >= -density * MAX_DROP_PROBABILITY).then_some(velocity)

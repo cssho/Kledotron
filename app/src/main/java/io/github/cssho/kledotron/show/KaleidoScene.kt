@@ -48,6 +48,7 @@ class KaleidoScene : Scene {
         kicks(light, state, stage)
         notes(light, state, stage)
         light.softness = 0f
+        basses(light, state, stage)
         snares(light, state, stage)
         hats(light, state, stage)
         sparks(light, stage)
@@ -145,6 +146,14 @@ class KaleidoScene : Scene {
             fold(light, inner, start, outer, end, width, tint, fade * 0.35f, fade * (1.1f + 1.4f * flash), 0.7f)
         }
     }
+
+    /** ベースの太い花びら。低い音ほど大きい。 */
+    private fun basses(light: Light, state: ShowState, stage: Stage) =
+        state.each(Voice.BASS, stage.nanos, 1f) { strike, age ->
+            val strength = strike.velocity * exp(-age * 3.5f)
+            val radius = 0.24f - (strike.note - LOWEST_BASS) * 0.0035f
+            fold(light, radius, 0f, radius * 0.55f, WEDGE, 0.006f, stage.second, strength * 0.7f, strength * 0.7f, 0.3f)
+        }
 
     /** 角のある輪が、外へ広がる。 */
     private fun kicks(light: Light, state: ShowState, stage: Stage) =

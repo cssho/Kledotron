@@ -1,0 +1,112 @@
+{
+  "version": 2,
+  "name": "停電",
+  "color": "#C9D2E8",
+  "sound": {
+    "tempo": 172,
+    "root": "F#",
+    "mode": "phrygian",
+    "chords": [
+      {"degree": 1, "tones": 3, "bars": 4},
+      {"degree": 2, "tones": 3, "bars": 2},
+      {"degree": 1, "tones": 3, "bars": 1},
+      {"degree": 7, "tones": 3, "bars": 1}
+    ],
+    "patterns": {
+      "arp": "0 . . . . . . . . . . 2b . . . . . . . . . . 1 . . . . . . . . .",
+      "bass": "0 - - - - - ~0 - ~7 - ~4b - ~0 - - - . . 0 - - - ~1 - - - ~0 - - . 0 .",
+      "kick": "X.........X.....X..x......X.....",
+      "snare": "....X..o.o..X..o....X..o.oo.X.oo",
+      "hat": "x.o.x.o.x.xox.o.x.o.x.xox.o.xoxo",
+      "open_hat": "..........................x....."
+    },
+    "pad": {
+      "level": 0.5,
+      "attack": 2.2,
+      "release": 3,
+      "cutoff": 420,
+      "damping": 0.7,
+      "register": 54,
+      "detune": 0.3,
+      "soft": 0.1,
+      "reverb": 0.8
+    },
+    "arp": {
+      "level": 0.85,
+      "attack": 0.002,
+      "decay": 0.1,
+      "cutoff": 900,
+      "sweep": 4200,
+      "damping": 0.45,
+      "register": 66,
+      "soft": 0,
+      "width": 0.7,
+      "delay": 0.75,
+      "reverb": 0.6
+    },
+    "drums": {
+      "level": 0.6,
+      "cutoff": 16000,
+      "kick": 0.95,
+      "snare": 1,
+      "hat": 0.45,
+      "open_hat": 0.35,
+      "kick_decay": 0.11,
+      "snare_decay": 0.13,
+      "hat_decay": 0.028,
+      "kick_tone": 56,
+      "kick_sweep": 320,
+      "reverb": 0.12
+    },
+    "bass": {
+      "level": 0.8,
+      "attack": 0.01,
+      "decay": 2,
+      "sustain": 0.85,
+      "release": 0.08,
+      "cutoff": 2400,
+      "sweep": 200,
+      "damping": 0.55,
+      "register": 30,
+      "detune": 0.38,
+      "sub": 0.22,
+      "drive": 0.95,
+      "glide": 0.12,
+      "wobble": 0.6,
+      "wobble_steps": 6,
+      "reverb": 0.06
+    },
+    "effects": {
+      "delay_steps": 3,
+      "delay_feedback": 0.6,
+      "delay_cutoff": 2600,
+      "reverb_level": 0.6,
+      "reverb_seconds": 4.5,
+      "reverb_cutoff": 3200
+    }
+  },
+  "macros": [
+    {"name": "電流", "position": 0.5},
+    {"name": "破片", "position": 0.5},
+    {"name": "暗闇", "position": 0.5}
+  ],
+  "connections": [
+    {"source": "macro_1", "destination": "bass_wobble", "amount": 1},
+    {"source": "macro_1", "destination": "bass_density", "amount": 0.5},
+    {"source": "macro_2", "destination": "drum_density", "amount": 1},
+    {"source": "macro_2", "destination": "arp_density", "amount": 0.5},
+    {"source": "macro_3", "destination": "reverb_depth", "amount": 1},
+    {"source": "macro_3", "destination": "drum_send", "amount": 0.6},
+    {"source": "macro_3", "destination": "drum_brightness", "amount": -0.5},
+    {"source": "touch_x", "destination": "bass_wobble", "amount": 0.9},
+    {"source": "touch_y", "destination": "bass_brightness", "amount": 1},
+    {"source": "shake", "destination": "drum_density", "amount": 0.8},
+    {"source": "tilt_side", "destination": "pad_brightness", "amount": 0.7},
+    {"source": "tilt_forward", "destination": "arp_send", "amount": 0.6},
+    {"source": "load", "destination": "drum_density", "amount": 0.5},
+    {"source": "cpu", "destination": "bass_brightness", "amount": 0.4},
+    {"source": "traffic", "destination": "arp_density", "amount": 0.35},
+    {"source": "battery", "destination": "pad_volume", "amount": 0.4},
+    {"source": "thermal", "destination": "bass_wobble", "amount": 0.3}
+  ]
+}

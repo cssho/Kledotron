@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private fun theoryOf(root: Int, scale: ScaleType) =
-    Theory(100f, root, scale, false, listOf(ChordStep(1)), Track.entries.associateWith { List(16) { REST } })
+    Theory(100f, 0f, root, scale, false, listOf(ChordStep(1)), Track.entries.associateWith { List(16) { REST } })
 
 private fun rowOf(text: String) = text.map { it.toString() }
 
@@ -31,15 +31,20 @@ class TheoryTest {
         for (sound in presets) {
             val edited = Theory(
                 tempo = 133f,
+                swing = 0.25f,
                 root = 6,
                 scale = ScaleType.HARMONIC_MINOR,
                 isFullMelody = true,
                 chords = listOf(ChordStep(2, 5, 3), ChordStep(5, 4, 1, -1, Quality.HALF_DIMINISHED)),
                 rows = mapOf(
-                    Track.ARPEGGIO to listOf("0", REST, "3+", "-2", "4"),
+                    Track.ARPEGGIO to listOf("0", REST, "3+", "-2", "2b"),
+                    Track.BASS to listOf("0", "-", "~4b", REST),
                     Track.KICK to rowOf("X..x.o."),
                     Track.SNARE to rowOf("."),
                     Track.HAT to rowOf("ox".repeat(16)),
+                    Track.CLAP to rowOf("....X"),
+                    Track.OPEN_HAT to rowOf("..x."),
+                    Track.COWBELL to rowOf("xo."),
                 ),
             )
             val written = edited.applyTo(sound)

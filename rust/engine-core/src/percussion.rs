@@ -3,14 +3,20 @@ use crate::patch::{DrumSound, DRUMS};
 use std::f32::consts::TAU;
 
 const ATTACK_SECONDS: f32 = 0.0008;
-const KICK_LOW_HZ: f32 = 50.0;
-/// 端末のスピーカーでも聞こえるように、出だしは中音域から下げる。
-const KICK_SWEEP_HZ: f32 = 260.0;
 const KICK_SWEEP_SECONDS: f32 = 0.028;
 const KICK_DRIVE: f32 = 1.8;
 const SNARE_TONE_HZ: f32 = 185.0;
 const SNARE_NOISE_HZ: f32 = 1900.0;
 const HAT_HZ: f32 = 7500.0;
+const OPEN_HAT_HZ: f32 = 6200.0;
+const CLAP_HZ: f32 = 1150.0;
+/// 手拍子がばらけて聞こえるように、短い音を続けて鳴らす間隔と回数。
+const CLAP_GAP_SECONDS: f32 = 0.011;
+const CLAP_CLAPS: u32 = 3;
+const CLAP_CLAP_SECONDS: f32 = 0.004;
+/// 2 つの矩形波の高さ。割り切れない比なので、金属のように聞こえる。
+const COWBELL_HZ: [f32; 2] = [545.0, 815.0];
+const COWBELL_BAND_HZ: f32 = 1400.0;
 
 /// 短い立ち上がりの後、減衰する音量。
 #[derive(Clone, Copy, Default)]
@@ -45,7 +51,7 @@ impl Envelope {
     }
 }
 
-/// キック、スネア、ハイハットを合成する。
+/// 打楽器を合成する。並びは、パッチの `drums` と同じ。
 pub struct Percussion {
     sample_rate: f32,
     envelopes: [Envelope; DRUMS],
@@ -58,10 +64,24 @@ pub struct Percussion {
     hat_filter: Filter,
     output_filter: Filter,
     noise: Random,
+    kick_tone: f32,
+    kick_sweep_hz: f32,
+    clap_filter: Filter,
+    /// 残りの短い音の数と、次までのフレーム数。
+    claps_left: u32,
+    clap_countdown: u32,
+    clap_burst: f32,
+    clap_burst_factor: f32,
+    open_hat_filter: Filter,
+    cowbell_phases: [f32; 2],
+    cowbell_filter: Filter,
 }
 
 impl Percussion {
     pub const KICK: usize = 0;
+    const HAT: usize = 2;
+    const CLAP: usize = 3;
+    const OPEN_HAT: usize = 4;
 
     pub fn new(sample_rate: f32) -> Self {
         Self {
@@ -76,6 +96,16 @@ impl Percussion {
             hat_filter: Filter::default(),
             output_filter: Filter::default(),
             noise: Random::new(0x2F6E_2B1D),
+            kick_tone: 0.0,
+            kick_sweep_hz: 0.0,
+            clap_filter: Filter::default(),
+            claps_left: 0,
+            clap_countdown: 0,
+            clap_burst: 0.0,
+            clap_burst_factor: decay_factor(CLAP_CLAP_SECONDS, sample_rate),
+            open_hat_filter: Filter::default(),
+            cowbell_phases: [0.0; 2],
+            cowbell_filter: Filter::default(),
         }
     }
 
@@ -84,6 +114,9 @@ impl Percussion {
             (sound.kick, sound.kick_decay),
             (sound.snare, sound.snare_decay),
             (sound.hat, sound.hat_decay),
+            (sound.clap, sound.clap_decay),
+            (sound.open_hat, sound.open_hat_decay),
+            (sound.cowbell, sound.cowbell_decay),
         ][drum];
         let envelope = &mut self.envelopes[drum];
         if drum == Self::KICK {
@@ -92,14 +125,29 @@ impl Percussion {
                 self.kick_phase = 0.0;
             }
             self.kick_sweep = 1.0;
+            self.kick_tone = sound.kick_tone;
+            self.kick_sweep_hz = sound.kick_sweep;
+        }
+        if drum == Self::CLAP {
+            self.claps_left = CLAP_CLAPS;
+            self.clap_countdown = 0;
         }
         envelope.trigger(velocity * level, decay_factor(decay, self.sample_rate));
+        if drum == Self::HAT {
+            // 本物のハイハットと同じで、閉じると開いた音が止まる。
+            self.envelopes[Self::OPEN_HAT].decay_factor = decay_factor(0.006, self.sample_rate);
+        }
     }
 
     pub fn control(&mut self, cutoff: f32) {
         self.snare_filter
             .set_cutoff(SNARE_NOISE_HZ, self.sample_rate);
         self.hat_filter.set_cutoff(HAT_HZ, self.sample_rate);
+        self.clap_filter.set_cutoff(CLAP_HZ, self.sample_rate);
+        self.open_hat_filter
+            .set_cutoff(OPEN_HAT_HZ, self.sample_rate);
+        self.cowbell_filter
+            .set_cutoff(COWBELL_BAND_HZ, self.sample_rate);
         self.output_filter.set_cutoff(cutoff, self.sample_rate);
     }
 
@@ -108,7 +156,7 @@ impl Percussion {
         let [kick_level, snare_level, hat_level] =
             [0, 1, 2].map(|i| self.envelopes[i].next(self.attack_step));
 
-        let kick_hz = KICK_LOW_HZ + KICK_SWEEP_HZ * self.kick_sweep;
+        let kick_hz = self.kick_tone + self.kick_sweep_hz * self.kick_sweep;
         self.kick_sweep *= self.kick_sweep_factor;
         self.kick_phase = (self.kick_phase + kick_hz / self.sample_rate).fract();
         let kick = ((self.kick_phase * TAU).sin() * kick_level * KICK_DRIVE).tanh();
@@ -119,7 +167,40 @@ impl Percussion {
 
         let hat = self.hat_filter.process(noise, 0.8).high;
 
-        let mix = kick + snare * snare_level + hat * hat_level;
+        let mix = kick + snare * snare_level + hat * hat_level + self.next_extra(noise);
         self.output_filter.process(mix, 1.4).low
+    }
+
+    /// クラップ、オープンハット、カウベル。鳴っていない間は計算しない。
+    fn next_extra(&mut self, noise: f32) -> f32 {
+        let [clap_level, open_level, bell_level] =
+            [3, 4, 5].map(|i| self.envelopes[i].next(self.attack_step));
+        let mut mix = 0.0;
+        if clap_level > 0.0 {
+            if self.claps_left > 0 {
+                if self.clap_countdown == 0 {
+                    self.claps_left -= 1;
+                    self.clap_countdown = (CLAP_GAP_SECONDS * self.sample_rate) as u32;
+                    self.clap_burst = 1.0;
+                }
+                self.clap_countdown -= 1;
+            }
+            self.clap_burst *= self.clap_burst_factor;
+            let tail = if self.claps_left == 0 { 0.5 } else { 0.0 };
+            let clap = self.clap_filter.process(noise, 0.7).band;
+            mix += clap * clap_level * (self.clap_burst + tail) * 1.6;
+        }
+        if open_level > 0.0 {
+            mix += self.open_hat_filter.process(noise, 0.6).high * open_level * 0.8;
+        }
+        if bell_level > 0.0 {
+            let mut square = 0.0;
+            for (phase, hz) in self.cowbell_phases.iter_mut().zip(COWBELL_HZ) {
+                *phase = (*phase + hz / self.sample_rate).fract();
+                square += if *phase < 0.5 { 0.5 } else { -0.5 };
+            }
+            mix += self.cowbell_filter.process(square, 0.6).band * bell_level;
+        }
+        mix
     }
 }

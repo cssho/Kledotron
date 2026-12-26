@@ -45,6 +45,7 @@ class OrbitScene : Scene {
         kicks(light, state, stage)
         ring(light, state, stage)
         notes(light, state, stage)
+        basses(light, state, stage)
         snares(light, state, stage)
         hats(light, state, stage)
         light.softness = 0f
@@ -255,6 +256,14 @@ class OrbitScene : Scene {
             light.dot(fromX + cos(way) * reach, fromY + sin(way) * reach, 0.0022f, tint, strength * exp(-age * 7f) * 1.5f)
         }
     }
+
+    /** ベースの太い輪。低い音ほど大きい。 */
+    private fun basses(light: Light, state: ShowState, stage: Stage) =
+        state.each(Voice.BASS, stage.nanos, 1f) { strike, age ->
+            val strength = strike.velocity * exp(-age * 3.5f)
+            val radius = 0.26f - (strike.note - LOWEST_BASS) * 0.0035f
+            circle(light, radius, 0.007f, stage.second, strength * 0.8f, KICK_TRAIL)
+        }
 
     private fun kicks(light: Light, state: ShowState, stage: Stage) =
         state.each(Voice.KICK, stage.nanos, 1.1f) { strike, age ->

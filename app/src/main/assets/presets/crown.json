@@ -1,0 +1,113 @@
+{
+  "version": 2,
+  "name": "王冠",
+  "color": "#FF2E4D",
+  "sound": {
+    "tempo": 133,
+    "root": "F",
+    "mode": "aeolian",
+    "chords": [
+      {"degree": 1, "tones": 3, "bars": 2},
+      {"degree": 4, "tones": 3, "bars": 1},
+      {"degree": 3, "tones": 3, "bars": 1},
+      {"degree": 1, "tones": 3, "bars": 2},
+      {"degree": 6, "tones": 3, "bars": 1},
+      {"degree": 5, "tones": 3, "bars": 1, "quality": "maj"}
+    ],
+    "patterns": {
+      "arp": "0 . . 1 . 0 . 2 . . 1 . 2b . . . 3 . . 4 . 3 . 5 . . 4 . 5b . 3 .",
+      "bass": "0 - - . . . 0 . . . ~0 - . 0 . . 0 - - . . . 0 - ~7 - . . 4b - ~4 -",
+      "kick": "X.....X...X..x..X.....X.X....x..",
+      "snare": "....x.......x.......x.......x..o",
+      "clap": "....X.......X.......X.......X...",
+      "hat": "x.xox.xxx.xox.xox.xox.xxx.xoxoxx",
+      "open_hat": "..............x...............x."
+    },
+    "pad": {
+      "level": 0.5,
+      "attack": 0.25,
+      "release": 0.8,
+      "cutoff": 700,
+      "damping": 0.8,
+      "register": 53,
+      "detune": 0.18,
+      "soft": 0,
+      "reverb": 0.45
+    },
+    "arp": {
+      "level": 0.85,
+      "attack": 0.003,
+      "decay": 0.34,
+      "cutoff": 520,
+      "sweep": 3200,
+      "damping": 0.8,
+      "register": 65,
+      "soft": 0.15,
+      "sub": 0.25,
+      "width": 0.35,
+      "delay": 0.3,
+      "reverb": 0.25
+    },
+    "drums": {
+      "level": 0.5,
+      "cutoff": 15000,
+      "kick": 1,
+      "snare": 0.45,
+      "hat": 0.45,
+      "clap": 0.8,
+      "open_hat": 0.4,
+      "kick_decay": 0.2,
+      "snare_decay": 0.12,
+      "hat_decay": 0.03,
+      "kick_tone": 48,
+      "kick_sweep": 300,
+      "reverb": 0.1
+    },
+    "bass": {
+      "level": 0.62,
+      "decay": 1.2,
+      "sustain": 0.5,
+      "release": 0.08,
+      "cutoff": 480,
+      "sweep": 1500,
+      "register": 29,
+      "sub": 0.5,
+      "drive": 0.75,
+      "glide": 0.09,
+      "detune": 0.08
+    },
+    "effects": {
+      "delay_steps": 3,
+      "delay_feedback": 0.4,
+      "delay_cutoff": 3500,
+      "reverb_level": 0.5,
+      "reverb_seconds": 2.0,
+      "reverb_cutoff": 5000
+    }
+  },
+  "macros": [
+    {"name": "玉座", "position": 0.5},
+    {"name": "重さ", "position": 0.5},
+    {"name": "残響", "position": 0.5}
+  ],
+  "connections": [
+    {"source": "macro_1", "destination": "arp_brightness", "amount": 1},
+    {"source": "macro_1", "destination": "arp_density", "amount": 0.8},
+    {"source": "macro_1", "destination": "pad_brightness", "amount": 0.6},
+    {"source": "macro_2", "destination": "bass_brightness", "amount": 1},
+    {"source": "macro_2", "destination": "bass_volume", "amount": 0.5},
+    {"source": "macro_2", "destination": "drum_density", "amount": 0.8},
+    {"source": "macro_3", "destination": "arp_send", "amount": 1},
+    {"source": "macro_3", "destination": "reverb_depth", "amount": 0.9},
+    {"source": "macro_3", "destination": "drum_send", "amount": 0.6},
+    {"source": "touch_x", "destination": "arp_pitch", "amount": 1},
+    {"source": "touch_y", "destination": "arp_brightness", "amount": 1},
+    {"source": "shake", "destination": "drum_density", "amount": 0.8},
+    {"source": "tilt_side", "destination": "bass_wobble", "amount": 0.7},
+    {"source": "tilt_forward", "destination": "arp_send", "amount": 0.6},
+    {"source": "load", "destination": "arp_density", "amount": 0.6},
+    {"source": "cpu", "destination": "bass_brightness", "amount": 0.4},
+    {"source": "traffic", "destination": "drum_density", "amount": 0.5},
+    {"source": "thermal", "destination": "pad_brightness", "amount": 0.3}
+  ]
+}

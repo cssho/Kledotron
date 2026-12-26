@@ -1,6 +1,7 @@
 package io.github.cssho.kledotron.show
 
 import io.github.cssho.kledotron.patch.Destination
+import io.github.cssho.kledotron.patch.PatchLibrary
 import io.github.cssho.kledotron.patch.Route
 import io.github.cssho.kledotron.patch.Timbre
 import io.github.cssho.kledotron.patch.movementsInto
@@ -41,7 +42,7 @@ class RainTest {
         val textures = File("src/main/assets/presets").listFiles().orEmpty().associate {
             it.name to textureOf(Timbre.from(JSONObject(it.readText()).getJSONObject("sound").toString()))
         }
-        assertEquals(5, textures.size)
+        assertEquals(PatchLibrary.PRESETS.size, textures.size)
         for ((name, a) in textures) for ((other, b) in textures) {
             if (name == other) continue
             val difference = listOf(

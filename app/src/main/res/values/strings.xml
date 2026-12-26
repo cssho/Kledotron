@@ -230,4 +230,20 @@
     <string name="timbre_wobble_steps">うねりの長さ(16 分音符)</string>
     <string name="timbre_sustain">伸ばす間の音量</string>
     <string name="timbre_glide">高さが滑る時間</string>
+    <string name="key_swing">跳ね(%)</string>
+    <string name="track_clap">クラップ</string>
+    <string name="track_open_hat">オープン</string>
+    <string name="track_cowbell">カウベル</string>
+    <string name="step_slide">滑らせる</string>
+    <string name="step_hold">伸ばす</string>
+    <string name="bass_step">鳴らし方</string>
+    <string name="bass_degree">高さ(度)</string>
+    <string name="bass_shift">半音</string>
+    <string name="bass_natural">そのまま</string>
+    <string name="bass_flat">♭ 下げる</string>
+    <string name="timbre_clap_decay">クラップの長さ</string>
+    <string name="timbre_open_hat_decay">オープンハットの長さ</string>
+    <string name="timbre_cowbell_decay">カウベルの長さ</string>
+    <string name="timbre_kick_tone">キックの高さ</string>
+    <string name="timbre_kick_sweep">キックの出だしの高さ</string>
 </resources>

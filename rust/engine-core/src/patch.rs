@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 pub const MAX_CHORDS: usize = 8;
 pub const MAX_STEPS: usize = 32;
-pub const DRUMS: usize = 3;
+pub const DRUMS: usize = 6;
 const MELODY_NAMES: [&str; 2] = ["safe", "scale"];
 const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -17,6 +17,8 @@ const NOTE_NAMES: [&str; 12] = [
 #[repr(C)]
 pub struct Patch {
     pub tempo: f32,
+    /// 16 分音符の裏を遅らせる割合。
+    pub swing: f32,
     pub root: i32,
     pub mode: u32,
     /// メロディの経過音に使う音。0 なら安全な 5 音、1 ならスケールの全部。
@@ -66,6 +68,8 @@ impl ArpStep {
     pub const CHORD: u32 = 1;
     /// `index` 番目のコードトーンの、1 つ上の経過音。
     pub const PASSING: u32 = 2;
+    /// コードトーンを半音下げる。5 度につけると、不安定な響きになる。
+    pub const FLAT: u32 = 3;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -173,6 +177,16 @@ sound!(DrumSound {
     hat_decay: 0.035, 0.005, 0.5;
     delay: 0.0, 0.0, 1.0;
     reverb: 0.1, 0.0, 1.0;
+    clap: 0.6, 0.0, 1.0;
+    clap_decay: 0.12, 0.02, 1.0;
+    open_hat: 0.4, 0.0, 1.0;
+    open_hat_decay: 0.25, 0.03, 1.5;
+    cowbell: 0.4, 0.0, 1.0;
+    cowbell_decay: 0.12, 0.02, 1.0;
+    /// キックが落ち着く高さ(Hz)。
+    kick_tone: 50.0, 30.0, 120.0;
+    /// キックの出だしが高くなる幅(Hz)。
+    kick_sweep: 260.0, 0.0, 600.0;
 });
 
 sound!(BassSound {
@@ -298,6 +312,7 @@ impl Default for Patch {
 #[serde(default, deny_unknown_fields)]
 struct SoundJson {
     tempo: f32,
+    swing: f32,
     root: String,
     mode: String,
     melody: String,
@@ -330,7 +345,7 @@ struct ChordJson {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct PatternsJson {
-    /// 空白で区切る。数字はコードトーンの番号、末尾の `+` は経過音、`.` は休み。
+    /// 空白で区切る。数字はコードトーンの番号、末尾の `+` は経過音、`b` は半音下、`.` は休み。
     arp: String,
     /// 空白で区切る。数字はコードのルートから上がる段数で、`7` が 1 オクターブ上。末尾の `b` は半音下げる。
     /// 頭の `~` は滑らせる、`-` は前の音を伸ばす、`.` は休み。
@@ -339,12 +354,16 @@ struct PatternsJson {
     kick: String,
     snare: String,
     hat: String,
+    clap: String,
+    open_hat: String,
+    cowbell: String,
 }
 
 impl Default for SoundJson {
     fn default() -> Self {
         Self {
             tempo: 100.0,
+            swing: 0.0,
             root: "A".into(),
             mode: "aeolian".into(),
             melody: MELODY_NAMES[0].into(),
@@ -372,6 +391,7 @@ impl SoundJson {
     fn into_patch(self) -> Result<Patch, String> {
         let mut patch = Patch::zeroed();
         patch.tempo = self.tempo.clamp(40.0, 180.0);
+        patch.swing = self.swing.clamp(0.0, 0.5);
         patch.root = position(&NOTE_NAMES, &self.root)? as i32;
         patch.mode = position(&MODE_NAMES, &self.mode)? as u32;
         patch.melody = position(&MELODY_NAMES, &self.melody)? as u32;
@@ -409,6 +429,9 @@ impl SoundJson {
             &self.patterns.kick,
             &self.patterns.snare,
             &self.patterns.hat,
+            &self.patterns.clap,
+            &self.patterns.open_hat,
+            &self.patterns.cowbell,
         ];
         let rows = patch.drums.iter_mut().zip(&mut patch.drum_len);
         for ((row, len), pattern) in rows.zip(drums) {
@@ -473,9 +496,12 @@ fn parse_arp_step(token: &str) -> Result<ArpStep, String> {
     if token == "." {
         return Ok(ArpStep::zeroed());
     }
-    let (digits, kind) = match token.strip_suffix('+') {
-        Some(digits) => (digits, ArpStep::PASSING),
-        None => (token, ArpStep::CHORD),
+    let (digits, kind) = if let Some(digits) = token.strip_suffix('+') {
+        (digits, ArpStep::PASSING)
+    } else if let Some(digits) = token.strip_suffix('b') {
+        (digits, ArpStep::FLAT)
+    } else {
+        (token, ArpStep::CHORD)
     };
     match digits.parse() {
         Ok(index @ -7..=9) => Ok(ArpStep { kind, index }),
@@ -529,7 +555,7 @@ mod tests {
     fn each_pattern_keeps_its_own_length() {
         let json = r#"{"patterns":{"arp":"0 1 2","kick":"X...x","snare":"","hat":"o.o.o.o"}}"#;
         let patch = Patch::from_json(json).unwrap();
-        assert_eq!((patch.arp_len, patch.drum_len), (3, [5, 16, 7]));
+        assert_eq!((patch.arp_len, &patch.drum_len[..3]), (3, &[5, 16, 7][..]));
     }
 
     #[test]

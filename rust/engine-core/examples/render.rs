@@ -127,12 +127,18 @@ fn main() {
         println!("{path}");
         last = report("  all", &patch, &Controls::new());
         // ブロックごとの大きさ。
-        for (name, keep) in [("  pad", 0), ("  arpeggio", 1), ("  drums", 2)] {
+        for (name, keep) in [
+            ("  pad", 0),
+            ("  arpeggio", 1),
+            ("  drums", 2),
+            ("  bass", 3),
+        ] {
             let mut solo = patch;
             for (i, level) in [
                 &mut solo.pad_sound.level,
                 &mut solo.arp_sound.level,
                 &mut solo.drum_sound.level,
+                &mut solo.bass_sound.level,
             ]
             .into_iter()
             .enumerate()

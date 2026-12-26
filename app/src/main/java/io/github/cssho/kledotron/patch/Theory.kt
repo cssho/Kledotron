@@ -57,15 +57,41 @@ data class ChordStep(
 /** 楽器ごとの、くり返す並び。[id] は JSON での名前。 */
 enum class Track(val id: String) {
     ARPEGGIO("arp"),
+    BASS("bass"),
     KICK("kick"),
     SNARE("snare"),
+    CLAP("clap"),
     HAT("hat"),
+    OPEN_HAT("open_hat"),
+    COWBELL("cowbell"),
+    ;
+
+    /** 打楽器ではなく、音の高さを並べるか。 */
+    val isPitched get() = this == ARPEGGIO || this == BASS
 }
 
-/** 1 ステップの中身。JSON に書く文字のまま持つ(アルペジオは音の番号、打楽器は強さ)。 */
+/** 1 ステップの中身。JSON に書く文字のまま持つ(アルペジオとベースは音の番号、打楽器は強さ)。 */
 typealias Step = String
 
 const val REST: Step = "."
+
+/** ベースの、前の音を伸ばす所。 */
+const val HOLD: Step = "-"
+
+/** [SWINGS] は百分率。 */
+val SWINGS = 0..50
+val BASS_DEGREES = 0..14
+
+/** ベースの 1 音。[degree] はコードのルートからスケールを上がる段数。 */
+data class BassNote(val degree: Int, val isFlat: Boolean = false, val slides: Boolean = false) {
+    val step: Step get() = (if (slides) "~" else "") + degree + if (isFlat) "b" else ""
+
+    companion object {
+        /** 休みと、伸ばす所では null。 */
+        fun from(step: Step): BassNote? =
+            step.trim('~', 'b').toIntOrNull()?.let { BassNote(it, step.endsWith('b'), step.startsWith('~')) }
+    }
+}
 
 /** 打楽器のマスをタップした時に変わる順。 */
 private val DRUM_CYCLE = listOf(REST, "x", "X", "o")
@@ -73,6 +99,8 @@ private val DRUM_CYCLE = listOf(REST, "x", "X", "o")
 /** パッチの `sound` のうち、画面で編集するキー、進行、リズム。値の検査は Rust 側が行う。 */
 data class Theory(
     val tempo: Float,
+    /** 16 分音符の裏を遅らせる割合。 */
+    val swing: Float,
     val root: Int,
     val scale: ScaleType,
     val isFullMelody: Boolean,
@@ -99,6 +127,9 @@ data class Theory(
         val before = from(sound)
         val json = JSONObject(sound)
         if (tempo != before.tempo) json.put("tempo", tempo.toDouble())
+        if (swing != before.swing) {
+            if (swing > 0f) json.put("swing", swing.toString().toDouble()) else json.remove("swing")
+        }
         if (root != before.root) json.put("root", ROOT_IDS[root])
         if (scale != before.scale) json.put("mode", scale.id)
         if (isFullMelody != before.isFullMelody) {
@@ -108,7 +139,7 @@ data class Theory(
         for ((track, row) in rows) {
             if (row == before.row(track)) continue
             val patterns = json.optJSONObject("patterns") ?: JSONObject().also { json.put("patterns", it) }
-            patterns.put(track.id, if (row == EMPTY_ROW) "" else row.joinToString(track.separator))
+            if (row == EMPTY_ROW) patterns.remove(track.id) else patterns.put(track.id, row.joinToString(track.separator))
         }
         return json.toString()
     }
@@ -125,6 +156,7 @@ data class Theory(
             val patterns = json.optJSONObject("patterns")
             return Theory(
                 tempo = json.optDouble("tempo", 100.0).toFloat(),
+                swing = json.optDouble("swing", 0.0).toFloat(),
                 root = ROOT_IDS.indexOf(json.optString("root", "A")).coerceAtLeast(0),
                 scale = json.optString("mode").let { id -> ScaleType.entries.find { it.id == id } } ?: ScaleType.AEOLIAN,
                 isFullMelody = json.optString("melody") == "scale",
@@ -136,7 +168,7 @@ data class Theory(
                 rows = Track.entries.associateWith { track ->
                     val default = if (patterns == null && track == Track.ARPEGGIO) DEFAULT_ARPEGGIO else ""
                     val text = patterns?.optString(track.id) ?: default
-                    val steps = if (track == Track.ARPEGGIO) {
+                    val steps = if (track.isPitched) {
                         text.split(' ').filter { it.isNotEmpty() }
                     } else {
                         text.map { it.toString() }
@@ -146,7 +178,7 @@ data class Theory(
             )
         }
 
-        private val Track.separator get() = if (this == Track.ARPEGGIO) " " else ""
+        private val Track.separator get() = if (isPitched) " " else ""
 
         private fun chordFrom(json: JSONObject) = ChordStep(
             degree = json.getInt("degree"),
@@ -163,11 +195,11 @@ data class Theory(
     }
 }
 
-/** 打楽器なら強さを順に変え、アルペジオなら鳴らすかどうかを切り替える。 */
+/** 打楽器なら強さを順に変え、アルペジオとベースなら鳴らすかどうかを切り替える。 */
 fun List<Step>.tapped(track: Track, index: Int, original: List<Step>): List<Step> {
     val step = this[index]
     val next = when {
-        track != Track.ARPEGGIO -> DRUM_CYCLE[(DRUM_CYCLE.indexOf(step) + 1) % DRUM_CYCLE.size]
+        !track.isPitched -> DRUM_CYCLE[(DRUM_CYCLE.indexOf(step) + 1) % DRUM_CYCLE.size]
         step != REST -> REST
         // 前のマスの続きの音にする。
         else -> soundsOf(track, original).let { it[take(index).hits % it.size] }
@@ -175,11 +207,13 @@ fun List<Step>.tapped(track: Track, index: Int, original: List<Step>): List<Step
     return mapIndexed { i, s -> if (i == index) next else s }
 }
 
-val List<Step>.hits get() = count { it != REST }
+val List<Step>.hits get() = count { it.isHit }
+
+private val Step.isHit get() = this != REST && this != HOLD
 
 /** 並べ直す時に使う音。[original] の、休みでない音を順に使う。 */
 private fun soundsOf(track: Track, original: List<Step>): List<Step> =
-    original.filter { it != REST }.ifEmpty { listOf(if (track == Track.ARPEGGIO) "0" else "X") }
+    original.filter { it.isHit }.ifEmpty { listOf(if (track.isPitched) "0" else "X") }
 
 /** [length] ステップの中に [hits] 回を、できるだけ均等に並べる。true が鳴らす所。 */
 fun euclid(length: Int, hits: Int): List<Boolean> = List(length) { it * hits % length < hits }
@@ -187,9 +221,10 @@ fun euclid(length: Int, hits: Int): List<Boolean> = List(length) { it * hits % l
 /** [by] ステップ後ろへずらす。はみ出した分は頭に回る。 */
 fun <T> List<T>.rotated(by: Int): List<T> = List(size) { this[(it - by).mod(size)] }
 
-/** 均等な並びから何ステップずれているか。均等な並びでなければ null。 */
+/** 均等な並びから何ステップずれているか。均等な並びでない時と、伸ばす所がある時は null。 */
 fun List<Step>.euclidRotation(): Int? {
-    val mask = map { it != REST }
+    if (HOLD in this) return null
+    val mask = map { it.isHit }
     val even = euclid(size, hits)
     return indices.firstOrNull { even.rotated(it) == mask }
 }

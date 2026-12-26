@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,9 +38,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.patch.BASS_DEGREES
+import io.github.cssho.kledotron.patch.BassNote
+import io.github.cssho.kledotron.patch.HOLD
 import io.github.cssho.kledotron.patch.MAX_STEPS
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.REST
@@ -106,7 +111,11 @@ private fun TrackOverview(
             row.forEachIndexed { i, step ->
                 val color = if (i == current) Color.White else stepColor(step)
                 // 休みの所を通る時は、打つ所と見分けられるように細くする。
-                val height = if (step == REST) cell.height / 4 else cell.height
+                val height = when (step) {
+                    REST -> cell.height / 4
+                    HOLD -> cell.height / 2
+                    else -> cell.height
+                }
                 val top = (size.height - height) / 2
                 drawRoundRect(color, Offset(i * pitch, top), cell.copy(height = height), CornerRadius(1.5.dp.toPx()))
             }
@@ -145,18 +154,101 @@ private fun TrackEditor(track: Track, holder: PatchHolder, songStep: State<Int?>
         )
     }
     val current by remember(row) { derivedStateOf { songStep.value?.rem(row.size) } }
+    var selected by rememberSaveable(track) { mutableIntStateOf(0) }
+    val isBass = track == Track.BASS
     BoxWithConstraints {
         val columns = if (maxWidth < 480.dp) 8 else 16
         EvenRows(row, columns) { index, step ->
-            StepCell(index, step, isCurrent = { index == current }, Modifier.weight(1f)) {
-                edit { it.tapped(track, index, original) }
+            StepCell(
+                index,
+                step,
+                if (isBass) step.bassText else "",
+                isCurrent = { index == current },
+                isSelected = isBass && index == selected.coerceAtMost(row.lastIndex),
+                Modifier.weight(1f),
+            ) {
+                if (isBass) selected = index else edit { it.tapped(track, index, original) }
             }
         }
     }
+    if (isBass) {
+        val index = selected.coerceAtMost(row.lastIndex)
+        BassStepEditor(row[index]) { step -> edit { it.toMutableList().apply { set(index, step) } } }
+    }
 }
 
+private enum class BassKind(@get:StringRes val label: Int) {
+    REST(R.string.step_rest),
+    HIT(R.string.step_normal),
+    SLIDE(R.string.step_slide),
+    HOLD(R.string.step_hold),
+}
+
+/** 選んだマスの、鳴らし方と高さ。 */
 @Composable
-private fun StepCell(index: Int, step: Step, isCurrent: () -> Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun BassStepEditor(step: Step, onChange: (Step) -> Unit) {
+    val note = BassNote.from(step)
+    // 休みにしてから鳴らし直しても、高さを忘れない。
+    var last by remember { mutableStateOf(BassNote(0)) }
+    if (note != null) last = note
+    val kind = when {
+        step == HOLD -> BassKind.HOLD
+        note == null -> BassKind.REST
+        note.slides -> BassKind.SLIDE
+        else -> BassKind.HIT
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        Picker(
+            stringResource(R.string.bass_step),
+            kind,
+            BassKind.entries,
+            { stringResource(it.label) },
+            {
+                onChange(
+                    when (it) {
+                        BassKind.REST -> REST
+                        BassKind.HOLD -> HOLD
+                        else -> last.copy(slides = it == BassKind.SLIDE).step
+                    },
+                )
+            },
+            Modifier.weight(1f),
+        )
+        Stepper(
+            stringResource(R.string.bass_degree),
+            last.degree + 1,
+            BASS_DEGREES.first + 1..BASS_DEGREES.last + 1,
+            { onChange(last.copy(degree = it - 1).step) },
+            Modifier.weight(1f),
+        )
+        Picker(
+            stringResource(R.string.bass_shift),
+            last.isFlat,
+            listOf(false, true),
+            { stringResource(if (it) R.string.bass_flat else R.string.bass_natural) },
+            { onChange(last.copy(isFlat = it).step) },
+            Modifier.weight(1f),
+        )
+    }
+}
+
+/** ルートを 1 と数える、音楽での度数の書き方。 */
+private val Step.bassText: String
+    get() {
+        val note = BassNote.from(this) ?: return if (this == HOLD) "–" else ""
+        return (if (note.slides) "↗" else "") + (if (note.isFlat) "♭" else "") + (note.degree + 1)
+    }
+
+@Composable
+private fun StepCell(
+    index: Int,
+    step: Step,
+    text: String,
+    isCurrent: () -> Boolean,
+    isSelected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val description = stringResource(R.string.rhythm_step, index + 1, stringResource(step.strengthLabel))
     val isSounding by remember(index) { derivedStateOf { isCurrent() } }
     Box(
@@ -166,9 +258,9 @@ private fun StepCell(index: Int, step: Step, isCurrent: () -> Boolean, modifier:
             .background(if (step == REST) Color.Transparent else stepColor(step).let { it.copy(alpha = it.alpha * CELL_FILL) })
             // 休みの所でも数えやすいように、4 つごとの頭は枠を明るくする。
             .border(
-                if (isSounding) 2.dp else 1.dp,
+                if (isSounding || isSelected) 2.dp else 1.dp,
                 when {
-                    isSounding -> Color.White
+                    isSounding || isSelected -> Color.White
                     step != REST -> UserColor
                     index % 4 == 0 -> QuietText
                     else -> QuietLine
@@ -176,13 +268,19 @@ private fun StepCell(index: Int, step: Step, isCurrent: () -> Boolean, modifier:
                 ItemShape,
             )
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-    )
+            .semantics {
+                contentDescription = description
+                if (isSelected) selected = true
+            },
+        Alignment.Center,
+    ) {
+        if (text.isNotEmpty()) Text(text, color = Color.White, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 private fun stepColor(step: Step) = when (step) {
     REST -> QuietLine
-    "o" -> UserColor.copy(alpha = 0.3f)
+    "o", HOLD -> UserColor.copy(alpha = 0.3f)
     "x" -> UserColor.copy(alpha = 0.6f)
     else -> UserColor
 }
@@ -192,6 +290,7 @@ private val Step.strengthLabel
     get() = when (this) {
         REST -> R.string.step_rest
         "o" -> R.string.step_soft
+        HOLD -> R.string.step_hold
         "X" -> R.string.step_strong
         else -> R.string.step_normal
     }
@@ -200,7 +299,11 @@ private val Step.strengthLabel
 private val Track.label
     get() = when (this) {
         Track.ARPEGGIO -> R.string.section_arpeggio
+        Track.BASS -> R.string.section_bass
         Track.KICK -> R.string.track_kick
         Track.SNARE -> R.string.track_snare
+        Track.CLAP -> R.string.track_clap
         Track.HAT -> R.string.track_hat
+        Track.OPEN_HAT -> R.string.track_open_hat
+        Track.COWBELL -> R.string.track_cowbell
     }

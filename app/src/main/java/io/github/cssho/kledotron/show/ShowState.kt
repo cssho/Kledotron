@@ -8,9 +8,11 @@ private const val PITCH_CLASSES = 12
 /** ディレイのくり返しを絵にする回数の上限。 */
 private const val MOST_ECHOES = 4
 private const val FAINTEST = 0.04f
+/** ベースがふつう鳴る、一番低い音(MIDI ノート番号)。 */
+internal const val LOWEST_BASS = 28
 private const val MIDI_NOTES = 128
 
-enum class Voice { PAD, ARPEGGIO, KICK, SNARE, HAT }
+enum class Voice { PAD, ARPEGGIO, BASS, KICK, SNARE, HAT }
 
 /** 鳴った音。[nanos] は耳に届く時刻で、まだ先のこともある。 */
 class Strike {
@@ -62,10 +64,10 @@ class ShowState {
         val voice = when (channel) {
             PAD_CHANNEL -> Voice.PAD
             ARP_CHANNEL -> Voice.ARPEGGIO
-            BASS_CHANNEL -> return
+            BASS_CHANNEL -> Voice.BASS
             else -> when (note) {
                 KICK_NOTE -> Voice.KICK
-                SNARE_NOTE -> Voice.SNARE
+                SNARE_NOTE, CLAP_NOTE -> Voice.SNARE
                 else -> Voice.HAT
             }
         }
@@ -153,6 +155,7 @@ class ShowState {
         const val BASS_CHANNEL = 2
         const val KICK_NOTE = 36
         const val SNARE_NOTE = 38
+        const val CLAP_NOTE = 39
         const val GOLDEN = 0.618034f
         const val PERIOD = 1024
     }

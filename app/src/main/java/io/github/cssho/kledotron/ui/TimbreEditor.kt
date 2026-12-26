@@ -255,6 +255,14 @@ private val TimbreItem.label
         TimbreItem.DRUM_KICK -> R.string.timbre_kick
         TimbreItem.DRUM_SNARE -> R.string.timbre_snare
         TimbreItem.DRUM_HAT -> R.string.timbre_hat
+        TimbreItem.DRUM_CLAP -> R.string.track_clap
+        TimbreItem.DRUM_OPEN_HAT -> R.string.track_open_hat
+        TimbreItem.DRUM_COWBELL -> R.string.track_cowbell
+        TimbreItem.DRUM_CLAP_DECAY -> R.string.timbre_clap_decay
+        TimbreItem.DRUM_OPEN_HAT_DECAY -> R.string.timbre_open_hat_decay
+        TimbreItem.DRUM_COWBELL_DECAY -> R.string.timbre_cowbell_decay
+        TimbreItem.DRUM_KICK_TONE -> R.string.timbre_kick_tone
+        TimbreItem.DRUM_KICK_SWEEP -> R.string.timbre_kick_sweep
         TimbreItem.DRUM_RAIN -> R.string.timbre_rain
         TimbreItem.DRUM_KICK_DECAY -> R.string.timbre_kick_decay
         TimbreItem.DRUM_SNARE_DECAY -> R.string.timbre_snare_decay

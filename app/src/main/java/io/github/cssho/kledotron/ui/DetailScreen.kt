@@ -10,12 +10,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -24,6 +24,7 @@ import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.SWINGS
 import io.github.cssho.kledotron.patch.ScaleType
 import io.github.cssho.kledotron.patch.TEMPOS
 import io.github.cssho.kledotron.patch.rootName
@@ -129,6 +130,15 @@ private fun KeyEditor(holder: PatchHolder) {
                 { tempo -> holder.editTheory { it.copy(tempo = tempo.toFloat()) } },
                 Modifier.weight(1f),
             )
+            Stepper(
+                stringResource(R.string.key_swing),
+                (theory.swing * 100).roundToInt(),
+                SWINGS,
+                { swing -> holder.editTheory { it.copy(swing = swing / 100f) } },
+                Modifier.weight(1f),
+            )
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Picker(
                 stringResource(R.string.key_melody),
                 theory.isFullMelody,

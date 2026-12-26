@@ -7,8 +7,8 @@ const PAD_CHANNEL: u8 = 0;
 const ARP_CHANNEL: u8 = 1;
 const BASS_CHANNEL: u8 = 2;
 const DRUM_CHANNEL: u8 = 9;
-/// General MIDI での、キック、スネア、ハイハットの番号。
-const DRUM_NOTES: [u8; DRUMS] = [36, 38, 42];
+/// General MIDI での、キック、スネア、ハイハット、クラップ、オープンハット、カウベルの番号。
+const DRUM_NOTES: [u8; DRUMS] = [36, 38, 42, 39, 46, 56];
 const DRUM_SECONDS: f32 = 0.05;
 
 const NOTE_ON: u8 = 0x90;

@@ -56,6 +56,7 @@ class HorizonScene : Scene {
         light.softness = 0.7f * stage.texture.softness
         pillars(light, state, stage)
         light.softness = 0f
+        basses(light, state, stage)
         snares(light, state, stage)
         hats(light, state, stage)
         sparks(light, stage)
@@ -217,6 +218,14 @@ class HorizonScene : Scene {
             put(light, x, foot, x, foot - (top - foot) * 0.35f, width, color, fade * 0.35f, 0f, 0.2f)
         }
     }
+
+    /** ベースの光。手前の大地に、太い線で伸びる。低い音ほど手前。 */
+    private fun basses(light: Light, state: ShowState, stage: Stage) =
+        state.each(Voice.BASS, stage.nanos, 1f) { strike, age ->
+            val strength = strike.velocity * exp(-age * 3.5f)
+            val y = level - 0.3f + (strike.note - LOWEST_BASS) * 0.006f
+            for (side in -1..1 step 2) put(light, 0f, y, side * 0.5f, y, 0.008f, stage.second, strength * 0.8f, 0f, 0.6f)
+        }
 
     /** 地平線を横に走る光。 */
     private fun snares(light: Light, state: ShowState, stage: Stage) =

@@ -6,6 +6,12 @@ pub struct Clock {
     frames_per_step: f64,
     frames_until_step: f64,
     next_step: u64,
+    /// 裏のステップを遅らせる割合。0.33 で 3 連のように跳ねる。
+    swing: f64,
+    /// 表と裏を数え始めるステップ。
+    origin: u64,
+    /// 次のステップの遅れ(ステップの割合)。
+    delay: f64,
 }
 
 impl Clock {
@@ -16,6 +22,25 @@ impl Clock {
             frames_per_step: frames_per_step(sample_rate, bpm),
             frames_until_step: 0.0,
             next_step: 0,
+            swing: 0.0,
+            origin: 0,
+            delay: 0.0,
+        }
+    }
+
+    pub fn set_swing(&mut self, swing: f32, origin: u64) {
+        self.swing = f64::from(swing);
+        self.origin = origin;
+        let delay = self.delay_of(self.next_step);
+        self.frames_until_step += (delay - self.delay) * self.frames_per_step;
+        self.delay = delay;
+    }
+
+    fn delay_of(&self, step: u64) -> f64 {
+        if step.wrapping_sub(self.origin) % 2 == 1 {
+            self.swing
+        } else {
+            0.0
         }
     }
 
@@ -35,9 +60,9 @@ impl Clock {
         self.frames_per_step
     }
 
-    /// 鳴り始めから数えた、今の位置。整数の部分がステップ、小数の部分がその途中の割合。
+    /// 鳴り始めから数えた、今の位置。跳ねていても、時間に対してまっすぐに進む。
     pub fn position(&self) -> f64 {
-        self.next_step as f64 - self.frames_until_step.max(0.0) / self.frames_per_step
+        self.next_step as f64 + self.delay - self.frames_until_step.max(0.0) / self.frames_per_step
     }
 
     pub fn steps_per_second(&self) -> f64 {
@@ -48,9 +73,11 @@ impl Clock {
     pub fn tick(&mut self) -> Option<u64> {
         let step = (self.frames_until_step <= 0.0).then(|| {
             // 端数を持ち越すので、割り切れないテンポでも長時間でずれない。
-            self.frames_until_step += self.frames_per_step;
             let step = self.next_step;
             self.next_step += 1;
+            let delay = self.delay_of(self.next_step);
+            self.frames_until_step += self.frames_per_step * (1.0 + delay - self.delay);
+            self.delay = delay;
             step
         });
         self.frames_until_step -= 1.0;
@@ -75,6 +102,20 @@ mod tests {
         clock.set_bpm(50.0); // 1 ステップ 14400 フレーム。残り半分は 7200
         let next = (0..20_000).find(|_| clock.tick().is_some());
         assert_eq!(next, Some(7200));
+    }
+
+    #[test]
+    fn swing_delays_only_the_offbeats() {
+        let mut clock = Clock::new(48_000.0, 100.0); // 1 ステップ 7200 フレーム
+        clock.set_swing(0.25, 0);
+        let mut starts = Vec::new();
+        for frame in 0..7200 * 5 {
+            assert!((clock.position() - f64::from(frame) / 7200.0).abs() < 1.0e-3);
+            if clock.tick().is_some() {
+                starts.push(frame);
+            }
+        }
+        assert_eq!(starts, [0, 9000, 14_400, 23_400, 28_800]);
     }
 
     #[test]
