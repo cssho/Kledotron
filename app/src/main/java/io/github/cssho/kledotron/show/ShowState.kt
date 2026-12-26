@@ -47,6 +47,8 @@ class ShowState {
         private set
 
     var echo = Echo()
+    /** 輪が和音に追いつく速さ(1 秒あたり)。 */
+    var chordSpeed = 5f
 
     /** [message] は MIDI と同じ 3 バイトで、下の桁から順に入っている。 */
     fun onNote(nanos: Long, message: Int) {
@@ -88,7 +90,7 @@ class ShowState {
             }
         }
         val lowest = held.indexOf(true)
-        val ease = 1f - exp(-seconds * CHORD_SPEED)
+        val ease = 1f - exp(-seconds * chordSpeed)
         padLevel += ((if (lowest < 0) 0f else 1f) - padLevel) * ease
         // 何も鳴っていない間は、最後の形のまま薄くなる。
         if (lowest < 0) return
@@ -149,7 +151,6 @@ class ShowState {
         const val ARP_CHANNEL = 1
         const val KICK_NOTE = 36
         const val SNARE_NOTE = 38
-        const val CHORD_SPEED = 5f
         const val GOLDEN = 0.618034f
         const val PERIOD = 1024
     }

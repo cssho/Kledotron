@@ -40,9 +40,12 @@ class Stage {
     var padBrightness = 0f
     var arpBrightness = 0f
     var reverb = 0f
-    /** 音色の「雨」の量(0〜1)と、雨足の強まり(-1〜+1)。 */
+    /** 雨の波紋の量(0〜1)と、雨足の強まり(-1〜+1)。 */
     var rain = 0f
     var rainForce = 0f
+
+    /** 音色から決まる質感。 */
+    var texture = Texture()
 
     /** 演奏の色。パッチごとに違う。 */
     var tint = Tint.White

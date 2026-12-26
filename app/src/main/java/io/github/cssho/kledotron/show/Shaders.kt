@@ -4,12 +4,12 @@ package io.github.cssho.kledotron.show
 const val LINE_VERTEX = """#version 300 es
 layout(location = 0) in vec2 corner;
 layout(location = 1) in vec4 ends;
-layout(location = 2) in vec3 shape;
+layout(location = 2) in vec4 shape;
 layout(location = 3) in vec4 tint;
 uniform vec2 scale;
 uniform float pixel;
 out vec2 local;
-flat out vec3 size;
+flat out vec4 size;
 flat out vec2 strength;
 flat out vec4 color;
 void main() {
@@ -17,10 +17,10 @@ void main() {
     float len = length(along);
     vec2 direction = len > 1e-6 ? along / len : vec2(1.0, 0.0);
     float width = max(shape.x, pixel * 0.6);
-    float reach = width * 3.0 + pixel * 2.0;
+    float reach = width * (3.0 + shape.w * 2.0) + pixel * 2.0;
     local = vec2(corner.x * (len * 0.5 + reach), corner.y * reach);
     vec2 place = (ends.xy + ends.zw) * 0.5 + direction * local.x + vec2(-direction.y, direction.x) * local.y;
-    size = vec3(len * 0.5, width, reach);
+    size = vec4(len * 0.5, width, reach, shape.w);
     strength = shape.yz;
     color = tint;
     gl_Position = vec4(place * scale, 0.0, 1.0);
@@ -30,14 +30,16 @@ void main() {
 const val LINE_FRAGMENT = """#version 300 es
 precision highp float;
 in vec2 local;
-flat in vec3 size;
+flat in vec4 size;
 flat in vec2 strength;
 flat in vec4 color;
 uniform float pixel;
 out vec4 result;
 void main() {
     float away = length(vec2(max(abs(local.x) - size.x, 0.0), local.y));
-    float core = 1.0 - smoothstep(size.y - pixel, size.y + pixel, away);
+    // にじむ線は、中心から外へなだらかに消える。
+    float blurred = size.y * size.w;
+    float core = (1.0 - smoothstep(size.y - pixel - blurred, size.y + pixel + blurred * 3.0, away)) * (1.0 - 0.3 * size.w);
     float halo = max(1.0 - away / size.z, 0.0);
     float at = clamp(local.x / max(size.x * 2.0, 1e-6) + 0.5, 0.0, 1.0);
     float light = (core + halo * halo * 0.35) * mix(strength.x, strength.y, at);

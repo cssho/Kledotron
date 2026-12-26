@@ -36,8 +36,12 @@ class Light(private val capacity: Int) {
     var count = 0
         private set
 
+    /** この後に足す線の、縁のにじみ(0〜1)。 */
+    var softness = 0f
+
     fun clear() {
         count = 0
+        softness = 0f
     }
 
     /**
@@ -65,6 +69,7 @@ class Light(private val capacity: Int) {
         values[at++] = width
         values[at++] = strength
         values[at++] = endStrength
+        values[at++] = softness
         values[at++] = tint.red
         values[at++] = tint.green
         values[at++] = tint.blue
@@ -81,7 +86,7 @@ class Light(private val capacity: Int) {
     }
 
     companion object {
-        const val FLOATS = 11
+        const val FLOATS = 12
         private const val FAINT = 0.004f
     }
 }

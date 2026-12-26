@@ -62,8 +62,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     @Volatile var delaySteps = 0f
     @Volatile var delayFeedback = 0f
     @Volatile var delaySend = 0f
-    /** 音色の「雨」の量(0〜1)。 */
-    @Volatile var rain = 0f
+    @Volatile var texture = Texture()
     @Volatile var connections: Map<Route, Float> = emptyMap()
 
     // 以下は、描くスレッドだけが触る。
@@ -214,6 +213,9 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         } while (count == NOTE_BATCH)
         val pace = NativeEngine.stepsPerSecond()
         state.echo = Echo(if (pace > 0f) delaySteps / pace else 0f, delayFeedback, delaySend)
+        val texture = texture
+        stage.texture = texture
+        state.chordSpeed = 9f - 7.5f * texture.calm
         state.advance(nanos)
         clock.advance(nanos, NativeEngine.barPosition(), pace)
 
@@ -281,7 +283,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         stage.arpBrightness += (movements[Destination.ARP_BRIGHTNESS.ordinal] - stage.arpBrightness) * ease
         stage.reverb += (movements[Destination.REVERB_DEPTH.ordinal] - stage.reverb) * ease
         stage.rainForce += (movements[Destination.DRUM_DENSITY.ordinal] - stage.rainForce) * ease
-        stage.rain += (rain - stage.rain) * ease
+        stage.rain += (texture.rain - stage.rain) * ease
     }
 
     private fun paint(seconds: Float) {

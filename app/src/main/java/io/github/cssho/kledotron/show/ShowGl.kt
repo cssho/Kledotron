@@ -190,7 +190,7 @@ class ShowPainter(private val width: Int, private val height: Int) {
         glVertexAttribPointer(0, 2, GL_FLOAT, false, 0, 0)
         glBindBuffer(GL_ARRAY_BUFFER, buffers[1])
         var offset = 0
-        for ((place, size) in listOf(1 to 4, 2 to 3, 3 to 4)) {
+        for ((place, size) in listOf(1 to 4, 2 to 4, 3 to 4)) {
             glEnableVertexAttribArray(place)
             glVertexAttribPointer(place, size, GL_FLOAT, false, Light.FLOATS * 4, offset * 4)
             glVertexAttribDivisor(place, 1)
@@ -248,7 +248,7 @@ class ShowPainter(private val width: Int, private val height: Int) {
         fade.use()
         fade.set("before", 0, trail)
         fade.set("now", 1, lines)
-        fade.set("decay", exp(-seconds * (TRAIL_FADE - TRAIL_REVERB * stage.reverb)))
+        fade.set("decay", exp(-seconds * (TRAIL_FADE - TRAIL_LINGER * stage.texture.linger) * (1f - TRAIL_REVERB * stage.reverb)))
         val pull = if (stage.isMoving) seconds else 0f
         fade.set("spread", 1f - pull * TRAIL_SPREAD)
         val swirl = pull * (TRAIL_SWIRL + 1.2f * stage.spin)
@@ -302,9 +302,10 @@ class ShowPainter(private val width: Int, private val height: Int) {
     }
 
     private companion object {
-        const val TRAIL_FADE = 3f
+        const val TRAIL_FADE = 5f
+        const val TRAIL_LINGER = 3.4f
         /** 残響が深いほど、残像を長くする。 */
-        const val TRAIL_REVERB = 1.3f
+        const val TRAIL_REVERB = 0.45f
         const val TRAIL_SPREAD = 0.16f
         const val TRAIL_SWIRL = 0.14f
         const val GLOW = 0.1f

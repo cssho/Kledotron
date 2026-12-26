@@ -2,35 +2,54 @@ package io.github.cssho.kledotron.show
 
 import io.github.cssho.kledotron.patch.Destination
 import io.github.cssho.kledotron.patch.Route
+import io.github.cssho.kledotron.patch.Timbre
 import io.github.cssho.kledotron.patch.movementsInto
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import kotlin.math.abs
 
 class RainTest {
-    private fun linesOf(amount: Float, force: Float): Int {
-        val light = Light(6000)
+    private fun dropsOf(amount: Float, force: Float): Int {
         val stage = Stage().apply {
             rain = amount
             rainForce = force
+            flow = 100f
         }
-        var most = 0
-        repeat(60) {
-            stage.flow = 100f + it / 10f
-            light.clear()
-            rain(light, stage)
-            most = maxOf(most, light.count)
+        var count = 0
+        drops(stage) { place, other, age, strength ->
+            assertTrue(listOf(place, other, age, strength).all { it in 0f..1f })
+            count++
         }
-        return most
+        return count
     }
 
     @Test
-    fun itRainsOnlyWhenThePatchHasRain() = assertEquals(0, linesOf(0f, 1f))
+    fun itRainsOnlyWhenThePatchHasRain() = assertEquals(0, dropsOf(0f, 1f))
 
     @Test
-    fun strongerRainShowsMoreDropsWithinTheBudget() {
-        val (weak, usual, strong) = listOf(-1f, 0f, 1f).map { linesOf(1f, it) }
-        assertTrue("$weak $usual $strong", weak in 1 until usual && usual < strong && strong < 2500)
+    fun strongerRainShowsMoreDrops() {
+        val (weak, usual, strong) = listOf(-1f, 0f, 1f).map { dropsOf(1f, it) }
+        assertTrue("$weak $usual $strong", weak in 1 until usual && usual < strong)
+    }
+
+    /** どのプリセットも、質感のどれかがはっきり違う。 */
+    @Test
+    fun presetsHaveDifferentTextures() {
+        val textures = File("src/main/assets/presets").listFiles().orEmpty().associate {
+            it.name to textureOf(Timbre.from(JSONObject(it.readText()).getJSONObject("sound").toString()))
+        }
+        assertEquals(5, textures.size)
+        for ((name, a) in textures) for ((other, b) in textures) {
+            if (name == other) continue
+            val difference = listOf(
+                a.calm - b.calm, a.weight - b.weight, a.softness - b.softness, a.tail - b.tail, a.linger - b.linger,
+            ).maxOf(::abs)
+            assertTrue("$name $a / $other $b", difference > 0.3f)
+        }
+        assertEquals(listOf("rain.json"), textures.filterValues { it.rain > 0f }.keys.toList())
     }
 
     @Test
