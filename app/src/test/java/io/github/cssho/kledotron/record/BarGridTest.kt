@@ -44,6 +44,20 @@ class BarGridTest {
     }
 
     @Test
+    fun aLoopStartsWhereTheSongReturnsToItsBeginning() {
+        play(4.0, 8f)
+        // 届くのは小節の中の位置だけ。音は、聞こえるより少し先まで作られている。
+        for (bars in listOf(0, 2, 7)) for (ahead in listOf(0.0, 0.3, 5.0)) {
+            val song = position + bars * 16
+            for (period in listOf(16, 20, 64)) {
+                val start = grid.loopAfter(nanos, nanos, (song + ahead).toInt(), period)
+                val wait = (period - song % period) % period
+                assertNear(nanos + (wait / 8 * 1e9).toLong(), grid.timeOfStep(start))
+            }
+        }
+    }
+
+    @Test
     fun lengthsAreRoundedToWholeBars() {
         play(1.0, 7f) // 1 小節は約 2.29 秒。
         assertEquals(listOf(7, 13, 26), listOf(15f, 30f, 60f).map(grid::barsIn))

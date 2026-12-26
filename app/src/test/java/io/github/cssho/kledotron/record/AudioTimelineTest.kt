@@ -63,4 +63,13 @@ class AudioTimelineTest {
         }
         assertEquals(RATE * 3L, timeline.frames)
     }
+
+    @Test
+    fun framesAndTimesAgree() {
+        val timeline = AudioTimeline(START, 44_100)
+        for (frame in 0L..3_000_000L step 997) {
+            assertEquals(frame, timeline.positionOf(timeline.nanosOf(frame)))
+            assertEquals(frame - 1, timeline.positionOf(timeline.nanosOf(frame) - 1))
+        }
+    }
 }

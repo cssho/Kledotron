@@ -13,6 +13,8 @@ val CHORD_BEATS = 1..16 * BEATS_PER_BAR
 /** 空の並びの長さ。Rust 側と合わせる。 */
 private const val EMPTY_ROW_STEPS = 16
 private const val STEPS_PER_BEAT = 4
+/** 録画で 1 周とみなす、一番長いステップ数(20 小節)。 */
+private const val MOST_LOOP_STEPS = 320
 
 /** スケール。[id] は JSON での名前、[steps] はルートからの半音数。 */
 enum class ScaleType(val id: String, val steps: List<Int>) {
@@ -118,6 +120,14 @@ data class Theory(
     /** 進行 1 周の長さ(拍)。 */
     val progressionBeats get() = chords.sumOf { it.beats }
 
+    /** 進行とリズムが、そろって頭に戻るまでのステップ数。長くなりすぎる時は、進行だけを数える。 */
+    val loopSteps: Int
+        get() {
+            val progression = progressionBeats * STEPS_PER_BEAT
+            val whole = rows.values.filter { it.hits > 0 }.fold(progression) { all, row -> leastCommonMultiple(all, row.size) }
+            return if (whole <= MOST_LOOP_STEPS) whole else progression
+        }
+
     /** 曲の頭から数えた [step] で鳴っているコードの番号。 */
     fun chordIndexAt(step: Int): Int {
         var beat = step / STEPS_PER_BEAT % progressionBeats
@@ -213,6 +223,10 @@ fun List<Step>.tapped(track: Track, index: Int, original: List<Step>): List<Step
     }
     return mapIndexed { i, s -> if (i == index) next else s }
 }
+
+private tailrec fun greatestCommonDivisor(a: Int, b: Int): Int = if (b == 0) a else greatestCommonDivisor(b, a % b)
+
+private fun leastCommonMultiple(a: Int, b: Int) = a / greatestCommonDivisor(a, b) * b
 
 val List<Step>.hits get() = count { it.isHit }
 

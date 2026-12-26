@@ -210,7 +210,11 @@
     <string name="take_short">15 秒</string>
     <string name="take_middle">30 秒</string>
     <string name="take_long">60 秒</string>
+    <string name="take_about">約 %1$d 秒</string>
+    <string name="take_loop_on">ループ: 入</string>
+    <string name="take_loop_off">ループ: 切</string>
     <string name="take_sound">音声のみ</string>
+    <string name="record_waiting_seconds">曲の頭まで %1$d 秒</string>
     <string name="record_waiting">小節の頭で始めます</string>
     <string name="record_cancel">やめる</string>
     <string name="record_stop">止める %1$d:%2$02d</string>

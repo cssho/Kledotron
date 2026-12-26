@@ -27,6 +27,8 @@ import kotlin.math.max
 private const val NOTE_BATCH = 64
 private const val MOST_LINES = 6000
 /** 描き始めてから、画面に出るまでのおよその時間。 */
+/** 録画の終わりを、最初の絵へ溶かす時間。 */
+private const val JOINT_NANOS = 500_000_000L
 private const val DISPLAY_DELAY_NANOS = 25_000_000L
 /** 描く間隔の下限。これより細かい画面では、何回かに 1 回だけ描く。 */
 private const val SHORTEST_FRAME_NANOS = 15_000_000L
@@ -71,6 +73,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     private var screen: EGLSurface? = null
     private var recording: EGLSurface? = null
     private var lastRecorded = 0L
+    private var firstRecorded = 0L
     private var caption: Bitmap? = null
     private var isRunning = false
     private var lastFrame = 0L
@@ -138,8 +141,8 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         done.await(RELEASE_WAIT_SECONDS, TimeUnit.SECONDS)
     }
 
-    fun record(take: Take) {
-        handler.post { recordings.request(take, System.nanoTime()) }
+    fun record(take: Take, loop: Loop?) {
+        handler.post { recordings.request(take, loop, System.nanoTime()) }
     }
 
     fun stopRecording() {
@@ -284,11 +287,27 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         val egl = egl ?: return
         val painter = painter ?: return
         painter.paint(light, stage, seconds, (drawn % 97).toFloat())
+        joinLoop(painter)
         recordFrame(egl, painter)
         val screen = screen ?: return
         egl.use(screen)
         painter.copyTo(egl.widthOf(screen), egl.heightOf(screen))
         egl.show(screen)
+    }
+
+    /** くり返す録画では、終わりを最初の絵へ溶かす。画面にも同じ絵を見せる。 */
+    private fun joinLoop(painter: ShowPainter) {
+        val recorder = recordings.recorder?.takeIf { it.loops && recording != null } ?: return
+        val left = recorder.endNanos - stage.nanos
+        if (stage.nanos < recorder.startNanos || left <= 0) return
+        if (lastRecorded == 0L) {
+            painter.keep()
+            firstRecorded = stage.nanos
+        }
+        if (left < JOINT_NANOS) {
+            val share = 1f - left.toFloat() / JOINT_NANOS
+            painter.mixKept(share * share * (3f - 2f * share))
+        }
     }
 
     private fun recordFrame(egl: ShowEgl, painter: ShowPainter) {
@@ -305,7 +324,8 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         egl.use(target)
         egl.setInterval(0)
         painter.copyTo(ShowSize.width, ShowSize.height)
-        egl.setTime(target, nanos - recorder.startNanos)
+        // くり返す時は、絵が音より長くならないように、最初の絵を 0 にする。
+        egl.setTime(target, nanos - if (recorder.loops) firstRecorded else recorder.startNanos)
         egl.show(target)
     }
 

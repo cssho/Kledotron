@@ -130,4 +130,15 @@ class TheoryTest {
         val theory = theoryOf(0, ScaleType.IONIAN).copy(chords = listOf(ChordStep(1, beats = 8), ChordStep(4)))
         assertEquals(listOf(0, 0, 1, 0), listOf(0, 31, 32, 48).map(theory::chordIndexAt))
     }
+
+    @Test
+    fun aLoopHoldsTheProgressionAndEveryRow() {
+        val song = theoryOf(0, ScaleType.IONIAN).copy(chords = listOf(ChordStep(1, beats = 6), ChordStep(4, beats = 2)))
+        assertEquals(32, song.loopSteps)
+        // 打たない段の長さは、数えない。
+        assertEquals(32, song.with(Track.HAT, List(15) { REST }).loopSteps)
+        assertEquals(96, song.with(Track.HAT, List(12) { "x" }).loopSteps)
+        // そろうまでが長すぎる時は、進行だけに合わせる。
+        assertEquals(32, song.with(Track.HAT, List(31) { "x" }).loopSteps)
+    }
 }

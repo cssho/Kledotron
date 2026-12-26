@@ -11,8 +11,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.record.BarGrid
 import io.github.cssho.kledotron.record.Recorder
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** 録画を始めるまでの、最低限の時間。先に作られる音を取りこぼさないようにする。 */
 private const val LEAD_NANOS = 400_000_000L
@@ -24,6 +27,7 @@ private const val PREPARE_NANOS = 700_000_000L
  * AAC の先頭には約 43 ms の無音が入るので、頭から始めると、1 拍目の鳴り始めが欠ける。
  */
 private const val HEAD_NANOS = 50_000_000L
+private const val STEPS_PER_BAR = 16
 private const val LONGEST_SOUND_SECONDS = 600f
 /** テンポが遅くなっても、選んだ長さのこの倍までで止める。 */
 private const val MOST_STRETCH = 1.5f
@@ -35,6 +39,13 @@ enum class Take(@param:StringRes val label: Int, val seconds: Float, val hasPict
     LONG(R.string.take_long, 60f, true),
     SOUND(R.string.take_sound, LONGEST_SOUND_SECONDS, false),
 }
+
+/** 曲の周期 [period] に合わせて、その整数倍の [length] だけ録る(ステップ)。 */
+data class Loop(val period: Int, val length: Int)
+
+/** [take] に一番近い、1 周の長さの倍数(ステップ)。少なくとも 1 周。 */
+fun loopStepsFor(take: Take, loopSteps: Int, stepsPerSecond: Float): Int =
+    loopSteps * (take.seconds * stepsPerSecond / loopSteps).roundToInt().coerceAtLeast(1)
 
 sealed interface Recording {
     data object Idle : Recording
@@ -56,7 +67,7 @@ sealed interface Recording {
 /**
  * 録画を小節に合わせて始め、終わらせる。
  *
- * [state] は画面のスレッドで変わる。関数は、[seconds] を除いて、絵を描くスレッドから呼ぶ。
+ * [state] は画面のスレッドで変わる。関数は、[seconds] と [secondsToStart] を除いて、絵を描くスレッドから呼ぶ。
  */
 class RecordingControl(private val context: Context) {
     var state by mutableStateOf<Recording>(Recording.Idle)
@@ -66,19 +77,31 @@ class RecordingControl(private val context: Context) {
 
     private val main = Handler(Looper.getMainLooper())
     private var waiting: Take? = null
-    private var firstBar: Int? = null
-    private var lastBar: Int? = null
+    private var firstStep: Int? = null
+    private var lastStep: Int? = null
+    private var loopSteps: Int? = null
     private var latestEnd = 0L
+
+    @Volatile
+    private var startNanos = 0L
 
     /** 今の録画。絵を描き込む間だけ持つ。 */
     @Volatile
     var recorder: Recorder? = null
         private set
 
-    fun request(take: Take, nowNanos: Long) {
+    /** @param loop くり返した時につながるように、曲の周期に合わせて録る。null なら [take] に近い長さにする。 */
+    fun request(take: Take, loop: Loop?, nowNanos: Long) {
         if (waiting != null || recorder != null) return
         waiting = take
-        firstBar = if (take.hasPicture && grid.isRunning(nowNanos)) grid.barAfter(nowNanos + PREPARE_NANOS) else null
+        val ready = nowNanos + PREPARE_NANOS
+        loopSteps = loop?.length
+        firstStep = when {
+            !take.hasPicture || !grid.isRunning(nowNanos) -> null
+            loop != null -> grid.loopAfter(ready, nowNanos, NativeEngine.songStep(), loop.period)
+            else -> grid.barAfter(ready) * STEPS_PER_BAR
+        }
+        startNanos = firstStep?.let(::edgeOf) ?: 0
         show(Recording.Waiting)
     }
 
@@ -86,22 +109,25 @@ class RecordingControl(private val context: Context) {
     fun advance(nowNanos: Long, open: (Surface) -> Unit) {
         waiting?.let { take -> startWhenReady(take, nowNanos, open) }
         val recorder = recorder ?: return
-        val end = lastBar
+        val end = lastStep
         // テンポが変わっても、小節の終わりで止まるように、終わりを計算し直す。
         if (end != null && grid.isRunning(nowNanos)) recorder.endNanos = minOf(edgeOf(end), latestEnd)
         if (nowNanos >= recorder.endNanos && recorder.surface == null) finish()
     }
 
     private fun startWhenReady(take: Take, nowNanos: Long, open: (Surface) -> Unit) {
-        val bar = firstBar?.takeIf { grid.isRunning(nowNanos) }
-        val start = if (bar != null) edgeOf(bar) else nowNanos + LEAD_NANOS
+        val first = firstStep?.takeIf { grid.isRunning(nowNanos) }
+        val start = if (first != null) edgeOf(first) else nowNanos + LEAD_NANOS
+        startNanos = start
         if (start - nowNanos > PREPARE_NANOS) return
         waiting = null
-        lastBar = bar?.let { it + grid.barsIn(take.seconds) }
-        val end = lastBar?.let(::edgeOf) ?: (start + (take.seconds * 1e9f).toLong())
-        latestEnd = start + (take.seconds * MOST_STRETCH * 1e9f).toLong()
+        lastStep = first?.let { it + (loopSteps ?: (grid.barsIn(take.seconds) * STEPS_PER_BAR)) }
+        val end = lastStep?.let(::edgeOf) ?: (start + (take.seconds * 1e9f).toLong())
+        latestEnd = start + (maxOf((take.seconds * 1e9f).toLong(), end - start) * MOST_STRETCH).toLong()
+        // 演奏が止まっていると、曲の長さで切れない。
+        val loops = first != null && loopSteps != null
         try {
-            val next = Recorder(context, ShowSize.takeIf { take.hasPicture }, start, end) { result -> main.post { finished(result, take) } }
+            val next = Recorder(context, ShowSize.takeIf { take.hasPicture }, start, end, loops) { result -> main.post { finished(result, take) } }
             next.surface?.let(open)
             recorder = next
             next.start()
@@ -113,7 +139,7 @@ class RecordingControl(private val context: Context) {
         }
     }
 
-    private fun edgeOf(bar: Int) = grid.timeOf(bar) - HEAD_NANOS
+    private fun edgeOf(step: Int) = grid.timeOfStep(step) - HEAD_NANOS
 
     /** 今までの分を保存して終える。まだ始まっていなければ、取りやめる。 */
     fun finish() {
@@ -128,6 +154,9 @@ class RecordingControl(private val context: Context) {
             main.post { if (state is Recording.Running) state = Recording.Saving }
         }
     }
+
+    /** 始まるまでの残り(秒、切り上げ)。どのスレッドから呼んでもよい。 */
+    fun secondsToStart(nowNanos: Long): Int = ceil((startNanos - nowNanos).coerceAtLeast(0) / 1e9).toInt()
 
     /** 動画なら残り、音声なら録った長さ(秒)。どのスレッドから呼んでもよい。 */
     fun seconds(nowNanos: Long): Int {

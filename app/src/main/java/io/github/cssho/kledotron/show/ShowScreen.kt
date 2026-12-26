@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -51,21 +52,27 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.Settings
+import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.coroutines.coroutineContext
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private const val AWAKE_MILLIS = 3_000L
 private const val SECONDS_CHECK_MILLIS = 200L
 private const val ASLEEP_ALPHA = 0.3f
+/** 1 分あたりの拍を、1 秒あたりの 16 分音符に直す。 */
+private const val STEPS_PER_MINUTE_BEAT = 4f / 60f
 
 /** 見せるための全画面の絵。なぞると、XY パッドと同じように音が変わる。 */
 @Composable
 fun ShowScreen(
     sources: SourceRegistry,
     holder: PatchHolder,
+    settings: Settings,
     picture: Picture,
     onPicture: (Picture) -> Unit,
     isPlaying: Boolean,
@@ -133,17 +140,18 @@ fun ShowScreen(
         val controls = @Composable {
             when {
                 recording == Recording.Waiting -> {
-                    ShowButton(R.string.record_waiting) {}
+                    WaitButton(renderer)
                     ShowButton(R.string.record_cancel, onClick = renderer::stopRecording)
                 }
                 recording is Recording.Running -> StopButton(renderer)
                 recording == Recording.Saving -> ShowButton(R.string.record_saving) {}
                 choosesTake -> {
-                    for (take in Take.entries) {
-                        ShowButton(take.label) {
-                            choosesTake = false
-                            renderer.record(take)
-                        }
+                    TakeChoices(holder, settings.loopsVideo) { take, loop ->
+                        choosesTake = false
+                        renderer.record(take, loop)
+                    }
+                    ShowButton(if (settings.loopsVideo) R.string.take_loop_on else R.string.take_loop_off) {
+                        settings.loopVideo(!settings.loopsVideo)
                     }
                     ShowButton(R.string.record_cancel) { choosesTake = false }
                 }
@@ -178,15 +186,45 @@ fun ShowScreen(
     }
 }
 
+/** 録る長さを選ぶ。くり返す時は、曲の 1 周に合わせた長さを見せる。 */
+@Composable
+private fun TakeChoices(holder: PatchHolder, loops: Boolean, onChoose: (Take, Loop?) -> Unit) {
+    val theory = holder.theory
+    // つまみなどでテンポが変わっていることもあるので、今の速さで計算する。
+    val pace = remember { NativeEngine.stepsPerSecond() }.takeIf { it > 0f } ?: (theory.tempo * STEPS_PER_MINUTE_BEAT)
+    val loopSteps = theory.loopSteps
+    val choices = Take.entries.map { take ->
+        take to if (loops && take.hasPicture) Loop(loopSteps, loopStepsFor(take, loopSteps, pace)) else null
+    }
+    // 短い長さは、どれも 1 周になることがある。同じ長さは 1 つだけ見せる。
+    for ((take, loop) in choices.distinctBy { (take, loop) -> loop ?: take }) {
+        // 入と切で数が変わるので、ボタンの中身が入れ替わらないようにする。
+        key(take, loop) {
+            val label = if (loop == null) stringResource(take.label) else stringResource(R.string.take_about, (loop.length / pace).roundToInt())
+            ShowButton(label) { onChoose(take, loop) }
+        }
+    }
+}
+
+/** ループにする時は、曲の頭に戻るまで待つことがあるので、残り時間を見せる。 */
+@Composable
+private fun WaitButton(renderer: ShowRenderer) {
+    val seconds by produceSeconds(renderer.recordings::secondsToStart)
+    ShowButton(if (seconds > 3) stringResource(R.string.record_waiting_seconds, seconds) else stringResource(R.string.record_waiting)) {}
+}
+
+@Composable
+private fun produceSeconds(read: (Long) -> Int) = produceState(read(System.nanoTime())) {
+    while (true) {
+        value = read(System.nanoTime())
+        delay(SECONDS_CHECK_MILLIS)
+    }
+}
+
 /** 動画の残り時間か、録音した長さを見せる。押すと、そこまでを保存する。 */
 @Composable
 private fun StopButton(renderer: ShowRenderer) {
-    val seconds by produceState(renderer.recordings.seconds(System.nanoTime())) {
-        while (true) {
-            value = renderer.recordings.seconds(System.nanoTime())
-            delay(SECONDS_CHECK_MILLIS)
-        }
-    }
+    val seconds by produceSeconds(renderer.recordings::seconds)
     ShowButton(stringResource(R.string.record_stop, seconds / 60, seconds % 60), onClick = renderer::stopRecording)
 }
 

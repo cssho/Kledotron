@@ -18,12 +18,19 @@ import java.nio.ByteBuffer
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.concurrent.thread
+import kotlin.math.roundToLong
 
 private const val CHANNELS = 2
 private const val AUDIO_BIT_RATE = 192_000
 private const val VIDEO_BITS_PER_PIXEL = 0.1f
 /** AAC の圧縮が先頭に足す無音の長さ。MP4 に記録されないので、その分だけ先の音から入れて、絵とそろえる。 */
 private const val AAC_DELAY_FRAMES = 2048
+/** AAC の 1 つのまとまりの長さ。 */
+private const val AAC_BLOCK_FRAMES = 1024
+/** 終わりを、始まりの直前の音へ溶かす長さ。 */
+private const val JOINT_SECONDS = 0.05
+/** 終わりとの差がこれより小さければ、途中で止めたのではないとみなす。 */
+private const val END_TOLERANCE_NANOS = 150_000_000L
 private const val USUAL_SAMPLE_RATE = 48_000
 private const val IDLE_MILLIS = 5L
 private const val WAIT_MICROS = 10_000L
@@ -41,6 +48,7 @@ data class VideoSize(val width: Int, val height: Int, val framesPerSecond: Int)
  * 音と絵の時刻は、どちらも System.nanoTime で受け取り、[startNanos] を 0 秒とする。
  *
  * @param endNanos この時刻で止める。途中で早めてもよい。
+ * @param loops くり返し再生した時に、終わりと始まりがつながるようにする。
  * @param onFinish 結果を受け取る。録画用のスレッドから呼ぶ。
  */
 class Recorder(
@@ -48,6 +56,7 @@ class Recorder(
     private val video: VideoSize?,
     val startNanos: Long,
     @Volatile var endNanos: Long,
+    val loops: Boolean,
     private val onFinish: (Result) -> Unit,
 ) {
     sealed interface Result {
@@ -61,10 +70,18 @@ class Recorder(
 
     private val resolver = context.applicationContext.contentResolver
     private val rate = NativeEngine.sampleRate().takeIf { it > 0 } ?: USUAL_SAMPLE_RATE
-    private val timeline = AudioTimeline(startNanos + AAC_DELAY_FRAMES * 1_000_000_000L / rate, rate)
+    private val jointFrames = (JOINT_SECONDS * rate).toInt()
+    private val joint = if (loops) LoopJoint(jointFrames, AAC_DELAY_FRAMES + AAC_BLOCK_FRAMES, AAC_BLOCK_FRAMES, CHANNELS) else null
+
+    /** つなげる時は、始まりの少し前の音から受け取る。 */
+    private val soundStart = startNanos + (if (loops) -jointFrames else AAC_DELAY_FRAMES) * 1_000_000_000L / rate
+    private val timeline = AudioTimeline(soundStart, rate)
+
+    /** 圧縮に渡したフレーム数。 */
+    private var fed = 0L
 
     private val videoTrack = video?.let { Encoded(videoFormat(it)) }
-    private val audioTrack = Encoded(audioFormat())
+    private val audioTrack = Encoded(audioFormat(), if (loops) AAC_DELAY_FRAMES / AAC_BLOCK_FRAMES else 0, AAC_BLOCK_FRAMES * 1_000_000L / rate)
     private val tracks = listOfNotNull(videoTrack, audioTrack)
 
     /** 絵を描き込む場所。音だけの時はない。 */
@@ -72,6 +89,10 @@ class Recorder(
 
     @Volatile
     private var isFinishing = false
+
+    /** 途中で止めたので、終わりを始まりにつなげない。 */
+    @Volatile
+    private var isCut = false
 
     /** 書き込みが終わったか。失敗した時は、[finish] を待たずに終わる。 */
     @Volatile
@@ -84,7 +105,9 @@ class Recorder(
 
     /** 今までの分で終える。[surface] には、もう描いてはいけない。 */
     fun finish() {
-        endNanos = minOf(endNanos, System.nanoTime())
+        val now = System.nanoTime()
+        if (now < endNanos - END_TOLERANCE_NANOS) isCut = true
+        if (isCut || !loops) endNanos = minOf(endNanos, now)
         isFinishing = true
     }
 
@@ -162,18 +185,36 @@ class Recorder(
         NativeEngine.setRecording(true)
     }
 
+    /**
+     * 音の終わり。くり返す時は、圧縮のまとまりの境目に合わせる。端数があると、溶かし終わる前に切れる。
+     *
+     * 溶かし始める少し前に決めて、途中で動かないようにする。
+     */
+    private fun audioEnd(): Long {
+        if (joint == null || isCut) return endNanos
+        fixedEnd?.let { return it }
+        val blocks = ((timeline.positionOf(endNanos) - jointFrames).toDouble() / AAC_BLOCK_FRAMES).roundToLong()
+        val frames = jointFrames + blocks * AAC_BLOCK_FRAMES
+        val end = timeline.nanosOf(frames)
+        if (timeline.frames + jointFrames + 2 * SAMPLE_BLOCK >= frames) fixedEnd = end
+        return end
+    }
+
+    private var fixedEnd: Long? = null
+
     private fun feedAudio() {
         if (hasEndedAudio) return
         while (true) {
             val frames = NativeEngine.takeSamples(block, time)
             if (frames == 0) break
-            val part = timeline.place(time[0], frames, endNanos)
+            val part = timeline.place(time[0], frames, audioEnd())
             writeSilence(part.silence)
             writeAudio(block, part.from, part.count)
         }
-        writeSilence(timeline.missingAt(System.nanoTime(), endNanos))
-        if (timeline.isOver(endNanos)) {
+        writeSilence(timeline.missingAt(System.nanoTime(), audioEnd()))
+        if (timeline.isOver(audioEnd())) {
             hasEndedAudio = true
+            closeLoop()
             putAudio(block, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         }
     }
@@ -182,13 +223,27 @@ class Recorder(
         var left = frames
         while (left > 0) {
             val count = minOf(left, SAMPLE_BLOCK)
+            silence.fill(0)
             writeAudio(silence, 0, count)
             left -= count
         }
     }
 
     private fun writeAudio(samples: ShortArray, from: Int, count: Int) {
-        if (count > 0) putAudio(samples, from, count, 0)
+        if (count == 0) return
+        val end = if (isCut) Long.MAX_VALUE else timeline.positionOf(audioEnd())
+        val dropped = joint?.pass(samples, from, count, timeline.frames, end) ?: 0
+        timeline.frames += count
+        if (count > dropped) putAudio(samples, from + dropped, count - dropped, 0)
+    }
+
+    /** 圧縮が先頭に足す無音を捨て、絵と同じ長さで切る。無音が残ると、くり返すたびに音が途切れる。 */
+    private fun closeLoop() {
+        val joint = joint ?: return
+        // 始まりの前の 1 つは、再生されないまとまりになる。
+        audioTrack.mostBlocks = ((fed + AAC_BLOCK_FRAMES / 2) / AAC_BLOCK_FRAMES).toInt()
+        val frames = joint.tail.size / CHANNELS
+        for (from in 0 until frames step SAMPLE_BLOCK) putAudio(joint.tail, from, minOf(SAMPLE_BLOCK, frames - from), 0)
     }
 
     private fun putAudio(samples: ShortArray, from: Int, count: Int, flags: Int) {
@@ -203,8 +258,8 @@ class Recorder(
         }
         val bytes = count * CHANNELS * Short.SIZE_BYTES
         checkNotNull(codec.getInputBuffer(index)).asShortBuffer().put(samples, from * CHANNELS, count * CHANNELS)
-        codec.queueInputBuffer(index, 0, bytes, timeline.frames * 1_000_000L / rate, flags)
-        timeline.frames += count
+        codec.queueInputBuffer(index, 0, bytes, fed * 1_000_000L / rate, flags)
+        fed += count
     }
 
     private fun createFile(): Uri? {
@@ -251,11 +306,21 @@ class Recorder(
 }
 
 /** 片方の圧縮の、出てきたデータを順に受け取る。もう片方の準備ができるまでは、ためておく。 */
-private class Encoded(wanted: MediaFormat) {
+/**
+ * @param dropped 先頭から捨てる、圧縮されたまとまりの数。
+ *
+ * 捨てた時は、残りの 1 つめを 0 より前の時刻にする。再生はされないが、次のまとまりを正しく戻すのに要る。
+ */
+private class Encoded(wanted: MediaFormat, private val dropped: Int = 0, private val blockMicros: Long = 0) {
     val codec: MediaCodec = MediaCodec.createEncoderByType(checkNotNull(wanted.getString(MediaFormat.KEY_MIME)))
     var format: MediaFormat? = null
         private set
     var index = -1
+
+    /** 捨てた後に書く数の上限。 */
+    var mostBlocks = Int.MAX_VALUE
+    private var blocks = 0
+    private var firstMicros = 0L
     var isOver = false
         private set
 
@@ -277,11 +342,16 @@ private class Encoded(wanted: MediaFormat) {
             if (at < 0) return
             // 設定のデータは format に入っているので、書かない。
             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                val source = checkNotNull(codec.getOutputBuffer(at))
-                source.position(info.offset).limit(info.offset + info.size)
-                val copy = ByteBuffer.allocateDirect(info.size).put(source)
-                copy.flip()
-                waiting += copy to MediaCodec.BufferInfo().also { it.set(0, info.size, info.presentationTimeUs, info.flags) }
+                val block = blocks++ - dropped
+                if (block == 0 && dropped > 0) firstMicros = info.presentationTimeUs + blockMicros
+                if (block in 0 until mostBlocks) {
+                    val source = checkNotNull(codec.getOutputBuffer(at))
+                    source.position(info.offset).limit(info.offset + info.size)
+                    val copy = ByteBuffer.allocateDirect(info.size).put(source)
+                    copy.flip()
+                    val micros = info.presentationTimeUs - firstMicros
+                    waiting += copy to MediaCodec.BufferInfo().also { it.set(0, info.size, micros, info.flags) }
+                }
             }
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) hasEnded = true
             codec.releaseOutputBuffer(at, false)

@@ -102,6 +102,7 @@ fun MainScreen(
         ShowScreen(
             sources,
             patchHolder,
+            settings,
             picture,
             onPicture = { picture = it },
             isPlaying,

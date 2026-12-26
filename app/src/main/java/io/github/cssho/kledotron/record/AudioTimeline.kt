@@ -42,5 +42,8 @@ class AudioTimeline(private val startNanos: Long, private val rate: Int) {
 
     fun isOver(endNanos: Long) = frames >= positionOf(endNanos)
 
-    private fun positionOf(nanos: Long) = Math.floorDiv((nanos - startNanos) * rate, 1_000_000_000L)
+    /** [positionOf] が [frame] になる、最初の時刻。 */
+    fun nanosOf(frame: Long) = startNanos - Math.floorDiv(-frame * 1_000_000_000L, rate.toLong())
+
+    fun positionOf(nanos: Long) = Math.floorDiv((nanos - startNanos) * rate, 1_000_000_000L)
 }

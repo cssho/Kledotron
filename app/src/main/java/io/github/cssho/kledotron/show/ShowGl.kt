@@ -168,6 +168,8 @@ class ShowPainter(private val width: Int, private val height: Int) {
     private val near = List(2) { Image(width / 4, height / 4, isDeep) }
     private val far = List(2) { Image(width / 12, height / 12, isDeep) }
     private val result = Image(width, height, isDeep = false)
+    private val still = Program(FULL_VERTEX, CAPTION_FRAGMENT)
+    private val kept = Image(width, height, isDeep = false)
 
     private val caption = IntArray(1)
     private var captionWidth = 0
@@ -293,6 +295,27 @@ class ShowPainter(private val width: Int, private val height: Int) {
     }
 
     private fun fill() = glDrawArrays(GL_TRIANGLES, 0, 3)
+
+    /** 今の絵を取っておく。 */
+    fun keep() {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, result.frame)
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, kept.frame)
+        glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST)
+    }
+
+    /** 取っておいた絵を、[share] の割合で今の絵に重ねる。 */
+    fun mixKept(share: Float) {
+        glBindFramebuffer(GL_FRAMEBUFFER, result.frame)
+        glViewport(0, 0, width, height)
+        glEnable(GL_BLEND)
+        glBlendEquation(GL_FUNC_ADD)
+        glBlendColor(0f, 0f, 0f, share)
+        glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA)
+        still.use()
+        still.set("image", 0, kept)
+        fill()
+        glDisable(GL_BLEND)
+    }
 
     /** できた絵を、今の描く場所いっぱいに写す。 */
     fun copyTo(targetWidth: Int, targetHeight: Int) {
