@@ -1,0 +1,119 @@
+package io.github.cssho.kledotron.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LongState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.Settings
+import io.github.cssho.kledotron.audio.NativeEngine
+import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.ScaleType
+import io.github.cssho.kledotron.patch.TEMPOS
+import io.github.cssho.kledotron.patch.rootName
+import kotlin.math.roundToInt
+
+/** 曲の骨組み(キー、進行、リズム)を編集する画面。 */
+@Composable
+fun DetailScreen(
+    holder: PatchHolder,
+    settings: Settings,
+    isPlaying: Boolean,
+    frame: LongState,
+    isWide: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val songStep = remember(isPlaying) {
+        derivedStateOf {
+            frame.longValue
+            if (isPlaying) NativeEngine.songStep() else null
+        }
+    }
+    val harmony = @Composable {
+        KeyEditor(holder)
+        ProgressionEditor(holder, settings, songStep)
+    }
+    val rhythm = @Composable { RhythmEditor(holder, songStep) }
+    if (isWide) {
+        Row(modifier, Arrangement.spacedBy(24.dp)) {
+            ScrollingColumn(Modifier.weight(1f)) { harmony() }
+            ScrollingColumn(Modifier.weight(1f)) { rhythm() }
+        }
+    } else {
+        ScrollingColumn(modifier) {
+            harmony()
+            rhythm()
+        }
+    }
+}
+
+@Composable
+private fun ScrollingColumn(modifier: Modifier, content: @Composable () -> Unit) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(24.dp)) { content() }
+}
+
+@Composable
+private fun KeyEditor(holder: PatchHolder) {
+    val theory = holder.theory
+    EditorSection(stringResource(R.string.theory_key)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            Picker(
+                stringResource(R.string.key_root),
+                theory.root,
+                (0..11).toList(),
+                { rootName(it, theory.scale) },
+                { root -> holder.editTheory { it.copy(root = root) } },
+                Modifier.weight(1f),
+            )
+            Picker(
+                stringResource(R.string.key_scale),
+                theory.scale,
+                ScaleType.entries,
+                { stringResource(it.label) },
+                { scale -> holder.editTheory { it.copy(scale = scale) } },
+                Modifier.weight(2f),
+            )
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            Stepper(
+                stringResource(R.string.key_tempo),
+                theory.tempo.roundToInt(),
+                TEMPOS,
+                { tempo -> holder.editTheory { it.copy(tempo = tempo.toFloat()) } },
+                Modifier.weight(1f),
+            )
+            Picker(
+                stringResource(R.string.key_melody),
+                theory.isFullMelody,
+                listOf(false, true),
+                { stringResource(if (it) R.string.melody_scale else R.string.melody_safe) },
+                { isFull -> holder.editTheory { it.copy(isFullMelody = isFull) } },
+                Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@get:StringRes
+private val ScaleType.label
+    get() = when (this) {
+        ScaleType.IONIAN -> R.string.scale_ionian
+        ScaleType.DORIAN -> R.string.scale_dorian
+        ScaleType.PHRYGIAN -> R.string.scale_phrygian
+        ScaleType.LYDIAN -> R.string.scale_lydian
+        ScaleType.MIXOLYDIAN -> R.string.scale_mixolydian
+        ScaleType.AEOLIAN -> R.string.scale_aeolian
+        ScaleType.HARMONIC_MINOR -> R.string.scale_harmonic_minor
+        ScaleType.MELODIC_MINOR -> R.string.scale_melodic_minor
+    }

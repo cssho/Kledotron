@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
@@ -76,6 +77,7 @@ private const val QUIET_PORT = 0.22f
 private enum class Page(@param:StringRes val label: Int) {
     PLAY(R.string.tab_play),
     CONNECT(R.string.tab_connect),
+    DETAIL(R.string.tab_detail),
 }
 
 @Composable
@@ -84,6 +86,7 @@ fun MainScreen(
     hasError: Boolean,
     sources: SourceRegistry,
     patchHolder: PatchHolder,
+    settings: Settings,
     onToggle: () -> Unit,
     onEnableWifiScan: () -> Unit,
 ) {
@@ -136,6 +139,7 @@ fun MainScreen(
                     isWide,
                     Modifier.weight(1f),
                 )
+                Page.DETAIL -> DetailScreen(patchHolder, settings, isPlaying, frame, isWide, Modifier.weight(1f))
             }
         }
     }

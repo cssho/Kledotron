@@ -7,6 +7,7 @@
 
     <string name="tab_play">プレイ</string>
     <string name="tab_connect">つなぐ</string>
+    <string name="tab_detail">詳細</string>
 
     <string name="connect_from">「%1$s」のつなぎ先</string>
     <string name="connect_hint">つなぎ先をタップすると、つながります。</string>
@@ -28,6 +29,50 @@
     <string name="section_drums">打楽器</string>
     <string name="section_global">全体</string>
     <string name="section_with_count">%1$s %2$d</string>
+
+    <string name="less">%1$sを減らす</string>
+    <string name="more">%1$sを増やす</string>
+    <string name="theory_key">キー</string>
+    <string name="key_root">ルート</string>
+    <string name="key_scale">スケール</string>
+    <string name="key_tempo">テンポ</string>
+    <string name="key_melody">メロディの音</string>
+    <string name="melody_safe">合いやすい 5 音</string>
+    <string name="melody_scale">スケール全部</string>
+    <string name="scale_ionian">メジャー(イオニア)</string>
+    <string name="scale_dorian">ドリア</string>
+    <string name="scale_phrygian">フリギア</string>
+    <string name="scale_lydian">リディア</string>
+    <string name="scale_mixolydian">ミクソリディア</string>
+    <string name="scale_aeolian">マイナー(エオリア)</string>
+    <string name="scale_harmonic_minor">和声的短音階</string>
+    <string name="scale_melodic_minor">旋律的短音階</string>
+    <string name="theory_progression">コード進行</string>
+    <plurals name="bars">
+        <item quantity="other">%1$d 小節</item>
+    </plurals>
+    <string name="chord_earlier">前へ</string>
+    <string name="chord_later">後ろへ</string>
+    <string name="chord_add">追加</string>
+    <string name="chord_remove">削除</string>
+    <string name="chord_triad">3 和音</string>
+    <string name="chord_seventh">7th</string>
+    <string name="chord_ninth">9th</string>
+    <string name="chord_bars">長さ(小節)</string>
+    <string name="chord_outside">スケール外も使う</string>
+    <string name="chord_shift">半音ずらす</string>
+    <string name="theory_rhythm">リズム</string>
+    <string name="rhythm_length">長さ</string>
+    <string name="rhythm_hits">打つ数</string>
+    <string name="rhythm_rotation">ずらし</string>
+    <string name="rhythm_step">%1$d ステップ目、%2$s</string>
+    <string name="step_rest">休み</string>
+    <string name="step_soft">弱い</string>
+    <string name="step_normal">鳴らす</string>
+    <string name="step_strong">強い</string>
+    <string name="track_kick">キック</string>
+    <string name="track_snare">スネア</string>
+    <string name="track_hat">ハイハット</string>
 
     <string name="patch_modified">変更あり</string>
     <string name="patch_choose">パッチを選ぶ</string>
