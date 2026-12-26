@@ -8,21 +8,52 @@ class Stage {
     var flow = 0f
     /** 小節の中での位置(0 以上 16 未満)。 */
     var bar = 0f
+
+    /** 使える環境のソースの、今の値(0〜1)と、値が変わったばかりの勢い(0〜1)。先頭の [senses] 個だけを使う。 */
+    val senseValues = FloatArray(MOST_SENSES)
+    val senseStirs = FloatArray(MOST_SENSES)
+    var senses = 0
     /** 環境のソースが動いている強さ(0〜1)。 */
     var environment = 0f
+    /** まわりの明るさ(0〜1)。 */
+    var ambientLight = 0f
+    /** 手などが近づいている強さ(0〜1)。 */
+    var near = 0f
+    /** 奥から流れてくる点の進み。端末が忙しいほど速く進む。[warpSpeed] は今の速さ(1 が普段)。 */
+    var warp = 0f
+    var warpSpeed = 1f
+
     /** 端末の傾き(-1〜+1)。 */
     var tiltSide = 0f
     var tiltForward = 0f
+    /** 端末を振った強さ(0〜1)。止めるとゆっくり消える。 */
+    var shake = 0f
+    /** 端末を回した強さ(0〜1)と、それで絵が回った角度。 */
+    var spin = 0f
+    var turn = 0f
     var touchX = 0f
     var touchY = 0f
     /** 指が触れている強さ(0〜1)。離すとゆっくり消える。 */
     var touch = 0f
+
+    /** 接続を通して、音がどれだけ動かされているか(-1〜+1)。 */
+    var padBrightness = 0f
+    var arpBrightness = 0f
+    var reverb = 0f
+    /** 音色の「雨」の量(0〜1)と、雨足の強まり(-1〜+1)。 */
+    var rain = 0f
+    var rainForce = 0f
+
     /** 演奏の色。パッチごとに違う。 */
     var tint = Tint.White
     /** [tint] から少しずらした色。高い音や奥の光に使う。 */
     var second = Tint.White
     /** 音の光が動くか。動かない時は、その場で明るさだけが変わる。 */
     var isMoving = true
+
+    companion object {
+        const val MOST_SENSES = 16
+    }
 }
 
 /** ショー画面の絵。 */

@@ -8,36 +8,71 @@ import kotlin.math.sin
 private const val TAU = (2 * PI).toFloat()
 private const val RING_POINTS = 144
 private const val RING_RADIUS = 0.19f
-private const val STARS = 70
+private const val STARS = 130
+private const val RAYS = 96
+private const val CROWN_BARS = 72
+private const val CROWN_RADIUS = 0.45f
+private const val SPARKS = 48
 private const val KICK_TRAIL = 0.22f
+/** 一番傾けた時の、盤の角度(ラジアン)。 */
+private const val MOST_TILT = 0.8f
 private const val FRAME_SECONDS = 1f / 60
 
 /** 中心の輪のまわりを、音の粒が回る。 */
 class OrbitScene : Scene {
     private var centerX = 0f
     private var centerY = 0f
+    private var zoom = 1f
+    private var turn = 0f
+    private var sideSin = 0f
+    private var sideCos = 1f
+    private var forwardSin = 0f
+    private var forwardCos = 1f
+    private var bump = 0f
 
     override fun draw(light: Light, state: ShowState, stage: Stage) {
-        centerX = stage.tiltSide * 0.06f
-        centerY = 0.04f + stage.tiltForward * 0.05f
+        look(state, stage)
+        rain(light, stage)
         stars(light, stage)
         currents(light, stage)
+        crown(light, stage)
+        rays(light, state, stage)
         kicks(light, state, stage)
         ring(light, state, stage)
         notes(light, state, stage)
         snares(light, state, stage)
         hats(light, state, stage)
+        sparks(light, stage)
         finger(light, state, stage)
     }
 
-    /** 奥から手前へ、ゆっくり流れる点。環境が動くほど速く、明るい。 */
+    /** 端末の傾きで盤を立体的に傾け、手を近づけると引き寄せ、キックでわずかにふくらませる。 */
+    private fun look(state: ShowState, stage: Stage) {
+        bump = 0f
+        state.each(Voice.KICK, stage.nanos, 0.6f) { strike, age -> bump += strike.velocity * exp(-age * 9f) }
+        bump = bump.coerceAtMost(1f)
+        centerX = stage.tiltSide * 0.08f
+        centerY = 0.04f + stage.tiltForward * 0.07f
+        zoom = (1f + if (stage.isMoving) 0.035f * bump else 0f) * (1f - 0.3f * stage.near)
+        turn = stage.turn
+        sideSin = sin(stage.tiltSide * MOST_TILT)
+        sideCos = cos(stage.tiltSide * MOST_TILT)
+        forwardSin = sin(stage.tiltForward * MOST_TILT)
+        forwardCos = cos(stage.tiltForward * MOST_TILT)
+    }
+
+    /** 奥から手前へ流れる点。端末が忙しいほど速く、長い筋になる。 */
     private fun stars(light: Light, stage: Stage) {
         for (i in 0 until STARS) {
-            val depth = (scatter(i, 0.754878f) + stage.flow * 0.03f).mod(1f)
+            val depth = (scatter(i, 0.754878f) + stage.warp * 0.03f).mod(1f)
             val angle = scatter(i, 0.569840f) * TAU
             val radius = 0.12f + depth * depth * 1.25f
             val strength = (0.1f + 0.5f * stage.environment) * depth
-            light.dot(x(angle, radius), y(angle, radius), 0.0012f + 0.0016f * depth, Tint.Environment, strength)
+            val tail = (radius - 0.02f * (stage.warpSpeed - 1f) * depth).coerceAtLeast(0f)
+            light.line(
+                x(angle, tail), y(angle, tail), x(angle, radius), y(angle, radius),
+                0.0012f + 0.0018f * depth, Tint.Environment, strength * 0.2f, strength * 1.3f, trail = 0.3f,
+            )
         }
     }
 
@@ -48,17 +83,79 @@ class OrbitScene : Scene {
             val speed = (if (i % 2 == 0) 0.11f else -0.08f) * (1f + i * 0.2f)
             val start = stage.flow * speed + i * 1.9f
             val sweep = 0.5f + 1.3f * stage.environment
-            arc(light, radius, start, sweep, 0.0016f, Tint.Environment, 0.12f + 0.5f * stage.environment)
-            arc(light, radius, start + PI.toFloat(), sweep, 0.0016f, Tint.Environment, 0.12f + 0.5f * stage.environment)
+            val strength = 0.15f + 0.6f * stage.environment
+            for (side in 0 until 2) {
+                arc(light, radius, start + side * PI.toFloat(), sweep, 0.002f, Tint.Environment, strength, trail = 0.12f)
+            }
+        }
+    }
+
+    /** 環境のソース 1 つずつが、輪を囲む山になる。値で伸び、変わった瞬間に外へ光を放つ。左右は対称。 */
+    private fun crown(light: Light, stage: Stage) {
+        if (stage.senses == 0) return
+        val width = PI.toFloat() / stage.senses
+        for (i in 0 until CROWN_BARS) {
+            val place = (i + 0.5f) / CROWN_BARS * PI.toFloat()
+            var height = 0f
+            var stir = 0f
+            for (s in 0 until stage.senses) {
+                val away = (place - (s + 0.5f) * width) / (width * 0.42f)
+                val share = exp(-away * away)
+                height += stage.senseValues[s] * share
+                stir += stage.senseStirs[s] * share
+            }
+            val ripple = 0.75f + 0.25f * sin(stage.flow * 2.2f + i * 0.9f)
+            val outer = CROWN_RADIUS + 0.012f + (0.13f * height + 0.16f * stir) * ripple
+            val strength = (0.22f + 0.6f * height + 1.1f * stir).coerceAtMost(1.6f)
+            val tint = Tint.Environment.toward(Tint.White, 0.5f * stir.coerceAtMost(1f))
+            for (side in -1..1 step 2) {
+                val angle = PI.toFloat() / 2 + side * place
+                light.line(
+                    x(angle, CROWN_RADIUS), y(angle, CROWN_RADIUS), x(angle, outer), y(angle, outer),
+                    0.0024f, tint, strength, strength * 0.35f, trail = 0.5f,
+                )
+            }
+        }
+    }
+
+    /** 輪から外へ伸びる光線。和音の形に合わせて長さが変わり、キックで伸びる。 */
+    private fun rays(light: Light, state: ShowState, stage: Stage) {
+        val level = state.padLevel * (0.8f + 0.4f * stage.padBrightness) + 0.5f * bump
+        if (level <= 0.01f) return
+        val slow = state.root / 12f * TAU + stage.flow * 0.07f
+        for (i in 0 until RAYS) {
+            val angle = i * TAU / RAYS
+            var swell = 0f
+            for (interval in 3 until 12) swell += state.chord[interval] * cos(angle * interval + stage.flow * 0.5f)
+            val length = (0.1f + 0.05f * swell + 0.1f * bump) * (0.6f + 0.8f * scatter(i, 0.618034f)) * level
+            val inner = RING_RADIUS * 1.12f
+            light.line(
+                x(angle + slow, inner), y(angle + slow, inner), x(angle + slow, inner + length), y(angle + slow, inner + length),
+                0.0018f, stage.tint.toward(stage.second, scatter(i, 0.754878f)), 0.55f * level, 0f, trail = 0.6f,
+            )
+        }
+    }
+
+    /** 端末を振ると、輪から指の色の火花が飛び散る。 */
+    private fun sparks(light: Light, stage: Stage) {
+        if (stage.shake < 0.05f) return
+        for (i in 0 until SPARKS) {
+            val phase = (stage.flow * 1.5f + scatter(i, 0.754878f)).mod(1f)
+            val angle = scatter(i, 0.569840f) * TAU + phase * 0.5f
+            val radius = RING_RADIUS + (0.25f + 0.45f * scatter(i, 0.618034f)) * phase
+            val strength = stage.shake * (1f - phase) * 1.3f
+            light.line(
+                x(angle, radius), y(angle, radius), x(angle, radius + 0.03f), y(angle, radius + 0.03f),
+                0.0024f, Tint.User, strength * 0.3f, strength,
+            )
         }
     }
 
     /** 和音の形をした輪。山の数が、一番低い音からの音程になる。 */
     private fun ring(light: Light, state: ShowState, stage: Stage) {
-        var bump = 0f
-        state.each(Voice.KICK, stage.nanos, 0.6f) { strike, age -> bump += strike.velocity * exp(-age * 9f) }
-        val base = RING_RADIUS * (1f + 0.14f * bump.coerceAtMost(1f))
-        val level = 0.12f + 0.88f * state.padLevel
+        val base = RING_RADIUS * (1f + 0.14f * bump)
+        val level = (0.12f + 0.88f * state.padLevel) * (1f + 0.4f * stage.padBrightness)
+        val width = 0.0028f * (1f + 0.6f * stage.padBrightness)
         for (layer in 0 until 4) {
             val swing = stage.flow * 0.5f + layer * 0.5f
             val scale = 1f + (layer - 1) * 0.13f
@@ -73,10 +170,11 @@ class OrbitScene : Scene {
                 for (interval in 3 until 12) {
                     swell += state.chord[interval] * cos(angle * interval + swing)
                 }
-                val radius = base * scale * (1f + swell * 0.075f * (0.4f + 0.6f * state.padLevel))
+                val tremble = 0.07f * stage.shake * sin(angle * 17 + stage.flow * 40f)
+                val radius = base * scale * (1f + swell * 0.085f * (0.4f + 0.6f * state.padLevel) + tremble)
                 val nowX = x(angle + turn, radius)
                 val nowY = y(angle + turn, radius)
-                if (i > 0) light.line(beforeX, beforeY, nowX, nowY, 0.0022f, tint, strength)
+                if (i > 0) light.line(beforeX, beforeY, nowX, nowY, width, tint, strength)
                 beforeX = nowX
                 beforeY = nowY
             }
@@ -99,8 +197,11 @@ class OrbitScene : Scene {
             val tint = color.toward(Tint.White, 0.25f + 0.6f * flash)
             light.line(
                 x(fromAngle, fromRadius), y(fromAngle, fromRadius), x(angle, radius), y(angle, radius),
-                0.0022f + 0.0026f * strength + 0.006f * flash, tint, fade * (0.9f + 1.6f * flash),
+                (0.0026f + 0.0034f * strength + 0.008f * flash) * (1f + 0.5f * stage.arpBrightness),
+                tint, fade * (1.1f + 1.8f * flash),
             )
+            // 鳴った所から散る火花。くり返しの薄い音には付けない。
+            if (age < 0.45f && strength > 0.6f) burst(light, angle, radius, age, strike.seed, color, fade, stage)
             // 飛び出した跡。
             if (age < 0.4f) {
                 val spoke = fade * exp(-age * 9f)
@@ -111,11 +212,31 @@ class OrbitScene : Scene {
             }
         }
 
+    private fun burst(
+        light: Light,
+        angle: Float,
+        radius: Float,
+        age: Float,
+        seed: Float,
+        tint: Tint,
+        strength: Float,
+        stage: Stage,
+    ) {
+        val out = if (stage.isMoving) 0.12f * (1f - exp(-age * 8f)) else 0.04f
+        val fromX = x(angle, radius)
+        val fromY = y(angle, radius)
+        for (i in 0 until 7) {
+            val way = (i + seed) * TAU / 7
+            val reach = out * (0.5f + 0.5f * scatter(i, 0.754878f))
+            light.dot(fromX + cos(way) * reach, fromY + sin(way) * reach, 0.0022f, tint, strength * exp(-age * 7f) * 1.5f)
+        }
+    }
+
     private fun kicks(light: Light, state: ShowState, stage: Stage) =
         state.each(Voice.KICK, stage.nanos, 1.1f) { strike, age ->
             val radius = if (stage.isMoving) RING_RADIUS + 0.75f * (1f - exp(-age * 2.6f)) else 0.42f
-            val strength = strike.velocity * exp(-age * 3.6f) * 0.8f
-            circle(light, radius, 0.0026f, stage.tint, strength, KICK_TRAIL)
+            val strength = strike.velocity * exp(-age * 3.2f) * 1.1f
+            circle(light, radius, 0.0036f, stage.tint, strength, KICK_TRAIL)
             circle(light, radius * 0.95f, 0.0016f, stage.second, strength * 0.4f, KICK_TRAIL)
         }
 
@@ -126,15 +247,18 @@ class OrbitScene : Scene {
             val strength = strike.velocity * exp(-age * 6f)
             val tint = stage.tint.toward(Tint.White, 0.6f)
             for (side in 0 until 2) {
-                arc(light, 0.56f + moved * 0.12f, start + side * TAU / 2, 0.9f + moved, 0.003f, tint, strength)
+                for (layer in 0 until 3) {
+                    val radius = 0.5f + layer * 0.035f + moved * (0.12f + 0.1f * layer)
+                    arc(light, radius, start + side * TAU / 2 - layer * 0.12f, 1f + moved, 0.0034f, tint, strength * (1f - 0.28f * layer))
+                }
             }
         }
 
     private fun hats(light: Light, state: ShowState, stage: Stage) =
         state.each(Voice.HAT, stage.nanos, 0.35f) { strike, age ->
             val moved = if (stage.isMoving) age else 0f
-            val strength = strike.velocity * exp(-age * 11f) * 0.9f
-            for (i in 0 until 4) {
+            val strength = strike.velocity * exp(-age * 11f) * 1.2f
+            for (i in 0 until 8) {
                 val angle = (strike.seed + scatter(i, 0.754878f)) * TAU
                 val inner = 0.33f + 0.2f * scatter(i, strike.seed) + moved * 0.25f
                 light.line(
@@ -182,8 +306,16 @@ class OrbitScene : Scene {
         polyline(light, radius, 0f, TAU, 96, width, tint, strength, isTapered = false, trail)
 
     /** 両端が薄れる弧。 */
-    private fun arc(light: Light, radius: Float, start: Float, sweep: Float, width: Float, tint: Tint, strength: Float) =
-        polyline(light, radius, start, sweep, 20, width, tint, strength, isTapered = true)
+    private fun arc(
+        light: Light,
+        radius: Float,
+        start: Float,
+        sweep: Float,
+        width: Float,
+        tint: Tint,
+        strength: Float,
+        trail: Float = 1f,
+    ) = polyline(light, radius, start, sweep, 20, width, tint, strength, isTapered = true, trail)
 
     private fun polyline(
         light: Light,
@@ -205,9 +337,19 @@ class OrbitScene : Scene {
         }
     }
 
-    private fun x(angle: Float, radius: Float) = centerX + cos(angle) * radius
+    private fun x(angle: Float, radius: Float): Float {
+        val across = cos(angle + turn) * radius * zoom
+        return centerX + across * sideCos * nearness(across, sin(angle + turn) * radius * zoom)
+    }
 
-    private fun y(angle: Float, radius: Float) = centerY + sin(angle) * radius
+    private fun y(angle: Float, radius: Float): Float {
+        val up = sin(angle + turn) * radius * zoom
+        return centerY + up * forwardCos * nearness(cos(angle + turn) * radius * zoom, up)
+    }
+
+    /** 傾けた盤の、手前にある所を大きく、奥にある所を小さくする。 */
+    private fun nearness(across: Float, up: Float) =
+        1f / (1f + 0.8f * (across * sideSin + up * forwardSin)).coerceAtLeast(0.4f)
 }
 
 /** [index] ごとに、0〜1 にむらなく散らばる値。 */

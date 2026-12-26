@@ -12,6 +12,9 @@ import android.opengl.GLUtils
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
 
 private const val EGL_RECORDABLE_ANDROID = 0x3142
 private const val GL_HALF_FLOAT_COLORS = "GL_EXT_color_buffer_half_float"
@@ -103,6 +106,8 @@ private class Program(vertex: String, fragment: String) {
     fun set(name: String, value: Float) = glUniform1f(place(name), value)
 
     fun set(name: String, x: Float, y: Float) = glUniform2f(place(name), x, y)
+
+    fun set(name: String, x: Float, y: Float, z: Float) = glUniform3f(place(name), x, y, z)
 
     fun set(name: String, unit: Int, image: Image) = set(name, unit, image.texture)
 
@@ -222,7 +227,7 @@ class ShowPainter(private val width: Int, private val height: Int) {
     }
 
     /** @param seconds 前に描いてからの時間。残像の弱まり方に使う。 */
-    fun paint(light: Light, seconds: Float, seed: Float) {
+    fun paint(light: Light, stage: Stage, seconds: Float, seed: Float) {
         lines.target()
         glClearColor(0f, 0f, 0f, 0f)
         glClear(GL_COLOR_BUFFER_BIT)
@@ -243,8 +248,11 @@ class ShowPainter(private val width: Int, private val height: Int) {
         fade.use()
         fade.set("before", 0, trail)
         fade.set("now", 1, lines)
-        fade.set("decay", kotlin.math.exp(-seconds * TRAIL_FADE))
-        fade.set("spread", 1f - seconds * TRAIL_SPREAD)
+        fade.set("decay", exp(-seconds * (TRAIL_FADE - TRAIL_REVERB * stage.reverb)))
+        val pull = if (stage.isMoving) seconds else 0f
+        fade.set("spread", 1f - pull * TRAIL_SPREAD)
+        val swirl = pull * (TRAIL_SWIRL + 1.2f * stage.spin)
+        fade.set("swirl", cos(swirl), sin(swirl))
         fill()
         trail = nextTrail.also { nextTrail = trail }
 
@@ -259,6 +267,15 @@ class ShowPainter(private val width: Int, private val height: Int) {
         compose.set("near", 2, near[1])
         compose.set("far", 3, far[1])
         compose.set("seed", seed)
+        val glow = GLOW * (0.5f + 0.35f * stage.padBrightness)
+        val sky = GLOW * stage.ambientLight * 0.6f
+        val cyan = Tint.Environment
+        compose.set(
+            "glow",
+            stage.tint.red * glow + cyan.red * sky,
+            stage.tint.green * glow + cyan.green * sky,
+            stage.tint.blue * glow + cyan.blue * sky,
+        )
         fill()
         writeCaption()
     }
@@ -285,8 +302,12 @@ class ShowPainter(private val width: Int, private val height: Int) {
     }
 
     private companion object {
-        const val TRAIL_FADE = 4.2f
-        const val TRAIL_SPREAD = 0.05f
+        const val TRAIL_FADE = 3f
+        /** 残響が深いほど、残像を長くする。 */
+        const val TRAIL_REVERB = 1.3f
+        const val TRAIL_SPREAD = 0.16f
+        const val TRAIL_SWIRL = 0.14f
+        const val GLOW = 0.1f
         /** 投稿アプリの説明文に隠れにくい高さにする(px)。 */
         const val CAPTION_LEFT = 90f
         const val CAPTION_BOTTOM = 380f

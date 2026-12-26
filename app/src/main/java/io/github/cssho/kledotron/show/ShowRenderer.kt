@@ -11,6 +11,9 @@ import android.util.Log
 import android.view.Choreographer
 import android.view.Surface
 import io.github.cssho.kledotron.audio.NativeEngine
+import io.github.cssho.kledotron.patch.Destination
+import io.github.cssho.kledotron.patch.Route
+import io.github.cssho.kledotron.patch.movementsInto
 import io.github.cssho.kledotron.record.Recorder
 import io.github.cssho.kledotron.record.VideoSize
 import io.github.cssho.kledotron.source.Availability
@@ -19,8 +22,10 @@ import io.github.cssho.kledotron.source.SourceRegistry
 import io.github.cssho.kledotron.ui.BarClock
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.max
 
 private const val NOTE_BATCH = 64
 private const val MOST_LINES = 6000
@@ -31,6 +36,12 @@ private const val SHORTEST_FRAME_NANOS = 15_000_000L
 /** 録画を始めるまでの、最低限の時間。先に作られる音を取りこぼさないようにする。 */
 private const val RECORD_LEAD_NANOS = 400_000_000L
 private const val RELEASE_WAIT_SECONDS = 2L
+/** 環境の値が変わった時の、光の強さと消える速さ。 */
+private const val STIR_GAIN = 5f
+private const val STIR_FADE = 1.6f
+private const val WARP_GAIN = 7f
+private const val SPIN_GAIN = 5f
+private const val TAU = (2 * PI).toFloat()
 private const val REPORT_NANOS = 10_000_000_000L
 
 /** 絵の大きさ。録画もこの大きさになる。 */
@@ -51,6 +62,9 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     @Volatile var delaySteps = 0f
     @Volatile var delayFeedback = 0f
     @Volatile var delaySend = 0f
+    /** 音色の「雨」の量(0〜1)。 */
+    @Volatile var rain = 0f
+    @Volatile var connections: Map<Route, Float> = emptyMap()
 
     // 以下は、描くスレッドだけが触る。
     private var egl: ShowEgl? = null
@@ -210,35 +224,70 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         stage.second = colors.second
         stage.isMoving = isMoving
         val ease = 1f - exp(-seconds * 4f)
-        stage.environment += (environmentLevel() - stage.environment) * ease
+        senseEnvironment(seconds, ease)
+        senseMotion(seconds, ease)
+        senseMovements(ease)
         val tiltEase = if (isMoving) ease else 0f
-        stage.tiltSide += (tilt("tilt_side") - stage.tiltSide) * tiltEase
-        stage.tiltForward += (tilt("tilt_forward") - stage.tiltForward) * tiltEase
+        stage.tiltSide += (contributionOf("tilt_side") - stage.tiltSide) * tiltEase
+        stage.tiltForward += (contributionOf("tilt_forward") - stage.tiltForward) * tiltEase
         stage.touchX = (sources.touchX.position * 2f - 1f) * HALF_WIDTH
         stage.touchY = sources.touchY.position * 2f - 1f
         stage.touch = if (isTouched) 1f else (stage.touch - seconds * 1.5f).coerceAtLeast(0f)
     }
 
     private val environment = sources.metered.filter { it.origin == Origin.ENVIRONMENT }
-    private val byId = sources.metered.associateBy { it.id }
+    private val byId = sources.all.associateBy { it.id }
+    private val movements = FloatArray(Destination.entries.size)
+    /** 前のコマでの値。まだ見ていないソースは NaN。 */
+    private val lastValues = FloatArray(environment.size) { Float.NaN }
+    private val stirs = FloatArray(environment.size)
 
-    private fun tilt(id: String) = byId[id]?.contribution ?: 0f
+    private fun contributionOf(id: String) = byId[id]?.contribution ?: 0f
 
-    private fun environmentLevel(): Float {
+    /** ゆっくりとしか変わらない値も、変わった瞬間が目に見えるように、変化の勢いを別に持つ。 */
+    private fun senseEnvironment(seconds: Float, ease: Float) {
         var sum = 0f
         var count = 0
-        for (source in environment) {
-            if (source.availability != Availability.ACTIVE) continue
-            sum += abs(source.contribution)
+        for ((i, source) in environment.withIndex()) {
+            if (source.availability != Availability.ACTIVE || count == Stage.MOST_SENSES) continue
+            val value = abs(source.contribution)
+            val change = if (lastValues[i].isNaN()) 0f else abs(value - lastValues[i])
+            lastValues[i] = value
+            stirs[i] = (stirs[i] * exp(-seconds * STIR_FADE) + change * STIR_GAIN).coerceAtMost(1f)
+            stage.senseValues[count] = value
+            stage.senseStirs[count] = stirs[i]
+            sum += value
             count++
         }
-        return if (count == 0) 0f else sum / count
+        stage.senses = count
+        val level = if (count == 0) 0f else sum / count
+        stage.environment += (level - stage.environment) * ease
+        stage.ambientLight += (contributionOf("light") - stage.ambientLight) * ease
+        if (isMoving) stage.near += (contributionOf("proximity") - stage.near) * ease
+        val busy = max(contributionOf("load"), max(contributionOf("cpu"), contributionOf("traffic")))
+        stage.warpSpeed += (1f + busy * WARP_GAIN - stage.warpSpeed) * ease
+        if (isMoving) stage.warp += seconds * stage.warpSpeed
+    }
+
+    private fun senseMotion(seconds: Float, ease: Float) {
+        stage.shake = max(contributionOf("shake"), stage.shake - seconds * 1.2f)
+        stage.spin += (contributionOf("spin") - stage.spin) * ease
+        if (isMoving) stage.turn = (stage.turn + seconds * stage.spin * SPIN_GAIN).mod(TAU)
+    }
+
+    private fun senseMovements(ease: Float) {
+        connections.movementsInto(movements, ::contributionOf)
+        stage.padBrightness += (movements[Destination.PAD_BRIGHTNESS.ordinal] - stage.padBrightness) * ease
+        stage.arpBrightness += (movements[Destination.ARP_BRIGHTNESS.ordinal] - stage.arpBrightness) * ease
+        stage.reverb += (movements[Destination.REVERB_DEPTH.ordinal] - stage.reverb) * ease
+        stage.rainForce += (movements[Destination.DRUM_DENSITY.ordinal] - stage.rainForce) * ease
+        stage.rain += (rain - stage.rain) * ease
     }
 
     private fun paint(seconds: Float) {
         val egl = egl ?: return
         val painter = painter ?: return
-        painter.paint(light, seconds, (drawn % 97).toFloat())
+        painter.paint(light, stage, seconds, (drawn % 97).toFloat())
         recordFrame(egl, painter)
         val screen = screen ?: return
         egl.use(screen)

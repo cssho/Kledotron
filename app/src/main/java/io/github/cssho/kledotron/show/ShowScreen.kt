@@ -82,7 +82,10 @@ fun ShowScreen(sources: SourceRegistry, holder: PatchHolder, onClose: () -> Unit
         renderer.delaySteps = timbre[TimbreItem.DELAY_STEPS]
         renderer.delayFeedback = timbre[TimbreItem.DELAY_FEEDBACK]
         renderer.delaySend = timbre[TimbreItem.ARP_DELAY]
+        renderer.rain = if (timbre[TimbreItem.DRUM_LEVEL] > 0f) timbre[TimbreItem.DRUM_RAIN] else 0f
     }
+    val connections = holder.patch.connections
+    LaunchedEffect(connections) { renderer.connections = connections }
     LaunchedEffect(renderer) {
         val motion = coroutineContext[MotionDurationScale]
         snapshotFlow { motion?.scaleFactor != 0f }.collect { renderer.isMoving = it }

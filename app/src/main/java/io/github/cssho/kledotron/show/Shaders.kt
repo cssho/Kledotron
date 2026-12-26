@@ -55,7 +55,7 @@ void main() {
 }
 """
 
-/** 前の残像を少し広げながら弱め、今の絵と明るい方を残す。 */
+/** 前の残像を少し広げ、渦のように回しながら弱め、今の絵と明るい方を残す。 */
 const val TRAIL_FRAGMENT = """#version 300 es
 precision highp float;
 in vec2 uv;
@@ -63,9 +63,11 @@ uniform sampler2D before;
 uniform sampler2D now;
 uniform float decay;
 uniform float spread;
+uniform vec2 swirl;
 out vec4 result;
 void main() {
-    vec2 from = (uv - 0.5) * spread + 0.5;
+    vec2 at = (uv - 0.5) * vec2(0.5625, 1.0) * spread;
+    vec2 from = vec2(at.x * swirl.x - at.y * swirl.y, at.x * swirl.y + at.y * swirl.x) / vec2(0.5625, 1.0) + 0.5;
     vec3 old = max(texture(before, from).rgb * decay - 0.0025, 0.0);
     vec4 fresh = texture(now, uv);
     result = vec4(max(old, fresh.rgb * fresh.a), 1.0);
@@ -109,7 +111,7 @@ void main() {
 }
 """
 
-/** 線、残像、にじみを重ね、明るすぎる所をなめらかに白へ飛ばす。 */
+/** 奥のほのかな光に、線、残像、にじみを重ね、明るすぎる所をなめらかに白へ飛ばす。 */
 const val COMPOSE_FRAGMENT = """#version 300 es
 precision highp float;
 in vec2 uv;
@@ -118,10 +120,13 @@ uniform sampler2D trail;
 uniform sampler2D near;
 uniform sampler2D far;
 uniform float seed;
+uniform vec3 glow;
 out vec4 result;
 void main() {
     vec3 color = texture(lines, uv).rgb + texture(trail, uv).rgb * 0.4
-        + texture(near, uv).rgb * 0.8 + texture(far, uv).rgb * 1.1;
+        + texture(near, uv).rgb * 0.8 + texture(far, uv).rgb * 1.4;
+    vec2 at = (uv - vec2(0.5, 0.52)) * vec2(1.125, 2.0);
+    color += glow * exp(-dot(at, at) * 2.6);
     float peak = max(color.r, max(color.g, color.b));
     color += max(peak - 1.0, 0.0) * 0.35;
     color = 1.0 - exp(-color * 1.5);
