@@ -19,6 +19,10 @@ class Stage {
     var touch = 0f
     /** 演奏の色。パッチごとに違う。 */
     var tint = Tint.White
+    /** [tint] から少しずらした色。高い音や奥の光に使う。 */
+    var second = Tint.White
+    /** 音の光が動くか。動かない時は、その場で明るさだけが変わる。 */
+    var isMoving = true
 }
 
 /** ショー画面の絵。 */

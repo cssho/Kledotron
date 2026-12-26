@@ -40,7 +40,11 @@ class Light(private val capacity: Int) {
         count = 0
     }
 
-    /** [strength] と [endStrength] は、始まりと終わりの明るさ。[width] は太さの半分。 */
+    /**
+     * @param width 太さの半分。
+     * @param strength 始まりの明るさ。[endStrength] は終わりの明るさ。
+     * @param trail 残像の濃さ(0〜1)。広い範囲を動く線は、薄くしないと面に見える。
+     */
     fun line(
         ax: Float,
         ay: Float,
@@ -50,6 +54,7 @@ class Light(private val capacity: Int) {
         tint: Tint,
         strength: Float,
         endStrength: Float = strength,
+        trail: Float = 1f,
     ) {
         if (count == capacity || strength < FAINT && endStrength < FAINT) return
         var at = count * FLOATS
@@ -62,7 +67,8 @@ class Light(private val capacity: Int) {
         values[at++] = endStrength
         values[at++] = tint.red
         values[at++] = tint.green
-        values[at] = tint.blue
+        values[at++] = tint.blue
+        values[at] = trail
         count++
     }
 
@@ -75,7 +81,7 @@ class Light(private val capacity: Int) {
     }
 
     companion object {
-        const val FLOATS = 10
+        const val FLOATS = 11
         private const val FAINT = 0.004f
     }
 }

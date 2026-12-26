@@ -284,6 +284,7 @@ impl Output {
         let mut engine = Engine::new(sample_rate as f32);
         let mut clock = PlaybackClock::new(sample_rate);
         let mut is_first = true;
+        let mut did_show = false;
         SAMPLE_RATE.store(sample_rate, Ordering::Relaxed);
 
         let stream = device.build_output_stream(
@@ -300,6 +301,14 @@ impl Output {
                 let playback = info.timestamp().playback;
                 clock.begin(playback.as_nanos() as u64, frames);
                 let start = clock.time_of(0);
+                let shows = SHOWS_NOTES.load(Ordering::Relaxed);
+                if shows && !did_show {
+                    // ショーを開く前から伸びている和音も、絵に出す。
+                    for message in engine.held_pad() {
+                        SHOW_NOTES.push(start, message);
+                    }
+                }
+                did_show = shows;
                 for (queue, is_used) in [(&NOTES, &SENDS_NOTES), (&SHOW_NOTES, &SHOWS_NOTES)] {
                     if !is_used.load(Ordering::Relaxed) {
                         continue;

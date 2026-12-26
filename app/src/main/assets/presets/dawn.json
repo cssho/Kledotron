@@ -1,6 +1,7 @@
 {
   "version": 2,
   "name": "夜明け",
+  "color": "#FF8FB0",
   "sound": {
     "tempo": 70,
     "root": "D",

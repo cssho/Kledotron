@@ -9,6 +9,8 @@ private const val TAU = (2 * PI).toFloat()
 private const val RING_POINTS = 144
 private const val RING_RADIUS = 0.19f
 private const val STARS = 70
+private const val KICK_TRAIL = 0.22f
+private const val FRAME_SECONDS = 1f / 60
 
 /** 中心の輪のまわりを、音の粒が回る。 */
 class OrbitScene : Scene {
@@ -58,17 +60,18 @@ class OrbitScene : Scene {
         val base = RING_RADIUS * (1f + 0.14f * bump.coerceAtMost(1f))
         val level = 0.12f + 0.88f * state.padLevel
         for (layer in 0 until 4) {
+            val swing = stage.flow * 0.5f + layer * 0.5f
             val scale = 1f + (layer - 1) * 0.13f
             val turn = state.root / 12f * TAU + stage.flow * (0.12f - 0.05f * layer)
             val strength = level * if (layer == 1) 0.95f else 0.3f
-            val tint = if (layer == 1) stage.tint.toward(Tint.White, 0.35f) else stage.tint
+            val tint = if (layer == 1) stage.tint.toward(Tint.White, 0.35f) else stage.tint.toward(stage.second, layer / 3f)
             var beforeX = 0f
             var beforeY = 0f
             for (i in 0..RING_POINTS) {
                 val angle = i * TAU / RING_POINTS
                 var swell = 0f
                 for (interval in 3 until 12) {
-                    swell += state.chord[interval] * cos(angle * interval + stage.flow * 0.5f + layer * 0.5f)
+                    swell += state.chord[interval] * cos(angle * interval + swing)
                 }
                 val radius = base * scale * (1f + swell * 0.075f * (0.4f + 0.6f * state.padLevel))
                 val nowX = x(angle + turn, radius)
@@ -83,49 +86,57 @@ class OrbitScene : Scene {
     /** 鳴ったステップの向きに飛び出し、高い音ほど外側を回る。 */
     private fun notes(light: Light, state: ShowState, stage: Stage) =
         state.eachWithEchoes(Voice.ARPEGGIO, stage.nanos, 2.2f) { strike, age, strength ->
-            val height = ((strike.note - 45) / 48f).coerceIn(0f, 1f)
-            val orbit = 0.27f + 0.25f * height
-            val out = 1f - exp(-age * 14f)
-            val radius = RING_RADIUS + (orbit - RING_RADIUS) * out
-            val angle = angleOf(strike) - age * (0.95f - 0.45f * height)
+            val height = heightOf(strike)
+            // 前のコマの位置とつないで、速く動いても点に分かれないようにする。
+            val radius = radiusOf(height, age, stage)
+            val angle = angleOf(strike, height, age, stage)
+            val before = (age - FRAME_SECONDS).coerceAtLeast(0f)
+            val fromRadius = radiusOf(height, before, stage)
+            val fromAngle = angleOf(strike, height, before, stage)
             val fade = strength * (0.45f + 0.55f * strike.velocity) * (1f - age / 2.2f)
             val flash = exp(-age * 10f)
-            val tint = stage.tint.toward(Tint.White, 0.25f + 0.6f * flash)
-            light.dot(x(angle, radius), y(angle, radius), 0.0048f + 0.008f * flash, tint, fade * (0.9f + 1.6f * flash))
+            val color = stage.tint.toward(stage.second, height)
+            val tint = color.toward(Tint.White, 0.25f + 0.6f * flash)
+            light.line(
+                x(fromAngle, fromRadius), y(fromAngle, fromRadius), x(angle, radius), y(angle, radius),
+                0.0022f + 0.0026f * strength + 0.006f * flash, tint, fade * (0.9f + 1.6f * flash),
+            )
             // 飛び出した跡。
             if (age < 0.4f) {
                 val spoke = fade * exp(-age * 9f)
                 light.line(
                     x(angle, RING_RADIUS), y(angle, RING_RADIUS), x(angle, radius), y(angle, radius),
-                    0.0016f, stage.tint, spoke * 0.2f, spoke * 1.2f,
+                    0.0016f, color, spoke * 0.2f, spoke * 1.2f,
                 )
             }
         }
 
     private fun kicks(light: Light, state: ShowState, stage: Stage) =
         state.each(Voice.KICK, stage.nanos, 1.1f) { strike, age ->
-            val radius = RING_RADIUS + 0.75f * (1f - exp(-age * 2.6f))
+            val radius = if (stage.isMoving) RING_RADIUS + 0.75f * (1f - exp(-age * 2.6f)) else 0.42f
             val strength = strike.velocity * exp(-age * 3.6f) * 0.8f
-            circle(light, radius, 0.0026f, stage.tint, strength)
-            circle(light, radius * 0.95f, 0.0016f, stage.tint, strength * 0.4f)
+            circle(light, radius, 0.0026f, stage.tint, strength, KICK_TRAIL)
+            circle(light, radius * 0.95f, 0.0016f, stage.second, strength * 0.4f, KICK_TRAIL)
         }
 
     private fun snares(light: Light, state: ShowState, stage: Stage) =
         state.each(Voice.SNARE, stage.nanos, 0.6f) { strike, age ->
-            val start = strike.seed * TAU + age * 2f
+            val moved = if (stage.isMoving) age else 0f
+            val start = strike.seed * TAU + moved * 2f
             val strength = strike.velocity * exp(-age * 6f)
             val tint = stage.tint.toward(Tint.White, 0.6f)
             for (side in 0 until 2) {
-                arc(light, 0.56f + age * 0.12f, start + side * TAU / 2, 0.9f + age, 0.003f, tint, strength)
+                arc(light, 0.56f + moved * 0.12f, start + side * TAU / 2, 0.9f + moved, 0.003f, tint, strength)
             }
         }
 
     private fun hats(light: Light, state: ShowState, stage: Stage) =
         state.each(Voice.HAT, stage.nanos, 0.35f) { strike, age ->
+            val moved = if (stage.isMoving) age else 0f
             val strength = strike.velocity * exp(-age * 11f) * 0.9f
             for (i in 0 until 4) {
                 val angle = (strike.seed + scatter(i, 0.754878f)) * TAU
-                val inner = 0.33f + 0.2f * scatter(i, strike.seed) + age * 0.25f
+                val inner = 0.33f + 0.2f * scatter(i, strike.seed) + moved * 0.25f
                 light.line(
                     x(angle, inner), y(angle, inner), x(angle, inner + 0.018f), y(angle, inner + 0.018f),
                     0.0014f, Tint.White, strength * 0.3f, strength,
@@ -147,19 +158,28 @@ class OrbitScene : Scene {
             )
         }
         state.each(Voice.ARPEGGIO, stage.nanos, 0.5f) { strike, age ->
-            val height = ((strike.note - 45) / 48f).coerceIn(0f, 1f)
-            val radius = 0.27f + 0.25f * height
-            val angle = angleOf(strike) - age * (0.95f - 0.45f * height)
+            val height = heightOf(strike)
+            val radius = radiusOf(height, age, stage)
+            val angle = angleOf(strike, height, age, stage)
             val strength = stage.touch * (1f - age / 0.5f) * 0.6f
             light.line(stage.touchX, stage.touchY, x(angle, radius), y(angle, radius), 0.0014f, Tint.User, strength, strength * 0.1f)
         }
     }
 
-    /** 同じ高さの音が続いても重ならないように、音ごとに少しずつ回す。 */
-    private fun angleOf(strike: Strike) = strike.seed * TAU
+    /** 音の高さを 0〜1 にする。 */
+    private fun heightOf(strike: Strike) = ((strike.note - 45) / 48f).coerceIn(0f, 1f)
 
-    private fun circle(light: Light, radius: Float, width: Float, tint: Tint, strength: Float) =
-        polyline(light, radius, 0f, TAU, 72, width, tint, strength, isTapered = false)
+    private fun radiusOf(height: Float, age: Float, stage: Stage): Float {
+        val out = if (stage.isMoving) 1f - exp(-age * 14f) else 1f
+        return RING_RADIUS + (0.08f + 0.25f * height) * out
+    }
+
+    /** 同じ高さの音が続いても重ならないように、音ごとに違う向きへ出す。高い音ほどゆっくり回る。 */
+    private fun angleOf(strike: Strike, height: Float, age: Float, stage: Stage) =
+        strike.seed * TAU - if (stage.isMoving) age * (0.95f - 0.45f * height) else 0f
+
+    private fun circle(light: Light, radius: Float, width: Float, tint: Tint, strength: Float, trail: Float) =
+        polyline(light, radius, 0f, TAU, 96, width, tint, strength, isTapered = false, trail)
 
     /** 両端が薄れる弧。 */
     private fun arc(light: Light, radius: Float, start: Float, sweep: Float, width: Float, tint: Tint, strength: Float) =
@@ -175,12 +195,13 @@ class OrbitScene : Scene {
         tint: Tint,
         strength: Float,
         isTapered: Boolean,
+        trail: Float = 1f,
     ) {
         fun strengthAt(i: Int) = if (isTapered) strength * sin(PI.toFloat() * i / points) else strength
         for (i in 0 until points) {
             val a = start + sweep * i / points
             val b = start + sweep * (i + 1) / points
-            light.line(x(a, radius), y(a, radius), x(b, radius), y(b, radius), width, tint, strengthAt(i), strengthAt(i + 1))
+            light.line(x(a, radius), y(a, radius), x(b, radius), y(b, radius), width, tint, strengthAt(i), strengthAt(i + 1), trail)
         }
     }
 

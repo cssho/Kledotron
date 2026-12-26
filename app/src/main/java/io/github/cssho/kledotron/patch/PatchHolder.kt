@@ -201,7 +201,9 @@ class PatchHolder(
             val stored = patchFromJson(json, knownSources) ?: return false
             // 何も変えていなければ、アプリの更新で直したプリセットの音を使う。
             val original = lastState.entryId?.takeUnless { lastState.isModified }?.let(library::load)
-            original?.withPositionsOf(stored) ?: stored
+            // 色のない版で変更したパッチは、元のパッチの色を引き継ぐ。
+            original?.withPositionsOf(stored)
+                ?: stored.copy(color = stored.color ?: lastState.entryId?.let(library::load)?.color)
         }
         if (!output.setSound(last.sound)) return false
         currentId = if (inherited != null) PatchLibrary.FIRST else lastState.entryId

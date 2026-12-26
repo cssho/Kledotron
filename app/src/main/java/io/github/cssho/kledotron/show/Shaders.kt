@@ -5,13 +5,13 @@ const val LINE_VERTEX = """#version 300 es
 layout(location = 0) in vec2 corner;
 layout(location = 1) in vec4 ends;
 layout(location = 2) in vec3 shape;
-layout(location = 3) in vec3 tint;
+layout(location = 3) in vec4 tint;
 uniform vec2 scale;
 uniform float pixel;
 out vec2 local;
 flat out vec3 size;
 flat out vec2 strength;
-flat out vec3 color;
+flat out vec4 color;
 void main() {
     vec2 along = ends.zw - ends.xy;
     float len = length(along);
@@ -32,7 +32,7 @@ precision highp float;
 in vec2 local;
 flat in vec3 size;
 flat in vec2 strength;
-flat in vec3 color;
+flat in vec4 color;
 uniform float pixel;
 out vec4 result;
 void main() {
@@ -41,7 +41,8 @@ void main() {
     float halo = max(1.0 - away / size.z, 0.0);
     float at = clamp(local.x / max(size.x * 2.0, 1e-6) + 0.5, 0.0, 1.0);
     float light = (core + halo * halo * 0.35) * mix(strength.x, strength.y, at);
-    result = vec4(color * light, 1.0);
+    // 不透明度の所に、残像の濃さを入れる。
+    result = vec4(color.rgb * light, color.a * min(light * 4.0, 1.0));
 }
 """
 
@@ -66,7 +67,30 @@ out vec4 result;
 void main() {
     vec2 from = (uv - 0.5) * spread + 0.5;
     vec3 old = max(texture(before, from).rgb * decay - 0.0025, 0.0);
-    result = vec4(max(old, texture(now, uv).rgb), 1.0);
+    vec4 fresh = texture(now, uv);
+    result = vec4(max(old, fresh.rgb * fresh.a), 1.0);
+}
+"""
+
+/** 画像を置く場所。`low` は左下、`high` は右上で、画面の端が ±1。 */
+const val CAPTION_VERTEX = """#version 300 es
+uniform vec2 low;
+uniform vec2 high;
+out vec2 uv;
+void main() {
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    uv = vec2(corner.x, 1.0 - corner.y);
+    gl_Position = vec4(mix(low, high, corner), 0.0, 1.0);
+}
+"""
+
+const val CAPTION_FRAGMENT = """#version 300 es
+precision mediump float;
+in vec2 uv;
+uniform sampler2D image;
+out vec4 result;
+void main() {
+    result = texture(image, uv);
 }
 """
 

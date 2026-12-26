@@ -62,6 +62,12 @@ impl Notes {
         &self.events[..self.len]
     }
 
+    /// 今鳴っているパッドの音を、鳴らした時と同じメッセージで返す。
+    pub fn held_pad(&self) -> impl Iterator<Item = [u8; 3]> + '_ {
+        let notes = self.pad.iter().filter_map(|held| held.note);
+        notes.map(|note| [NOTE_ON | PAD_CHANNEL, note, 100])
+    }
+
     /// 新しい `render` を始める。
     pub fn begin(&mut self) {
         self.len = 0;

@@ -1,6 +1,7 @@
 {
   "version": 2,
   "name": "雨の部屋",
+  "color": "#6A7DFF",
   "sound": {
     "tempo": 82,
     "root": "F",

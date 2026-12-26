@@ -1,5 +1,6 @@
 package io.github.cssho.kledotron.show
 
+import android.graphics.Bitmap
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -7,6 +8,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES30.*
+import android.opengl.GLUtils
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -102,9 +104,11 @@ private class Program(vertex: String, fragment: String) {
 
     fun set(name: String, x: Float, y: Float) = glUniform2f(place(name), x, y)
 
-    fun set(name: String, unit: Int, image: Image) {
+    fun set(name: String, unit: Int, image: Image) = set(name, unit, image.texture)
+
+    fun set(name: String, unit: Int, texture: Int) {
         glActiveTexture(GL_TEXTURE0 + unit)
-        glBindTexture(GL_TEXTURE_2D, image.texture)
+        glBindTexture(GL_TEXTURE_2D, texture)
         glUniform1i(place(name), unit)
     }
 
@@ -151,12 +155,18 @@ class ShowPainter(private val width: Int, private val height: Int) {
     private val blur = Program(FULL_VERTEX, BLUR_FRAGMENT)
     private val compose = Program(FULL_VERTEX, COMPOSE_FRAGMENT)
 
+    private val writing = Program(CAPTION_VERTEX, CAPTION_FRAGMENT)
+
     private val lines = Image(width, height, isDeep)
     private var trail = Image(width / 2, height / 2, isDeep)
     private var nextTrail = Image(width / 2, height / 2, isDeep)
     private val near = List(2) { Image(width / 4, height / 4, isDeep) }
     private val far = List(2) { Image(width / 12, height / 12, isDeep) }
     private val result = Image(width, height, isDeep = false)
+
+    private val caption = IntArray(1)
+    private var captionWidth = 0
+    private var captionHeight = 0
 
     private val shape = IntArray(1)
     private val empty = IntArray(1)
@@ -175,7 +185,7 @@ class ShowPainter(private val width: Int, private val height: Int) {
         glVertexAttribPointer(0, 2, GL_FLOAT, false, 0, 0)
         glBindBuffer(GL_ARRAY_BUFFER, buffers[1])
         var offset = 0
-        for ((place, size) in listOf(1 to 4, 2 to 3, 3 to 3)) {
+        for ((place, size) in listOf(1 to 4, 2 to 3, 3 to 4)) {
             glEnableVertexAttribArray(place)
             glVertexAttribPointer(place, size, GL_FLOAT, false, Light.FLOATS * 4, offset * 4)
             glVertexAttribDivisor(place, 1)
@@ -185,9 +195,36 @@ class ShowPainter(private val width: Int, private val height: Int) {
         glDisable(GL_DEPTH_TEST)
     }
 
+    fun setCaption(image: Bitmap?) {
+        captionWidth = image?.width ?: 0
+        captionHeight = image?.height ?: 0
+        if (image == null) return
+        if (caption[0] == 0) glGenTextures(1, caption, 0)
+        glActiveTexture(GL_TEXTURE0)
+        glBindTexture(GL_TEXTURE_2D, caption[0])
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GL_TEXTURE_2D, 0, image, 0)
+    }
+
+    private fun writeCaption() {
+        if (captionWidth == 0) return
+        glEnable(GL_BLEND)
+        glBlendEquation(GL_FUNC_ADD)
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+        writing.use()
+        writing.set("image", 0, caption[0])
+        writing.set("low", CAPTION_LEFT * 2f / width - 1f, CAPTION_BOTTOM * 2f / height - 1f)
+        writing.set("high", (CAPTION_LEFT + captionWidth) * 2f / width - 1f, (CAPTION_BOTTOM + captionHeight) * 2f / height - 1f)
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
+        glDisable(GL_BLEND)
+    }
+
     /** @param seconds 前に描いてからの時間。残像の弱まり方に使う。 */
     fun paint(light: Light, seconds: Float, seed: Float) {
         lines.target()
+        glClearColor(0f, 0f, 0f, 0f)
         glClear(GL_COLOR_BUFFER_BIT)
         glEnable(GL_BLEND)
         // つなぎ目や重なりが、そこだけ明るくならないようにする。
@@ -223,6 +260,7 @@ class ShowPainter(private val width: Int, private val height: Int) {
         compose.set("far", 3, far[1])
         compose.set("seed", seed)
         fill()
+        writeCaption()
     }
 
     private fun blurInto(from: Image, pair: List<Image>, step: Float) {
@@ -249,5 +287,8 @@ class ShowPainter(private val width: Int, private val height: Int) {
     private companion object {
         const val TRAIL_FADE = 4.2f
         const val TRAIL_SPREAD = 0.05f
+        /** 投稿アプリの説明文に隠れにくい高さにする(px)。 */
+        const val CAPTION_LEFT = 90f
+        const val CAPTION_BOTTOM = 380f
     }
 }

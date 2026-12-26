@@ -143,6 +143,11 @@ impl Engine {
         self.notes.events()
     }
 
+    /// 今伸びているパッドの和音。途中から音を読み始める側に、最初の形を渡すのに使う。
+    pub fn held_pad(&self) -> impl Iterator<Item = [u8; 3]> + '_ {
+        self.notes.held_pad()
+    }
+
     /// 停止のフェードが終わり、無音だけを出しているか。
     pub fn is_silent(&self) -> bool {
         !self.playing && self.fade == 0.0

@@ -1,6 +1,7 @@
 {
   "version": 2,
   "name": "回路",
+  "color": "#4DFF88",
   "sound": {
     "tempo": 124,
     "root": "E",

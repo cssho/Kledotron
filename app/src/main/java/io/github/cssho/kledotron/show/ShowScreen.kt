@@ -3,93 +3,200 @@ package io.github.cssho.kledotron.show
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.source.SourceRegistry
+import kotlinx.coroutines.delay
+import kotlin.coroutines.coroutineContext
+
+private const val AWAKE_MILLIS = 3_000L
+private const val ASLEEP_ALPHA = 0.3f
 
 /** 見せるための全画面の絵。なぞると、XY パッドと同じように音が変わる。 */
 @Composable
-fun ShowScreen(sources: SourceRegistry, onClose: () -> Unit) {
+fun ShowScreen(sources: SourceRegistry, holder: PatchHolder, onClose: () -> Unit) {
     val context = LocalContext.current
     val renderer = remember { ShowRenderer(context.applicationContext, sources) }
     var isRecording by remember { mutableStateOf(false) }
+    var hasCaption by rememberSaveable { mutableStateOf(true) }
+    /** 触るたびに増える。ボタンを明るくするきっかけにする。 */
+    var touches by remember { mutableIntStateOf(0) }
     DisposableEffect(renderer) { onDispose(renderer::release) }
     BackHandler(onBack = onClose)
+    HideSystemBars()
 
-    Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
-        AndroidView(
-            factory = { viewContext ->
-                SurfaceView(viewContext).apply {
-                    holder.addCallback(object : SurfaceHolder.Callback {
-                        override fun surfaceCreated(holder: SurfaceHolder) = renderer.attach(holder.surface)
+    val appName = stringResource(R.string.app_name)
+    val name = holder.patch.name
+    LaunchedEffect(name, hasCaption) { renderer.setCaption(if (hasCaption) captionImage(appName, name) else null) }
+    val color = holder.patch.color
+    val root = holder.theory.root
+    LaunchedEffect(color, root) { renderer.colors = showColors(color, root) }
+    val timbre = holder.timbre
+    LaunchedEffect(timbre) {
+        renderer.delaySteps = timbre[TimbreItem.DELAY_STEPS]
+        renderer.delayFeedback = timbre[TimbreItem.DELAY_FEEDBACK]
+        renderer.delaySend = timbre[TimbreItem.ARP_DELAY]
+    }
+    LaunchedEffect(renderer) {
+        val motion = coroutineContext[MotionDurationScale]
+        snapshotFlow { motion?.scaleFactor != 0f }.collect { renderer.isMoving = it }
+    }
 
-                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-
-                        override fun surfaceDestroyed(holder: SurfaceHolder) = renderer.detach()
-                    })
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+                touches++
+            }
+        },
+        Alignment.Center,
+    ) {
+        Picture(renderer, sources)
+        val controls = @Composable {
+            ShowButton(R.string.show_close, onClose)
+            ShowButton(if (hasCaption) R.string.show_caption_hide else R.string.show_caption_show) { hasCaption = !hasCaption }
+            ShowButton(if (isRecording) R.string.show_record_stop else R.string.show_record) {
+                if (isRecording) {
+                    renderer.stopRecording()
+                } else {
+                    isRecording = true
+                    renderer.record(seconds = 60f) { isRecording = false }
                 }
-            },
-            Modifier
-                .aspectRatio(ShowSize.width.toFloat() / ShowSize.height)
-                .pointerInput(sources) {
-                    fun moveTo(position: Offset) {
-                        sources.touchX.moveTo(position.x / size.width)
-                        sources.touchY.moveTo(1f - position.y / size.height)
-                    }
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        moveTo(down.position)
-                        renderer.isTouched = true
+            }
+        }
+        val brightness = rememberBrightness(touches)
+        val faded = Modifier.graphicsLayer { alpha = brightness() }
+        // 絵は縦長なので、横長の画面では右、縦長の画面では下が余る。
+        if (maxWidth > maxHeight) {
+            Column(
+                faded.align(Alignment.CenterEnd).padding(24.dp),
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterHorizontally,
+            ) { controls() }
+        } else {
+            Row(faded.align(Alignment.BottomCenter).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) { controls() }
+        }
+    }
+}
+
+/** 触ってからしばらくは明るく、その後は絵のじゃまにならない明るさになる。 */
+@Composable
+private fun rememberBrightness(touches: Int): () -> Float {
+    var isAwake by remember { mutableStateOf(true) }
+    LaunchedEffect(touches) {
+        isAwake = true
+        delay(AWAKE_MILLIS)
+        isAwake = false
+    }
+    val alpha = animateFloatAsState(if (isAwake) 1f else ASLEEP_ALPHA, tween(if (isAwake) 100 else 800), label = "controls")
+    return { alpha.value }
+}
+
+@Composable
+private fun ShowButton(label: Int, onClick: () -> Unit) = OutlinedButton(
+    onClick,
+    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black.copy(alpha = 0.6f)),
+    contentPadding = PaddingValues(horizontal = 16.dp),
+) { Text(stringResource(label)) }
+
+@Composable
+private fun Picture(renderer: ShowRenderer, sources: SourceRegistry) {
+    val description = stringResource(R.string.show_picture)
+    AndroidView(
+        factory = { context ->
+            SurfaceView(context).apply {
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) = renderer.attach(holder.surface)
+
+                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) = renderer.detach()
+                })
+            }
+        },
+        Modifier
+            .aspectRatio(ShowSize.width.toFloat() / ShowSize.height)
+            .semantics { contentDescription = description }
+            .pointerInput(sources) {
+                fun moveTo(position: Offset) {
+                    sources.touchX.moveTo(position.x / size.width)
+                    sources.touchY.moveTo(1f - position.y / size.height)
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    moveTo(down.position)
+                    renderer.isTouched = true
+                    try {
                         drag(down.id) {
                             moveTo(it.position)
                             it.consume()
                         }
+                    } finally {
                         renderer.isTouched = false
                     }
-                },
-        )
-        Row(
-            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(8.dp),
-            Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(onClick = onClose) { Text(stringResource(R.string.show_close)) }
-            OutlinedButton(
-                onClick = {
-                    if (isRecording) {
-                        renderer.stopRecording()
-                    } else {
-                        isRecording = true
-                        renderer.record(seconds = 60f) { isRecording = false }
-                    }
-                },
-            ) { Text(stringResource(if (isRecording) R.string.show_record_stop else R.string.show_record)) }
+                }
+            },
+    )
+}
+
+/** ショーの間だけ、時計やナビゲーションを隠す。端からなぞると一時的に出る。 */
+@Composable
+private fun HideSystemBars() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val behavior = controller.systemBarsBehavior
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = behavior
         }
     }
 }

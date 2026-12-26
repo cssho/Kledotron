@@ -1,6 +1,7 @@
 package io.github.cssho.kledotron.show
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.opengl.EGLSurface
 import android.os.Handler
@@ -45,8 +46,11 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     @Volatile var isTouched = false
     /** 流れる動きを見せるか。 */
     @Volatile var isMoving = true
-    @Volatile var tint = Tint(0.72f, 0.35f, 1f)
-    @Volatile var echo = Echo()
+    @Volatile var colors = showColors(rgb = null, root = 0)
+    /** ディレイの間隔(16 分音符の数)。 */
+    @Volatile var delaySteps = 0f
+    @Volatile var delayFeedback = 0f
+    @Volatile var delaySend = 0f
 
     // 以下は、描くスレッドだけが触る。
     private var egl: ShowEgl? = null
@@ -55,6 +59,7 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     private var recorder: Recorder? = null
     private var recording: EGLSurface? = null
     private var lastRecorded = 0L
+    private var caption: Bitmap? = null
     private var isRunning = false
     private var lastFrame = 0L
 
@@ -71,13 +76,21 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     private var workNanos = 0L
     private var reportAt = 0L
 
+    /** 隅に重ねる画像。null なら何も重ねない。 */
+    fun setCaption(image: Bitmap?) {
+        handler.post {
+            caption = image
+            painter?.setCaption(image)
+        }
+    }
+
     fun attach(surface: Surface) {
         surface.setFrameRate(ShowSize.framesPerSecond.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
         handler.post {
             try {
                 val egl = egl ?: ShowEgl().also { egl = it }
                 screen = egl.open(surface).also(egl::use)
-                if (painter == null) painter = ShowPainter(ShowSize.width, ShowSize.height)
+                if (painter == null) painter = ShowPainter(ShowSize.width, ShowSize.height).also { it.setCaption(caption) }
                 begin()
             } catch (error: IllegalStateException) {
                 Log.w("Kledotron", "show could not start", error)
@@ -185,14 +198,17 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
             val count = NativeEngine.takeShowNotes(notes)
             for (i in 0 until count) state.onNote(notes[i * 2], notes[i * 2 + 1].toInt())
         } while (count == NOTE_BATCH)
-        state.echo = echo
+        val pace = NativeEngine.stepsPerSecond()
+        state.echo = Echo(if (pace > 0f) delaySteps / pace else 0f, delayFeedback, delaySend)
         state.advance(nanos)
-        clock.advance(nanos, NativeEngine.barPosition(), NativeEngine.stepsPerSecond())
+        clock.advance(nanos, NativeEngine.barPosition(), pace)
 
         stage.nanos = nanos
         if (isMoving) stage.flow += seconds
         stage.bar = clock.position
-        stage.tint = tint
+        stage.tint = colors.main
+        stage.second = colors.second
+        stage.isMoving = isMoving
         val ease = 1f - exp(-seconds * 4f)
         stage.environment += (environmentLevel() - stage.environment) * ease
         val tiltEase = if (isMoving) ease else 0f

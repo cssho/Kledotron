@@ -5,6 +5,8 @@ import org.json.JSONException
 import org.json.JSONObject
 
 private const val VERSION = 2
+private const val HEX = 16
+private val COLOR = Regex("#[0-9A-Fa-f]{6}")
 
 /** 送り先が 1 つの音だけだった版 1 の名前。今のアルペジオに当たる。 */
 private val VERSION_1_DESTINATIONS = mapOf(
@@ -25,6 +27,7 @@ private val VERSION_1_INITIAL = mapOf(
 fun Patch.toJson(): String = JSONObject()
     .put("version", VERSION)
     .put("name", name)
+    .put("color", color?.let { "#%06X".format(it) })
     .put("sound", JSONObject(sound))
     .put("macros", JSONArray(macros.map { JSONObject().put("name", it.name).put("position", it.position.toDouble()) }))
     .put(
@@ -51,6 +54,7 @@ fun patchFromJson(json: String, knownSources: Set<String>): Patch? = readJson(js
             Macro(macro.getString("name"), macro.optDouble("position", 0.5).toFloat().coerceIn(0f, 1f))
         },
         connections = readConnections(root, knownSources) { id -> Destination.entries.find { it.id == id } },
+        color = root.optString("color").takeIf(COLOR::matches)?.drop(1)?.toInt(HEX),
     )
 }
 

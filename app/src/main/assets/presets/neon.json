@@ -1,6 +1,7 @@
 {
   "version": 2,
   "name": "ネオン",
+  "color": "#FF35B8",
   "sound": {
     "tempo": 104,
     "root": "A",

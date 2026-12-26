@@ -178,6 +178,9 @@
     <!-- ショー画面 -->
     <string name="show">ショー</string>
     <string name="show_close">閉じる</string>
+    <string name="show_picture">音に合わせて動く絵。なぞると音が変わります</string>
+    <string name="show_caption_show">文字を出す</string>
+    <string name="show_caption_hide">文字を消す</string>
     <string name="show_record">録画</string>
     <string name="show_record_stop">録画を止める</string>
 </resources>

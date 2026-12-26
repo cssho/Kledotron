@@ -9,14 +9,16 @@ data class Macro(val name: String, val position: Float = 0.5f)
 /**
  * 1 曲分の設定。
  *
- * @param sound 進行、リズム、音色の JSON。キー、進行、リズムは [Theory] でも読み書きし、残りは Rust 側だけが読む。
+ * @param sound 進行、リズム、音色の JSON。画面からは [Theory] と [Timbre] で読み書きする。
  * @param connections 接続の一覧。値は量(-1〜+1)。
+ * @param color ショー画面での演奏の色(0xRRGGBB)。null なら、キーから決める。
  */
 data class Patch(
     val name: String,
     val sound: String,
     val macros: List<Macro> = emptyList(),
     val connections: Map<Route, Float> = emptyMap(),
+    val color: Int? = null,
 ) {
     fun with(route: Route, amount: Float) = copy(connections = connections + (route to amount.coerceIn(-1f, 1f)))
 

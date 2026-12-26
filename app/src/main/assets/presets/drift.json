@@ -1,6 +1,7 @@
 {
   "version": 2,
   "name": "漂流",
+  "color": "#A555FF",
   "sound": {
     "tempo": 58,
     "root": "C#",

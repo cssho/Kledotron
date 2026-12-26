@@ -422,6 +422,10 @@ fn every_midi_note_is_stopped() {
         engine.set_playing(i % 400 < 390);
         engine.render(&mut block, 2, &controls);
         check(&engine, &mut held);
+        let chord: std::collections::HashSet<_> =
+            engine.held_pad().map(|[_, note, _]| [0, note]).collect();
+        let expected = held.iter().copied().filter(|[channel, _]| *channel == 0);
+        assert_eq!(chord, expected.collect());
         assert!(i % 400 < 390 || held.is_empty(), "{held:?} after stopping");
     }
     assert!(

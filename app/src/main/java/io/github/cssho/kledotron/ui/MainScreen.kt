@@ -97,7 +97,7 @@ fun MainScreen(
     var page by rememberSaveable { mutableStateOf(Page.PLAY) }
     var isShowing by rememberSaveable { mutableStateOf(false) }
     if (isShowing) {
-        ShowScreen(sources, onClose = { isShowing = false })
+        ShowScreen(sources, patchHolder, onClose = { isShowing = false })
         return
     }
     val frame = rememberMeterFrame()
