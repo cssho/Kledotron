@@ -7,6 +7,7 @@ import android.media.midi.MidiManager
 import android.media.midi.MidiReceiver
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.cssho.kledotron.MainActivity
 import java.util.Collections
@@ -15,9 +16,6 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-/** 受け取り始めた時に鳴っていた音が、全部止まるまでのメッセージの数。 */
-private const val FIRST_MESSAGES = 60
 
 /**
  * ほかのアプリと同じ手順で「KLEDOTRON」の MIDI 機器を開き、音が届くことを確かめる。
@@ -33,6 +31,7 @@ class MidiServiceTest {
         val activity = instrumentation.startActivitySync(
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
+        assertTrue("the screen is off", context.getSystemService(PowerManager::class.java).isInteractive)
         val manager = context.getSystemService(MidiManager::class.java)
         @Suppress("DEPRECATION")
         val info = manager.devices.single {
@@ -57,17 +56,17 @@ class MidiServiceTest {
         device.close()
 
         val held = mutableSetOf<Pair<Int, Int>>()
-        val unmatched = mutableListOf<Int>()
+        val heard = mutableSetOf<Pair<Int, Int>>()
         messages.toList().forEachIndexed { index, (status, note, _) ->
             val key = (status and 0x0F) to note
             if (status and 0xF0 == 0x90) {
                 assertTrue("message $index repeats a note", held.add(key))
+                heard += key
             } else if (!held.remove(key)) {
-                unmatched += index
+                // 受け取り始める前から鳴っていた音は、止める方だけが届く。
+                assertTrue("message $index stops a silent note", heard.add(key))
             }
         }
-        // 口を開いてから受け取り始めるまでに鳴った音は、止める方だけが届く。その後は必ず対になる。
-        assertTrue("unmatched at $unmatched", unmatched.all { it < FIRST_MESSAGES })
         assertTrue("${messages.size} messages", messages.size > 20)
         assertEquals(emptySet<Pair<Int, Int>>(), held)
     }
