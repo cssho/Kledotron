@@ -34,7 +34,9 @@ class KledotronApp : Application() {
 }
 
 private class EngineOutput(private val sources: SourceRegistry, private val sourceIds: List<String>) : PatchOutput {
-    override fun setSound(json: String) = NativeEngine.setSound(json)
+    override fun setSound(json: String) = NativeEngine.setSound(json, restarts = true)
+
+    override fun editSound(json: String) = NativeEngine.setSound(json, restarts = false)
 
     override fun setAmount(route: Route, amount: Float) =
         NativeEngine.setAmount(sourceIds.indexOf(route.sourceId), route.destination.ordinal, amount)

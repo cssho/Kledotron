@@ -49,6 +49,8 @@ private class FakeOutput : PatchOutput {
         return true
     }
 
+    override fun editSound(json: String) = setSound(json)
+
     override fun setAmount(route: Route, amount: Float) {
         if (amount == 0f) amounts.remove(route) else amounts[route] = amount
     }
@@ -141,6 +143,28 @@ class PatchTest {
         assertEquals("preset:rain", second.currentId)
         assertTrue(second.isModified)
         assertOutputMatches(first.patch)
+    }
+
+    @Test
+    fun editedTheorySoundsTheSameAfterReloading() {
+        val holder = holder()
+        val untouched = holder.patch
+        holder.editTheory { it.copy(root = 2, scale = ScaleType.MELODIC_MINOR, chords = listOf(ChordStep(4, 5, 2))) }
+        holder.editTheory { it.with(Track.HAT, it.row(Track.HAT).withLength(Track.HAT, 13, it.row(Track.HAT))) }
+        assertTrue(holder.isModified)
+        val edited = output.sound
+        assertEquals(edited, holder.patch.sound)
+
+        // アプリを起動し直しても、名前を付けて保存して選び直しても、同じ音の設定が届く。
+        assertEquals(edited, holder().also { assertTrue(it.isModified) }.patch.sound)
+        assertEquals(edited, output.sound)
+        assertTrue(holder.saveAs("mine"))
+        assertFalse(holder.isModified)
+        val id = checkNotNull(holder.currentId)
+        assertTrue(holder.select(PatchLibrary.FIRST))
+        assertEquals(untouched.sound, output.sound)
+        assertTrue(holder.select(id))
+        assertEquals(edited, output.sound)
     }
 
     @Test

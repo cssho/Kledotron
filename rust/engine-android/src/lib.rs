@@ -84,6 +84,14 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_stepsPe
     output::steps_per_second()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_songStep<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jint {
+    output::song_step() as jint
+}
+
 /// 平均の負荷を上位 16 ビット、最大の負荷を下位 16 ビットに入れて返す。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeLoad<'local>(
@@ -95,16 +103,23 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeLoa
 }
 
 /// パッチの `sound` の部分を渡す。読めなければ、今の音のままで `false` を返す。
+///
+/// `restarts` なら曲の頭から始め、そうでなければ今の位置のまま書き換える。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setSound<'local>(
     mut env: EnvUnowned<'local>,
     _this: JObject<'local>,
     json: JString<'local>,
+    restarts: jboolean,
 ) -> jboolean {
     env.with_env(|env| -> jni::errors::Result<jboolean> {
         Ok(match Patch::from_json(&json.try_to_string(env)?) {
             Ok(patch) => {
-                output::CONTROLS.set_patch(&patch);
+                if restarts {
+                    output::CONTROLS.set_patch(&patch);
+                } else {
+                    output::CONTROLS.edit_patch(&patch);
+                }
                 true
             }
             Err(reason) => {

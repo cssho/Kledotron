@@ -24,6 +24,9 @@ object NativeEngine {
     /** 今の小節の中での位置(0 以上 16 未満)。単位は 16 分音符。 */
     external fun barPosition(): Float
 
+    /** 曲の頭から数えた、今のステップ(16 分音符)。 */
+    external fun songStep(): Int
+
     /** 今のテンポで、1 秒に進む 16 分音符の数。 */
     external fun stepsPerSecond(): Float
 
@@ -35,8 +38,12 @@ object NativeEngine {
         return "xrunCount=${xrunCount()} averageLoad=${load shr 16}% peakLoad=${load and 0xFFFF}%"
     }
 
-    /** パッチの `sound` の部分を JSON で渡す。次の拍から切り替わる。読めなければ false。 */
-    external fun setSound(json: String): Boolean
+    /**
+     * パッチの `sound` の部分を JSON で渡す。次の拍から切り替わる。読めなければ false。
+     *
+     * [restarts] なら曲の頭から始め、そうでなければ今の位置のまま書き換える。
+     */
+    external fun setSound(json: String, restarts: Boolean): Boolean
 
     /** 全ソースの寄与(-1〜+1)を、[SourceRegistry][io.github.cssho.kledotron.source.SourceRegistry] の並び順で渡す。 */
     external fun setContributions(values: FloatArray)

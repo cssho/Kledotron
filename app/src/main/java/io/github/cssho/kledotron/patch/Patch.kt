@@ -9,7 +9,7 @@ data class Macro(val name: String, val position: Float = 0.5f)
 /**
  * 1 曲分の設定。
  *
- * @param sound 進行、リズム、音色の JSON。中身は Rust 側だけが読む。
+ * @param sound 進行、リズム、音色の JSON。キー、進行、リズムは [Theory] でも読み書きし、残りは Rust 側だけが読む。
  * @param connections 接続の一覧。値は量(-1〜+1)。
  */
 data class Patch(

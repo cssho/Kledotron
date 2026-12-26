@@ -40,7 +40,7 @@
     <string name="patch_delete">削除</string>
     <string name="patch_delete_confirm">「%1$s」を削除しますか？元に戻せません。</string>
     <string name="patch_unsaved_title">変更を保存しますか？</string>
-    <string name="patch_unsaved">「%1$s」の接続を変えています。別のパッチを選ぶと、変更は失われます。</string>
+    <string name="patch_unsaved">「%1$s」を変えています。別のパッチを選ぶと、変更は失われます。</string>
     <string name="patch_save">保存する</string>
     <string name="patch_discard">捨てる</string>
     <string name="patch_error">保存や読み込みができませんでした。</string>

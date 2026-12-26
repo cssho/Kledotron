@@ -11,6 +11,9 @@ interface PatchOutput {
     /** 読めない音なら、今の音のままで false を返す。 */
     fun setSound(json: String): Boolean
 
+    /** [setSound] と同じだが、曲の中での位置を変えない。 */
+    fun editSound(json: String): Boolean
+
     fun setAmount(route: Route, amount: Float)
 
     fun setMacros(macros: List<Macro>)
@@ -21,7 +24,7 @@ interface LastState {
     var patch: String?
     var entryId: String?
 
-    /** 接続を変えたまま、保存していなかったか。 */
+    /** 接続や曲を変えたまま、保存していなかったか。 */
     var isModified: Boolean
 }
 
@@ -54,6 +57,15 @@ class PatchHolder(
      */
     val connections by derivedStateOf(referentialEqualityPolicy()) { patch.connections }
 
+    // つまみを動かすたびに JSON を読み直さないように、音の設定が変わった時だけ計算する。
+    private val sound by derivedStateOf(referentialEqualityPolicy()) { patch.sound }
+
+    /** 今のパッチのキー、進行、リズム。 */
+    val theory by derivedStateOf { Theory.from(sound) }
+
+    /** 保存してある方のキー、進行、リズム。段を並べ直す時に、もとの音の並びを取り出すのに使う。 */
+    val savedTheory by derivedStateOf { saved?.let { Theory.from(it.sound) } ?: theory }
+
     val isModified by derivedStateOf { saved?.let(patch::differsFrom) ?: true }
 
     init {
@@ -78,6 +90,16 @@ class PatchHolder(
     fun disconnect(route: Route) {
         patch = patch.without(route)
         output.setAmount(route, 0f)
+        saveLastState()
+    }
+
+    /** キー、進行、リズムを変える。音声側が受け取らなければ、何も変えない。 */
+    fun editTheory(change: (Theory) -> Theory) {
+        val next = change(theory)
+        if (next == theory) return
+        val sound = next.applyTo(patch.sound)
+        if (!output.editSound(sound)) return
+        patch = patch.copy(sound = sound)
         saveLastState()
     }
 

@@ -1,0 +1,215 @@
+package io.github.cssho.kledotron.patch
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+const val MAX_CHORDS = 8
+const val MAX_STEPS = 32
+val TEMPOS = 40..180
+val CHORD_BARS = 1..16
+
+/** 空の並びの長さ。Rust 側と合わせる。 */
+private const val EMPTY_ROW_STEPS = 16
+private const val STEPS_PER_BAR = 16
+
+/** スケール。[id] は JSON での名前、[steps] はルートからの半音数。 */
+enum class ScaleType(val id: String, val steps: List<Int>) {
+    IONIAN("ionian", listOf(0, 2, 4, 5, 7, 9, 11)),
+    DORIAN("dorian", listOf(0, 2, 3, 5, 7, 9, 10)),
+    PHRYGIAN("phrygian", listOf(0, 1, 3, 5, 7, 8, 10)),
+    LYDIAN("lydian", listOf(0, 2, 4, 6, 7, 9, 11)),
+    MIXOLYDIAN("mixolydian", listOf(0, 2, 4, 5, 7, 9, 10)),
+    AEOLIAN("aeolian", listOf(0, 2, 3, 5, 7, 8, 10)),
+    HARMONIC_MINOR("harmonic_minor", listOf(0, 2, 3, 5, 7, 8, 11)),
+    MELODIC_MINOR("melodic_minor", listOf(0, 2, 3, 5, 7, 9, 11)),
+}
+
+/** スケールに関係なく選べるコードの種類。[id] は JSON での名前。 */
+enum class Quality(val id: String, val intervals: List<Int>) {
+    MAJOR("maj", listOf(0, 4, 7)),
+    MINOR("min", listOf(0, 3, 7)),
+    SEVENTH("7", listOf(0, 4, 7, 10)),
+    MAJOR_SEVENTH("maj7", listOf(0, 4, 7, 11)),
+    MINOR_SEVENTH("m7", listOf(0, 3, 7, 10)),
+    HALF_DIMINISHED("m7b5", listOf(0, 3, 6, 10)),
+    DIMINISHED("dim", listOf(0, 3, 6)),
+    AUGMENTED("aug", listOf(0, 4, 8)),
+    SUSPENDED("sus4", listOf(0, 5, 7)),
+}
+
+/**
+ * 進行の中の 1 つのコード。
+ *
+ * @param degree 1〜7 の度数。
+ * @param tones スケールの音を重ねる数(3〜5)。[quality] がある時は使わない。
+ * @param shift ルートを半音でずらす量(-1〜+1)。
+ */
+data class ChordStep(
+    val degree: Int,
+    val tones: Int = 3,
+    val bars: Int = 1,
+    val shift: Int = 0,
+    val quality: Quality? = null,
+) {
+    val isOutsideScale get() = shift != 0 || quality != null
+}
+
+/** 楽器ごとの、くり返す並び。[id] は JSON での名前。 */
+enum class Track(val id: String) {
+    ARPEGGIO("arp"),
+    KICK("kick"),
+    SNARE("snare"),
+    HAT("hat"),
+}
+
+/** 1 ステップの中身。JSON に書く文字のまま持つ(アルペジオは音の番号、打楽器は強さ)。 */
+typealias Step = String
+
+const val REST: Step = "."
+
+/** 打楽器のマスをタップした時に変わる順。 */
+private val DRUM_CYCLE = listOf(REST, "x", "X", "o")
+
+/** パッチの `sound` のうち、画面で編集するキー、進行、リズム。値の検査は Rust 側が行う。 */
+data class Theory(
+    val tempo: Float,
+    val root: Int,
+    val scale: ScaleType,
+    val isFullMelody: Boolean,
+    val chords: List<ChordStep>,
+    val rows: Map<Track, List<Step>>,
+) {
+    fun row(track: Track): List<Step> = rows.getValue(track)
+
+    fun with(track: Track, row: List<Step>) = copy(rows = rows + (track to row))
+
+    fun with(index: Int, chord: ChordStep) = copy(chords = chords.mapIndexed { i, c -> if (i == index) chord else c })
+
+    /** 曲の頭から数えた [step] で鳴っているコードの番号。 */
+    fun chordIndexAt(step: Int): Int {
+        var bar = step / STEPS_PER_BAR % chords.sumOf { it.bars }
+        return chords.indexOfFirst { chord ->
+            bar -= chord.bars
+            bar < 0
+        }
+    }
+
+    /** [sound] のうち、変わった項目だけを書き換える。ほかの項目には触らない。 */
+    fun applyTo(sound: String): String {
+        val before = from(sound)
+        val json = JSONObject(sound)
+        if (tempo != before.tempo) json.put("tempo", tempo.toDouble())
+        if (root != before.root) json.put("root", ROOT_IDS[root])
+        if (scale != before.scale) json.put("mode", scale.id)
+        if (isFullMelody != before.isFullMelody) {
+            if (isFullMelody) json.put("melody", "scale") else json.remove("melody")
+        }
+        if (chords != before.chords) json.put("chords", JSONArray(chords.map { it.toJson() }))
+        for ((track, row) in rows) {
+            if (row == before.row(track)) continue
+            val patterns = json.optJSONObject("patterns") ?: JSONObject().also { json.put("patterns", it) }
+            patterns.put(track.id, if (row == EMPTY_ROW) "" else row.joinToString(track.separator))
+        }
+        return json.toString()
+    }
+
+    companion object {
+        private val ROOT_IDS = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+        private val EMPTY_ROW = List(EMPTY_ROW_STEPS) { REST }
+        private const val DEFAULT_ARPEGGIO = "0 . 1 . 2 . 3 . 2 . 1 . 2 . 1 ."
+
+        /** 省いてある項目は、Rust 側(patch.rs)と同じ初期値にする。 */
+        fun from(sound: String): Theory {
+            val json = JSONObject(sound)
+            val chords = json.optJSONArray("chords")
+            val patterns = json.optJSONObject("patterns")
+            return Theory(
+                tempo = json.optDouble("tempo", 100.0).toFloat(),
+                root = ROOT_IDS.indexOf(json.optString("root", "A")).coerceAtLeast(0),
+                scale = json.optString("mode").let { id -> ScaleType.entries.find { it.id == id } } ?: ScaleType.AEOLIAN,
+                isFullMelody = json.optString("melody") == "scale",
+                chords = if (chords == null) {
+                    listOf(ChordStep(degree = 1))
+                } else {
+                    (0 until chords.length()).map { chordFrom(chords.getJSONObject(it)) }
+                },
+                rows = Track.entries.associateWith { track ->
+                    val default = if (patterns == null && track == Track.ARPEGGIO) DEFAULT_ARPEGGIO else ""
+                    val text = patterns?.optString(track.id) ?: default
+                    val steps = if (track == Track.ARPEGGIO) {
+                        text.split(' ').filter { it.isNotEmpty() }
+                    } else {
+                        text.map { it.toString() }
+                    }
+                    steps.ifEmpty { EMPTY_ROW }
+                },
+            )
+        }
+
+        private val Track.separator get() = if (this == Track.ARPEGGIO) " " else ""
+
+        private fun chordFrom(json: JSONObject) = ChordStep(
+            degree = json.getInt("degree"),
+            tones = json.getInt("tones"),
+            bars = json.getInt("bars"),
+            shift = json.optInt("shift"),
+            quality = Quality.entries.find { it.id == json.optString("quality") },
+        )
+
+        private fun ChordStep.toJson() = JSONObject().put("degree", degree).put("tones", tones).put("bars", bars).also {
+            if (shift != 0) it.put("shift", shift)
+            if (quality != null) it.put("quality", quality.id)
+        }
+    }
+}
+
+/** 打楽器なら強さを順に変え、アルペジオなら鳴らすかどうかを切り替える。 */
+fun List<Step>.tapped(track: Track, index: Int, original: List<Step>): List<Step> {
+    val step = this[index]
+    val next = when {
+        track != Track.ARPEGGIO -> DRUM_CYCLE[(DRUM_CYCLE.indexOf(step) + 1) % DRUM_CYCLE.size]
+        step != REST -> REST
+        // 前のマスの続きの音にする。
+        else -> soundsOf(track, original).let { it[take(index).hits % it.size] }
+    }
+    return mapIndexed { i, s -> if (i == index) next else s }
+}
+
+val List<Step>.hits get() = count { it != REST }
+
+/** 並べ直す時に使う音。[original] の、休みでない音を順に使う。 */
+private fun soundsOf(track: Track, original: List<Step>): List<Step> =
+    original.filter { it != REST }.ifEmpty { listOf(if (track == Track.ARPEGGIO) "0" else "X") }
+
+/** [length] ステップの中に [hits] 回を、できるだけ均等に並べる。true が鳴らす所。 */
+fun euclid(length: Int, hits: Int): List<Boolean> = List(length) { it * hits % length < hits }
+
+/** [by] ステップ後ろへずらす。はみ出した分は頭に回る。 */
+fun <T> List<T>.rotated(by: Int): List<T> = List(size) { this[(it - by).mod(size)] }
+
+/** 均等な並びから何ステップずれているか。均等な並びでなければ null。 */
+fun List<Step>.euclidRotation(): Int? {
+    val mask = map { it != REST }
+    val even = euclid(size, hits)
+    return indices.firstOrNull { even.rotated(it) == mask }
+}
+
+/** 打つ数を変えて、均等に並べ直す。 */
+fun List<Step>.withHits(track: Track, hits: Int, original: List<Step>): List<Step> =
+    spread(track, size, hits, euclidRotation() ?: 0, original)
+
+/** 長さを変える。均等な並びなら均等なまま、手で変えた並びなら今の形を残す。 */
+fun List<Step>.withLength(track: Track, length: Int, original: List<Step>): List<Step> {
+    val rotation = euclidRotation()
+    return if (rotation != null && hits > 0) {
+        spread(track, length, hits.coerceAtMost(length), rotation % length, original)
+    } else {
+        List(length) { getOrNull(it) ?: original.getOrNull(it) ?: this[it % size] }
+    }
+}
+
+private fun spread(track: Track, length: Int, hits: Int, rotation: Int, original: List<Step>): List<Step> {
+    val sounds = soundsOf(track, original)
+    var next = 0
+    return euclid(length, hits).map { if (it) sounds[next++ % sounds.size] else REST }.rotated(rotation)
+}
