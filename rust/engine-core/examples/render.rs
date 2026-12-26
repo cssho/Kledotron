@@ -77,6 +77,19 @@ fn small_speaker(samples: &[f32]) -> Vec<f32> {
         .collect()
 }
 
+/// 音の明るさの目安。およそ 3 kHz より上だけを残す。
+fn treble(samples: &[f32]) -> Vec<f32> {
+    let mut low = 0.0_f32;
+    samples
+        .chunks(2)
+        .map(|f| {
+            let s = (f[0] + f[1]) * 0.5;
+            low += (s - low) * 0.325;
+            s - low
+        })
+        .collect()
+}
+
 fn report(name: &str, patch: &Patch, controls: &Controls) -> Vec<f32> {
     let (out, load) = render(patch, controls);
     let body = &out[RATE * 2 * 4..];
@@ -88,9 +101,10 @@ fn report(name: &str, patch: &Patch, controls: &Controls) -> Vec<f32> {
         db(body.iter().skip(1).step_by(2).copied()),
     );
     println!(
-        "{name:<22} rms {:6.1}  speaker {:6.1}  peak {peak:.2}  quietest {quietest:6.1}  L-R {:4.1}  load {load:.1}%",
+        "{name:<22} rms {:6.1}  speaker {:6.1}  treble {:6.1}  peak {peak:.2}  quietest {quietest:6.1}  L-R {:4.1}  load {load:.1}%",
         db(body.iter().copied()),
         db(small_speaker(body).into_iter()),
+        db(treble(body).into_iter()),
         left - right,
     );
     out

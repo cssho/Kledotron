@@ -7,8 +7,8 @@ const DROP_GAIN: f32 = 0.75;
 /// 普段の、1 秒あたりの雨粒の数。
 const DROPS_PER_SECOND: f32 = 14.0;
 /// 強さを端まで動かした時に、雨粒の数と雨音の大きさが変わる幅(オクターブ)。
-const DROP_RANGE: f32 = 2.5;
-const BED_RANGE: f32 = 2.2;
+const DROP_RANGE: f32 = 3.0;
+const BED_RANGE: f32 = 2.8;
 
 /// 減衰する正弦波。1 フレームあたり掛け算 2 回で済む。
 #[derive(Clone, Copy, Default)]

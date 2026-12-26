@@ -24,16 +24,18 @@ const TEMPO_DOWN: f32 = 0.4;
 const TEMPO_UP: f32 = 0.6;
 const PAD_RANGE_SEMITONES: f32 = 12.0;
 const ARP_RANGE_DEGREES: f32 = 7.0;
-const VOLUME_BOOST: f32 = 0.6;
-const BRIGHTNESS_RANGE_OCTAVES: f32 = 2.5;
-const SEND_BOOST: f32 = 1.0;
+const VOLUME_BOOST: f32 = 1.0;
+const BRIGHTER_OCTAVES: f32 = 3.5;
+/// 暗くする側は、広げすぎると音そのものが消える。
+const DARKER_OCTAVES: f32 = 2.5;
+const SEND_BOOST: f32 = 1.5;
 /// アルペジオの送り量を増やすと、くり返しの回数も増える。
-const FEEDBACK_BOOST: f32 = 0.35;
+const FEEDBACK_BOOST: f32 = 0.45;
 const MAX_FEEDBACK: f32 = 0.85;
 /// リバーブを深くすると、響きが大きく長くなり、元の音は奥へ下がる。
-const REVERB_BOOST: f32 = 1.6;
-const REVERB_LENGTH_OCTAVES: f32 = 1.2;
-const REVERB_DRY_CUT: f32 = 0.5;
+const REVERB_BOOST: f32 = 2.4;
+const REVERB_LENGTH_OCTAVES: f32 = 1.6;
+const REVERB_DRY_CUT: f32 = 0.65;
 /// 密度を最小にしても、音が完全にはなくならないようにする。
 const MAX_DROP_PROBABILITY: f32 = 0.9;
 const DEFAULT_PAD_VOICES: usize = 4;
@@ -42,9 +44,9 @@ const DEFAULT_PAD_VOICES: usize = 4;
 const ACCENTED: f32 = 1.0;
 const UNACCENTED: f32 = 0.78;
 /// 密度を上げた時に、オクターブ上の音を重ねる確率。
-const DOUBLE_PROBABILITY: f32 = 0.7;
+const DOUBLE_PROBABILITY: f32 = 0.9;
 /// 密度を上げた時に、休みの所へ足すキック、スネア、ハイハットの確率と強さ。
-const FILLS: [(f32, f32); 3] = [(0.3, 0.6), (0.35, 0.4), (1.0, 0.6)];
+const FILLS: [(f32, f32); 3] = [(0.4, 0.65), (0.5, 0.45), (1.0, 0.7)];
 
 /// ソースの値は 50 Hz で届くので、その段差が聞こえない程度にならす。
 const CONTROL_SMOOTHING_SECONDS: f32 = 0.03;
@@ -412,7 +414,15 @@ impl Mix {
         use Destination as D;
         let (pad, arp, drums) = (&patch.pad_sound, &patch.arp_sound, &patch.drum_sound);
         let volume = |level: f32, d| level * volume_gain(targets.get(d));
-        let octaves = |d| targets.get(d) * BRIGHTNESS_RANGE_OCTAVES;
+        let octaves = |d| {
+            let amount = targets.get(d);
+            amount
+                * if amount < 0.0 {
+                    DARKER_OCTAVES
+                } else {
+                    BRIGHTER_OCTAVES
+                }
+        };
         let send = |amount: f32, d| send_amount(amount, targets.get(d));
         let rate = |seconds: f32| 1.0 / (seconds * self.sample_rate);
 
@@ -561,7 +571,7 @@ mod tests {
     #[test]
     fn ranges_match_the_specification() {
         let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-6, "{a} != {b}");
-        for (modulation, tempo, volume) in [(-1.0, 0.6, 0.0), (0.0, 1.0, 1.0), (1.0, 1.6, 1.6)] {
+        for (modulation, tempo, volume) in [(-1.0, 0.6, 0.0), (0.0, 1.0, 1.0), (1.0, 1.6, 2.0)] {
             near(tempo_ratio(modulation), tempo);
             near(volume_gain(modulation), volume);
         }
