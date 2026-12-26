@@ -263,6 +263,8 @@ private val TimbreItem.label
         TimbreItem.DRUM_COWBELL_DECAY -> R.string.timbre_cowbell_decay
         TimbreItem.DRUM_KICK_TONE -> R.string.timbre_kick_tone
         TimbreItem.DRUM_KICK_SWEEP -> R.string.timbre_kick_sweep
+        TimbreItem.DRUM_SNARE_RING -> R.string.timbre_snare_ring
+        TimbreItem.DRUM_HAT_METAL -> R.string.timbre_hat_metal
         TimbreItem.DRUM_RAIN -> R.string.timbre_rain
         TimbreItem.DRUM_KICK_DECAY -> R.string.timbre_kick_decay
         TimbreItem.DRUM_SNARE_DECAY -> R.string.timbre_snare_decay

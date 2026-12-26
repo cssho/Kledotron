@@ -53,3 +53,29 @@ fn swing_moves_only_the_offbeats() {
     // 1 ステップは 6000 フレーム。
     assert_eq!(frames, [0, 7500, 12_000, 19_500]);
 }
+
+#[test]
+fn metal_hats_and_ringing_snares_change_the_sound_within_range() {
+    let patterns = r#""hat": "X.X.X.X.", "snare": "....X...""#;
+    let play = |drums: &str| {
+        let json = format!(
+            r#"{{"patterns": {{{patterns}}}, "pad": {{"level": 0}}, "drums": {{{drums}}}}}"#
+        );
+        let controls = Controls::new();
+        controls.set_patch(&Patch::from_json(&json).unwrap());
+        let mut engine = Engine::new(RATE as f32);
+        engine.set_playing(true);
+        let mut output = vec![0.0; RATE];
+        for block in output.chunks_mut(256) {
+            engine.render(block, 1, &controls);
+        }
+        output
+    };
+    let plain = play("");
+    for drums in [r#""hat_metal": 1"#, r#""snare_ring": 1"#] {
+        let changed = play(drums);
+        assert!(changed.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+        let difference: Vec<f32> = plain.iter().zip(&changed).map(|(a, b)| a - b).collect();
+        assert!(loudness(&difference) > 0.003, "{drums}");
+    }
+}

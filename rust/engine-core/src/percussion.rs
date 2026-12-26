@@ -8,6 +8,9 @@ const KICK_DRIVE: f32 = 1.8;
 const SNARE_TONE_HZ: f32 = 185.0;
 const SNARE_NOISE_HZ: f32 = 1900.0;
 const HAT_HZ: f32 = 7500.0;
+const SNARE_RING_HZ: f32 = 336.0;
+/// 互いに割り切れない高さの矩形波。古いリズムマシンの、金属の音の作り方。
+const METAL_HZ: [f32; 6] = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
 const OPEN_HAT_HZ: f32 = 6200.0;
 const CLAP_HZ: f32 = 1150.0;
 /// 手拍子がばらけて聞こえるように、短い音を続けて鳴らす間隔と回数。
@@ -65,6 +68,10 @@ pub struct Percussion {
     output_filter: Filter,
     noise: Random,
     kick_tone: f32,
+    snare_ring: f32,
+    ring_phase: f32,
+    hat_metal: f32,
+    metal_phases: [f32; 6],
     kick_sweep_hz: f32,
     clap_filter: Filter,
     /// 残りの短い音の数と、次までのフレーム数。
@@ -97,6 +104,10 @@ impl Percussion {
             output_filter: Filter::default(),
             noise: Random::new(0x2F6E_2B1D),
             kick_tone: 0.0,
+            snare_ring: 0.0,
+            ring_phase: 0.0,
+            hat_metal: 0.0,
+            metal_phases: [0.0, 0.17, 0.39, 0.53, 0.71, 0.88],
             kick_sweep_hz: 0.0,
             clap_filter: Filter::default(),
             claps_left: 0,
@@ -118,6 +129,8 @@ impl Percussion {
             (sound.open_hat, sound.open_hat_decay),
             (sound.cowbell, sound.cowbell_decay),
         ][drum];
+        self.snare_ring = sound.snare_ring;
+        self.hat_metal = sound.hat_metal;
         let envelope = &mut self.envelopes[drum];
         if drum == Self::KICK {
             // 前の音が残っていない時だけ、波形を頭からそろえる。
@@ -162,17 +175,36 @@ impl Percussion {
         let kick = ((self.kick_phase * TAU).sin() * kick_level * KICK_DRIVE).tanh();
 
         self.snare_phase = (self.snare_phase + SNARE_TONE_HZ / self.sample_rate).fract();
-        let body = (self.snare_phase * TAU).sin() * snare_level;
+        let mut body = (self.snare_phase * TAU).sin() * snare_level;
+        if self.snare_ring > 0.0 && snare_level > 0.0 {
+            self.ring_phase = (self.ring_phase + SNARE_RING_HZ / self.sample_rate).fract();
+            // 高い方の胴鳴りは、先に消える。
+            body += (self.ring_phase * TAU).sin() * snare_level * snare_level * self.snare_ring;
+        }
         let snare = self.snare_filter.process(noise, 1.0).band * 1.2 + body * 0.5;
 
-        let hat = self.hat_filter.process(noise, 0.8).high;
+        let metal = if self.hat_metal > 0.0 {
+            noise + (self.next_metal() - noise) * self.hat_metal
+        } else {
+            noise
+        };
+        let hat = self.hat_filter.process(metal, 0.8).high;
 
-        let mix = kick + snare * snare_level + hat * hat_level + self.next_extra(noise);
+        let mix = kick + snare * snare_level + hat * hat_level + self.next_extra(noise, metal);
         self.output_filter.process(mix, 1.4).low
     }
 
+    fn next_metal(&mut self) -> f32 {
+        let mut sum = 0.0;
+        for (phase, hz) in self.metal_phases.iter_mut().zip(METAL_HZ) {
+            *phase = (*phase + hz / self.sample_rate).fract();
+            sum += if *phase < 0.5 { 0.6 } else { -0.6 };
+        }
+        sum
+    }
+
     /// クラップ、オープンハット、カウベル。鳴っていない間は計算しない。
-    fn next_extra(&mut self, noise: f32) -> f32 {
+    fn next_extra(&mut self, noise: f32, metal: f32) -> f32 {
         let [clap_level, open_level, bell_level] =
             [3, 4, 5].map(|i| self.envelopes[i].next(self.attack_step));
         let mut mix = 0.0;
@@ -191,7 +223,7 @@ impl Percussion {
             mix += clap * clap_level * (self.clap_burst + tail) * 1.6;
         }
         if open_level > 0.0 {
-            mix += self.open_hat_filter.process(noise, 0.6).high * open_level * 0.8;
+            mix += self.open_hat_filter.process(metal, 0.6).high * open_level * 0.8;
         }
         if bell_level > 0.0 {
             let mut square = 0.0;
