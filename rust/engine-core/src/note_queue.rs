@@ -87,6 +87,9 @@ pub struct PlaybackClock {
     frames: u64,
     /// 0 番目のフレームが耳に届く時刻。
     origin: Option<f64>,
+    /// 今まとめて作っている分の、先頭の時刻。
+    start: u64,
+    latest: u64,
 }
 
 impl PlaybackClock {
@@ -99,12 +102,13 @@ impl PlaybackClock {
             nanos_per_frame: 1e9 / f64::from(sample_rate),
             frames: 0,
             origin: None,
+            start: 0,
+            latest: 0,
         }
     }
 
     /// `frames` 個をまとめて作るたびに呼ぶ。`nanos` は、その先頭が耳に届くはずの時刻。
-    /// 先頭の時刻をならした値を返す。
-    pub fn begin(&mut self, nanos: u64, frames: usize) -> u64 {
+    pub fn begin(&mut self, nanos: u64, frames: usize) {
         let elapsed = self.frames as f64 * self.nanos_per_frame;
         let measured = nanos as f64 - elapsed;
         let origin = match self.origin {
@@ -115,11 +119,16 @@ impl PlaybackClock {
         };
         self.origin = Some(origin);
         self.frames += frames as u64;
-        (origin + elapsed).max(0.0) as u64
+        self.start = (origin + elapsed).max(0.0) as u64;
     }
 
-    pub fn offset(&self, frame: u32) -> u64 {
-        (f64::from(frame) * self.nanos_per_frame) as u64
+    /// 今まとめて作っている分の `frame` 番目が、耳に届く時刻。
+    ///
+    /// 時刻を合わせ直しても音の順番が入れ替わらないように、前に返した時刻より戻さない。
+    pub fn time_of(&mut self, frame: u32) -> u64 {
+        let time = self.start + (f64::from(frame) * self.nanos_per_frame) as u64;
+        self.latest = self.latest.max(time);
+        self.latest
     }
 }
 
@@ -172,7 +181,8 @@ mod tests {
     fn uneven_reports_become_even_times() {
         let mut clock = PlaybackClock::new(48_000);
         let block = 480;
-        let mut previous = clock.begin(1_000_000_000, block);
+        clock.begin(1_000_000_000, block);
+        let mut previous = clock.time_of(0);
         for i in 1..500_u64 {
             // 10 ミリ秒ごとの報告が、前後に 3 ミリ秒ぶれる。
             let wobble = if i % 2 == 0 {
@@ -181,9 +191,22 @@ mod tests {
                 -3_000_000_i64
             };
             let measured = (1_000_000_000 + i * 10_000_000).saturating_add_signed(wobble);
-            let now = clock.begin(measured, block);
+            clock.begin(measured, block);
+            let now = clock.time_of(0);
             assert!((now - previous).abs_diff(10_000_000) < 150_000);
             previous = now;
         }
+    }
+
+    #[test]
+    fn times_never_go_back() {
+        let mut clock = PlaybackClock::new(48_000);
+        clock.begin(1_000_000_000, 480);
+        let last = clock.time_of(479);
+        // 出力先が変わって、遅れが急に短くなった。
+        clock.begin(900_000_000, 480);
+        assert_eq!(clock.time_of(0), last);
+        clock.begin(1_010_000_000, 480);
+        assert!(clock.time_of(0) >= last);
     }
 }

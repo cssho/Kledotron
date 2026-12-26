@@ -261,14 +261,14 @@ impl Output {
                 engine.render(output, usize::from(CHANNELS), &CONTROLS);
                 let frames = output.len() / usize::from(CHANNELS);
                 let playback = info.timestamp().playback;
-                let start = clock.begin(playback.as_nanos() as u64, frames);
+                clock.begin(playback.as_nanos() as u64, frames);
                 if SENDS_NOTES.load(Ordering::Relaxed) {
                     if is_first {
                         // 前のストリームが途中で切れていたら、その音が残っている。
-                        NOTES.push(start, RELEASE_ALL);
+                        NOTES.push(clock.time_of(0), RELEASE_ALL);
                     }
                     for event in engine.notes() {
-                        NOTES.push(start + clock.offset(event.frame), event.message);
+                        NOTES.push(clock.time_of(event.frame), event.message);
                     }
                 }
                 is_first = false;

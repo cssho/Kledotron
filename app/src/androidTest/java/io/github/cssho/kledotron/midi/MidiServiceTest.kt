@@ -48,7 +48,9 @@ class MidiServiceTest {
                 bytes.slice(offset until offset + count).map { it.toInt() and 0xFF }.chunked(3).forEach(messages::add)
             }
         })
-        Thread.sleep(6000)
+        // 長く調べる時は、am instrument に -e seconds 90 のように渡す。
+        val seconds = InstrumentationRegistry.getArguments().getString("seconds")?.toLong() ?: 6
+        Thread.sleep(seconds * 1000)
         // 画面を離れると演奏が止まり、鳴っていた音も全部止まる。
         instrumentation.runOnMainSync { activity.finish() }
         Thread.sleep(2000)
@@ -57,9 +59,10 @@ class MidiServiceTest {
 
         val held = mutableSetOf<Pair<Int, Int>>()
         val heard = mutableSetOf<Pair<Int, Int>>()
-        messages.toList().forEachIndexed { index, (status, note, _) ->
+        messages.toList().forEachIndexed { index, (status, note, velocity) ->
             val key = (status and 0x0F) to note
             if (status and 0xF0 == 0x90) {
+                assertTrue("message $index is broken", note > 0 && velocity > 0)
                 assertTrue("message $index repeats a note", held.add(key))
                 heard += key
             } else if (!held.remove(key)) {
@@ -67,6 +70,7 @@ class MidiServiceTest {
                 assertTrue("message $index stops a silent note", heard.add(key))
             }
         }
+        android.util.Log.i("Kledotron", "received ${messages.size} messages")
         assertTrue("${messages.size} messages", messages.size > 20)
         assertEquals(emptySet<Pair<Int, Int>>(), held)
     }
