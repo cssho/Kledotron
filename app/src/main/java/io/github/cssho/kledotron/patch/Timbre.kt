@@ -106,6 +106,7 @@ enum class TimbreItem(
     DRUM_COWBELL_DECAY(TimbrePart.DRUMS, "cowbell_decay", TimbreScale.SECONDS, 0.12f, 0.02f, 1f),
     DRUM_KICK_TONE(TimbrePart.DRUMS, "kick_tone", TimbreScale.HERTZ, 50f, 30f, 120f),
     DRUM_KICK_SWEEP(TimbrePart.DRUMS, "kick_sweep", TimbreScale.HERTZ_WIDTH, 260f, 0f, 600f),
+    DRUM_COWBELL_TONE(TimbrePart.DRUMS, "cowbell_tone", TimbreScale.HERTZ, 800f, 500f, 1200f),
     DRUM_SNARE_RING(TimbrePart.DRUMS, "snare_ring", TimbreScale.SHARE, 0f, 0f, 1f),
     DRUM_HAT_METAL(TimbrePart.DRUMS, "hat_metal", TimbreScale.SHARE, 0f, 0f, 1f),
     DRUM_DELAY(TimbrePart.DRUMS, "delay", TimbreScale.SHARE, 0f, 0f, 1f),

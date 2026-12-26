@@ -146,7 +146,7 @@ impl Oscillator {
 }
 
 /// 波形の段差をならし、折り返しノイズを抑える補正。
-fn poly_blep(t: f32, dt: f32) -> f32 {
+pub fn poly_blep(t: f32, dt: f32) -> f32 {
     if t < dt {
         let x = t / dt;
         2.0 * x - x * x - 1.0

@@ -17,7 +17,7 @@
       "clap": "....X.......X.......X.......X...",
       "hat": "X.x.X.x.X.xxX.x.X.x.X.x.X.xxXoxo",
       "open_hat": "..............x.................",
-      "cowbell": "x..x..x.....x...x..x..x...x.x..."
+      "cowbell": "x..x..x.........x..x..x...x.x..."
     },
     "pad": {
       "level": 0.08,
@@ -50,12 +50,13 @@
       "clap": 1.0,
       "hat": 0.85,
       "open_hat": 0.65,
-      "cowbell": 0.75,
+      "cowbell": 0.6,
       "kick_decay": 0.42,
       "snare_decay": 0.11,
       "hat_decay": 0.03,
       "open_hat_decay": 0.2,
-      "cowbell_decay": 0.14,
+      "cowbell_decay": 0.13,
+      "cowbell_tone": 784,
       "kick_tone": 49,
       "kick_sweep": 55,
       "snare_ring": 0.7,

@@ -248,4 +248,5 @@
     <string name="timbre_kick_sweep">キックの出だしの高さ</string>
     <string name="timbre_snare_ring">スネアの胴鳴り</string>
     <string name="timbre_hat_metal">ハイハットの金属感</string>
+    <string name="timbre_cowbell_tone">カウベルの高さ</string>
 </resources>

@@ -1,4 +1,4 @@
-use crate::dsp::{decay_factor, Filter, Random, SILENCE};
+use crate::dsp::{decay_factor, poly_blep, Filter, Random, SILENCE};
 use crate::patch::{DrumSound, DRUMS};
 use std::f32::consts::TAU;
 
@@ -17,9 +17,14 @@ const CLAP_HZ: f32 = 1150.0;
 const CLAP_GAP_SECONDS: f32 = 0.011;
 const CLAP_CLAPS: u32 = 3;
 const CLAP_CLAP_SECONDS: f32 = 0.004;
-/// 2 つの矩形波の高さ。割り切れない比なので、金属のように聞こえる。
-const COWBELL_HZ: [f32; 2] = [545.0, 815.0];
-const COWBELL_BAND_HZ: f32 = 1400.0;
+/// カウベルの 2 つの矩形波の比(540 Hz と 800 Hz)。少しでも変えると、カウベルに聞こえない。
+const COWBELL_RATIOS: [f32; 2] = [0.675, 1.0];
+/// 高い方の音のすぐ上だけを鋭く通すと、丸い音になる。
+const COWBELL_BAND: f32 = 1.09;
+const COWBELL_DAMPING: f32 = 0.24;
+/// 打った瞬間の強い音と、その後に残る余韻の大きさ。
+const COWBELL_STRIKE_SECONDS: f32 = 0.014;
+const COWBELL_TAIL: f32 = 0.4;
 
 /// 短い立ち上がりの後、減衰する音量。
 #[derive(Clone, Copy, Default)]
@@ -82,6 +87,9 @@ pub struct Percussion {
     open_hat_filter: Filter,
     cowbell_phases: [f32; 2],
     cowbell_filter: Filter,
+    cowbell_tone: f32,
+    cowbell_strike: f32,
+    cowbell_strike_factor: f32,
 }
 
 impl Percussion {
@@ -89,6 +97,7 @@ impl Percussion {
     const HAT: usize = 2;
     const CLAP: usize = 3;
     const OPEN_HAT: usize = 4;
+    const COWBELL: usize = 5;
 
     pub fn new(sample_rate: f32) -> Self {
         Self {
@@ -117,6 +126,9 @@ impl Percussion {
             open_hat_filter: Filter::default(),
             cowbell_phases: [0.0; 2],
             cowbell_filter: Filter::default(),
+            cowbell_tone: 800.0,
+            cowbell_strike: 0.0,
+            cowbell_strike_factor: decay_factor(COWBELL_STRIKE_SECONDS, sample_rate),
         }
     }
 
@@ -141,6 +153,10 @@ impl Percussion {
             self.kick_tone = sound.kick_tone;
             self.kick_sweep_hz = sound.kick_sweep;
         }
+        if drum == Self::COWBELL {
+            self.cowbell_strike = 1.0;
+            self.cowbell_tone = sound.cowbell_tone;
+        }
         if drum == Self::CLAP {
             self.claps_left = CLAP_CLAPS;
             self.clap_countdown = 0;
@@ -160,7 +176,7 @@ impl Percussion {
         self.open_hat_filter
             .set_cutoff(OPEN_HAT_HZ, self.sample_rate);
         self.cowbell_filter
-            .set_cutoff(COWBELL_BAND_HZ, self.sample_rate);
+            .set_cutoff(self.cowbell_tone * COWBELL_BAND, self.sample_rate);
         self.output_filter.set_cutoff(cutoff, self.sample_rate);
     }
 
@@ -227,11 +243,16 @@ impl Percussion {
         }
         if bell_level > 0.0 {
             let mut square = 0.0;
-            for (phase, hz) in self.cowbell_phases.iter_mut().zip(COWBELL_HZ) {
-                *phase = (*phase + hz / self.sample_rate).fract();
-                square += if *phase < 0.5 { 0.5 } else { -0.5 };
+            for (phase, ratio) in self.cowbell_phases.iter_mut().zip(COWBELL_RATIOS) {
+                let step = self.cowbell_tone * ratio / self.sample_rate;
+                *phase = (*phase + step).fract();
+                let edges = poly_blep(*phase, step) - poly_blep((*phase + 0.5).fract(), step);
+                square += if *phase < 0.5 { 1.0 } else { -1.0 } + edges;
             }
-            mix += self.cowbell_filter.process(square, 0.6).band * bell_level;
+            self.cowbell_strike *= self.cowbell_strike_factor;
+            let shape = COWBELL_TAIL + (1.0 - COWBELL_TAIL) * self.cowbell_strike;
+            let bell = self.cowbell_filter.process(square * shape, COWBELL_DAMPING);
+            mix += bell.band * COWBELL_DAMPING * bell_level;
         }
         mix
     }
