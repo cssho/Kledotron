@@ -140,7 +140,7 @@ fun PlayLines(
 ) {
     val density = LocalDensity.current
     val layout by remember(anchors, density) {
-        derivedStateOf { with(density) { playRoutes(anchors, sources, holder.patch) } }
+        derivedStateOf { with(density) { playRoutes(anchors, sources, holder.connections.keys) } }
     }
     val links by remember { derivedStateOf { layout.routes.flatMap { it.links }.distinct() } }
     // 経路が変わったら、古い線の動きは捨てる。
@@ -184,7 +184,7 @@ private fun watch(isPlaying: Boolean, frame: LongState, animationFrame: LongStat
     if (isPlaying) frame.longValue
 }
 
-private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, patch: Patch): LineLayout {
+private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, connected: Set<Route>): LineLayout {
     val ports = Section.entries.mapNotNull { section -> anchors[Part.Port(section)]?.let { section to it } }.toMap()
     val empty = LineLayout(emptyList(), emptyList())
     val area = anchors[Part.SourceArea] ?: return empty
@@ -192,7 +192,9 @@ private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, patch:
     val lanes = sources.metered.mapNotNull { anchors[Part.Cell(it.id)]?.right }.distinct().sorted()
     val macros = sources.macros.mapNotNull { anchors[Part.Dial(it.id)]?.center?.x }
     val starts = sources.all.mapNotNull { source ->
-        val sections = Section.entries.filter { patch.countFrom(source.id, it) > 0 }
+        val sections = Section.entries.filter { section ->
+            connected.any { it.sourceId == source.id && it.destination.section == section }
+        }
         val dial = anchors[Part.Dial(source.id)]
         if (sections.isEmpty() || dial == null) return@mapNotNull null
         val cell = anchors[Part.Cell(source.id)]

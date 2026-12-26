@@ -1,7 +1,9 @@
 package io.github.cssho.kledotron.patch
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 
 /** 音声エンジンとつまみに、パッチの中身を反映する。 */
@@ -45,6 +47,15 @@ class PatchHolder(
     var patch by mutableStateOf(first)
         private set
 
+    /**
+     * [patch] の接続。つまみを動かしただけの時は変わらないので、画面の計算をやり直さずに済む。
+     *
+     * 比べ方を省くと、これを読む derivedStateOf は、中身が同じでも計算し直す。
+     */
+    val connections by derivedStateOf(referentialEqualityPolicy()) { patch.connections }
+
+    val isModified by derivedStateOf { saved?.let(patch::differsFrom) ?: true }
+
     init {
         if (!restore()) {
             currentId = PatchLibrary.FIRST
@@ -54,8 +65,6 @@ class PatchHolder(
         }
         saveLastState()
     }
-
-    val isModified: Boolean get() = saved?.let(patch::differsFrom) ?: true
 
     /** 今のパッチを上書き保存できるか。内蔵プリセットには上書きできない。 */
     val canOverwrite: Boolean get() = entries.any { it.id == currentId && !it.isPreset }

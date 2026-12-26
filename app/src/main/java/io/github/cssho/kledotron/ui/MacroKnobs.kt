@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +31,7 @@ import io.github.cssho.kledotron.source.MacroSource
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val KnobSize = 68.dp
@@ -46,7 +49,7 @@ fun MacroKnobs(macros: List<MacroSource>, holder: PatchHolder, anchors: Anchors,
     Row(modifier.fillMaxWidth()) {
         macros.forEachIndexed { index, macro ->
             Knob(
-                position = macro.position,
+                position = { macro.position },
                 label = macro.displayName,
                 dialModifier = Modifier.anchor(anchors, Part.Dial(macro.id)),
                 onChange = {
@@ -64,10 +67,12 @@ fun MacroKnobs(macros: List<MacroSource>, holder: PatchHolder, anchors: Anchors,
  * 上か右へなぞると増え、下か左へなぞると減る。2 回タップで真ん中に戻る。
  *
  * 名前や周りの余白も含めて、どこからなぞり始めてもよい。触っただけでは値は動かない。
+ *
+ * @param position 描く時に読む。回している間、部品を作り直さないため。
  */
 @Composable
 private fun Knob(
-    position: Float,
+    position: () -> Float,
     label: String,
     dialModifier: Modifier,
     onChange: (Float) -> Unit,
@@ -75,6 +80,8 @@ private fun Knob(
     modifier: Modifier = Modifier,
 ) {
     val currentPosition by rememberUpdatedState(position)
+    // 読み上げ用の情報の更新は重いので、1% 刻みで伝える。
+    val spokenPosition by remember { derivedStateOf { (currentPosition() * 100).roundToInt() / 100f } }
     val change by rememberUpdatedState(onChange)
     val finish by rememberUpdatedState(onChangeFinished)
     Column(
@@ -83,7 +90,7 @@ private fun Knob(
                 // 真ん中に止めている間も指の動きを数え、なぞり続ければ抜け出せるようにする。
                 var dragged = CENTER
                 detectDragGestures(
-                    onDragStart = { dragged = currentPosition },
+                    onDragStart = { dragged = currentPosition() },
                     onDragEnd = { finish() },
                     onDragCancel = { finish() },
                 ) { pointer, amount ->
@@ -102,7 +109,7 @@ private fun Knob(
             }
             .semantics(mergeDescendants = true) {
                 contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+                progressBarRangeInfo = ProgressBarRangeInfo(spokenPosition, 0f..1f)
                 setProgress {
                     change(it)
                     finish()
@@ -124,11 +131,10 @@ private fun Knob(
 }
 
 @Composable
-private fun KnobDial(position: Float, modifier: Modifier) {
-    val current by rememberUpdatedState(position)
-    GlowCanvas(changes = { current }, modifier.size(KnobSize), blurStrength = 0.5f) {
+private fun KnobDial(position: () -> Float, modifier: Modifier) {
+    GlowCanvas(changes = { position().let {} }, modifier.size(KnobSize), blurStrength = 0.5f) {
         val radius = scope.size.minDimension / 2 - with(scope) { 6.dp.toPx() }
-        val turn = (current - CENTER) * DIAL_SWEEP
+        val turn = (position() - CENTER) * DIAL_SWEEP
         dialTrack(radius)
         if (turn != 0f) arc(scope.center, radius, TOP, turn, UserColor, 1f, 3.dp)
 
