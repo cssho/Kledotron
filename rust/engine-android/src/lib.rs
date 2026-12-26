@@ -6,7 +6,7 @@ mod output;
 
 use engine_core::{Destination, Patch, MAX_PAD_VOICES, MAX_SOURCES};
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};
-use jni::objects::{JFloatArray, JObject, JString};
+use jni::objects::{JFloatArray, JLongArray, JObject, JString};
 use jni::sys::{jboolean, jfloat, jint};
 use jni::EnvUnowned;
 
@@ -90,6 +90,39 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_songSte
     _this: JObject<'local>,
 ) -> jint {
     output::song_step() as jint
+}
+
+/// MIDI の送り先があるかどうかを伝える。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setSendsNotes<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    sends: jboolean,
+) {
+    output::set_sends_notes(sends);
+}
+
+/// 鳴らした音を、時刻とメッセージの組で `buffer` に書き、組の数を返す。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeNotes<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    buffer: JLongArray<'local>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let room = buffer.len(env)? / 2;
+        let mut count = 0;
+        while count < room {
+            let Some((nanos, [status, note, velocity])) = output::take_note() else {
+                break;
+            };
+            let message = i64::from(u32::from_le_bytes([status, note, velocity, 0]));
+            buffer.set_region(env, (count * 2) as jint, &[nanos as i64, message])?;
+            count += 1;
+        }
+        Ok(count as jint)
+    })
+    .resolve::<LogErrorAndDefault>()
 }
 
 /// 平均の負荷を上位 16 ビット、最大の負荷を下位 16 ビットに入れて返す。

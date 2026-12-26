@@ -376,3 +376,75 @@ fn an_edited_chord_sounds_from_the_next_beat() {
     let beat = RATE as usize / 2;
     assert!((beat * 2..=beat * 3 + 100).contains(&changed), "{changed}");
 }
+
+#[test]
+fn every_midi_note_is_stopped() {
+    let (mut engine, controls) = (playing_engine(RATE), Controls::new());
+    let mut held = std::collections::HashSet::new();
+    let mut counts = [0; 16];
+    let mut check = |engine: &Engine, held: &mut std::collections::HashSet<[u8; 2]>| {
+        let mut last = 0;
+        for event in engine.notes() {
+            let [status, note, velocity] = event.message;
+            let (kind, channel) = (status & 0xF0, status & 0x0F);
+            assert!(event.frame >= last && note < 128 && velocity < 128);
+            last = event.frame;
+            if kind == 0x90 {
+                assert!(
+                    velocity > 0 && held.insert([channel, note]),
+                    "{event:?} twice"
+                );
+                counts[usize::from(channel)] += 1;
+            } else {
+                assert!(
+                    kind == 0x80 && held.remove(&[channel, note]),
+                    "{event:?} alone"
+                );
+            }
+        }
+    };
+    let patches = both_patches();
+    let mut block = vec![0.0; 960 * 2];
+    for i in 0..60 * 50 {
+        for index in 0..Destination::ALL.len() {
+            controls
+                .matrix
+                .set_amount(index, Destination::ALL[index], 1.0);
+            let high = (i / (index * 7 + 11)) % 2 == 0;
+            controls
+                .matrix
+                .set_contribution(index, if high { 1.0 } else { -1.0 });
+        }
+        if i % 70 == 0 {
+            controls.edit_patch(&patches[i / 70 % 2]);
+        }
+        controls.set_pad_voices(&[1.0, 0.8, 0.6, 0.4, 0.3, 0.2][..i / 50 % 7]);
+        engine.set_playing(i % 400 < 390);
+        engine.render(&mut block, 2, &controls);
+        check(&engine, &mut held);
+        assert!(i % 400 < 390 || held.is_empty(), "{held:?} after stopping");
+    }
+    assert!(
+        counts[0] > 20 && counts[1] > 100 && counts[9] > 100,
+        "{counts:?}"
+    );
+}
+
+#[test]
+fn midi_notes_match_the_music() {
+    let json = r#"{"tempo":120,"chords":[{"degree":1,"tones":3,"bars":4}],
+        "patterns":{"arp":"0 . . . 1 . . .","kick":"X.......","snare":"....x..."}}"#;
+    let controls = controls(json);
+    let mut engine = playing_engine(RATE);
+    let mut block = vec![0.0; 96_000 * 2];
+    engine.render(&mut block, 2, &controls);
+    let on = |channel: u8| -> Vec<_> {
+        let events = engine.notes().iter();
+        let events = events.filter(|e| e.message[0] == 0x90 | channel);
+        events.map(|e| (e.frame / 100, e.message[1])).collect()
+    };
+    // 120 BPM の 16 分音符は 6000 フレーム。
+    assert_eq!(on(1), [(0, 57), (240, 60), (480, 57), (720, 60)]);
+    assert_eq!(on(9), [(0, 36), (240, 38), (480, 36), (720, 38)]);
+    assert_eq!(on(0), [(0, 45), (0, 57), (0, 60), (0, 64)]);
+}

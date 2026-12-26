@@ -4,6 +4,7 @@ use crate::delay::Delay;
 use crate::dsp::{Random, Smoothed, CONTROL_FRAMES};
 use crate::harmony::{Chord, Key, MAX_PAD_VOICES, MIN_PAD_VOICES};
 use crate::limiter::Limiter;
+use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
 use crate::patch::ArpStep;
 use crate::percussion::Percussion;
@@ -80,6 +81,7 @@ pub struct Engine {
     delay: Delay,
     reverb: Reverb,
     limiter: Limiter,
+    notes: Notes,
     mix: Mix,
     tempo: Smoothed,
     control_countdown: usize,
@@ -112,6 +114,7 @@ impl Engine {
             delay: Delay::new(sample_rate),
             reverb: Reverb::new(sample_rate),
             limiter: Limiter::new(sample_rate),
+            notes: Notes::new(sample_rate),
             mix: Mix::new(sample_rate),
             tempo: Smoothed::new(sample_rate, TEMPO_SMOOTHING_SECONDS),
             control_countdown: 0,
@@ -124,6 +127,11 @@ impl Engine {
 
     pub fn set_playing(&mut self, playing: bool) {
         self.playing = playing;
+    }
+
+    /// 直前の `render` で鳴らした音と止めた音。起きた順に並ぶ。
+    pub fn notes(&self) -> &[NoteEvent] {
+        self.notes.events()
     }
 
     /// 停止のフェードが終わり、無音だけを出しているか。
@@ -153,6 +161,10 @@ impl Engine {
         if let Some(patch) = controls.patch.load_newer(&mut self.patch_version) {
             self.next_patch = Some(patch);
         }
+        self.notes.begin();
+        if !self.playing {
+            self.notes.release_all();
+        }
         let targets = Targets::read(controls);
         if self.fade == 0.0 {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
@@ -164,6 +176,7 @@ impl Engine {
         }
         for frame in output.chunks_mut(channels) {
             let [left, right] = self.next_frame(&targets);
+            self.notes.advance();
             match frame {
                 [mono] => *mono = (left + right) * 0.5,
                 [l, r, rest @ ..] => {
@@ -310,6 +323,7 @@ impl Engine {
             (self.key, self.chord) = harmony_at(&self.patch, bar);
             if chance < -density * MAX_DROP_PROBABILITY {
                 self.pad.rest();
+                self.notes.rest_pad();
                 return;
             }
         }
@@ -322,6 +336,7 @@ impl Engine {
             let (levels, count) = &targets.pad_voices;
             let (notes, _) = self.chord.voicing(register, *count);
             self.pad.play(&notes, levels, sound, restrike);
+            self.notes.pad(&notes, levels, restrike);
         }
     }
 
@@ -355,9 +370,11 @@ impl Engine {
         );
         let velocity = if on_beat { ACCENTED } else { UNACCENTED };
         self.arpeggio.note_on(midi_to_hz(note), velocity, sound);
+        self.notes.arpeggio(note, velocity, sound.decay);
         // 休符のない並びでも、密度を上げた違いが分かるようにする。
         if doubling < density * DOUBLE_PROBABILITY {
             self.arpeggio.double(midi_to_hz(note), velocity, sound);
+            self.notes.double(note + 12, velocity, sound.decay);
         }
     }
 
@@ -378,6 +395,7 @@ impl Engine {
             };
             if let Some(velocity) = hit {
                 self.percussion.hit(drum, velocity, &self.patch.drum_sound);
+                self.notes.drum(drum, velocity);
             }
         }
     }

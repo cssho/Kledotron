@@ -6,7 +6,7 @@
 use crate::log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
-use engine_core::{Controls, Engine};
+use engine_core::{Controls, Engine, NoteQueue, PlaybackClock, RELEASE_ALL};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -42,6 +42,10 @@ pub enum Status {
 /// ストリームを開き直してもパッチと接続が残るように、プロセス全体で 1 つだけ持つ。
 pub static CONTROLS: Controls = Controls::new();
 
+/// MIDI で送る音。送り先がある間だけ書く。
+static NOTES: NoteQueue = NoteQueue::new();
+static SENDS_NOTES: AtomicBool = AtomicBool::new(false);
+
 static COMMANDS: OnceLock<Sender<Command>> = OnceLock::new();
 static STATUS: AtomicU8 = AtomicU8::new(Status::Stopped as u8);
 /// 小節の中での位置。`f32` のビット列で持つ。
@@ -75,6 +79,15 @@ pub fn send(command: Command) {
 
 pub fn status() -> u8 {
     STATUS.load(Ordering::Relaxed)
+}
+
+pub fn set_sends_notes(sends: bool) {
+    SENDS_NOTES.store(sends, Ordering::Relaxed);
+}
+
+/// 次の音の、耳に届く時刻(ナノ秒、CLOCK_MONOTONIC)とメッセージ。1 つのスレッドだけから呼ぶ。
+pub fn take_note() -> Option<(u64, [u8; 3])> {
+    NOTES.pop()
 }
 
 pub fn steps_per_second() -> f32 {
@@ -233,10 +246,12 @@ impl Output {
         let for_audio = Arc::clone(&shared);
         let for_errors = Arc::clone(&shared);
         let mut engine = Engine::new(sample_rate as f32);
+        let mut clock = PlaybackClock::new(sample_rate);
+        let mut is_first = true;
 
         let stream = device.build_output_stream(
             config,
-            move |output: &mut [f32], _| {
+            move |output: &mut [f32], info| {
                 let started = Instant::now();
                 engine.set_playing(for_audio.playing.load(Ordering::Relaxed));
                 // 耳に届くのはバッファより後なので、進める前の位置を見せる。
@@ -245,6 +260,18 @@ impl Output {
                 STEPS_PER_SECOND.store(engine.steps_per_second().to_bits(), Ordering::Relaxed);
                 engine.render(output, usize::from(CHANNELS), &CONTROLS);
                 let frames = output.len() / usize::from(CHANNELS);
+                let playback = info.timestamp().playback;
+                let start = clock.begin(playback.as_nanos() as u64, frames);
+                if SENDS_NOTES.load(Ordering::Relaxed) {
+                    if is_first {
+                        // 前のストリームが途中で切れていたら、その音が残っている。
+                        NOTES.push(start, RELEASE_ALL);
+                    }
+                    for event in engine.notes() {
+                        NOTES.push(start + clock.offset(event.frame), event.message);
+                    }
+                }
+                is_first = false;
                 let available = frames as u64 * 1_000_000 / u64::from(sample_rate);
                 let busy = started.elapsed().as_micros() as u64;
                 BUSY_MICROS.fetch_add(busy, Ordering::Relaxed);
