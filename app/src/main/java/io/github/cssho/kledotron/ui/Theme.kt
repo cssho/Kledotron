@@ -1,9 +1,12 @@
 package io.github.cssho.kledotron.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.source.Origin
@@ -38,3 +41,7 @@ private val Colors = darkColorScheme(
 
 @Composable
 fun KledotronTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colors, content = content)
+
+/** ダイアログの枠。黒地の画面と見分けられるように、細い線で囲む。 */
+val DialogFrame: Modifier
+    @Composable get() = Modifier.border(1.dp, UserColor.copy(alpha = 0.6f), AlertDialogDefaults.shape)

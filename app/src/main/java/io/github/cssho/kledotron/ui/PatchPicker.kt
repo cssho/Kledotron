@@ -110,6 +110,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
         )
         is PickerDialog.Delete -> AlertDialog(
             onDismissRequest = close,
+            modifier = DialogFrame,
             text = { Text(stringResource(R.string.patch_delete_confirm, current.entry.name)) },
             confirmButton = {
                 DialogButton(R.string.patch_delete) {
@@ -121,6 +122,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
         )
         is PickerDialog.Unsaved -> AlertDialog(
             onDismissRequest = close,
+            modifier = DialogFrame,
             title = { Text(stringResource(R.string.patch_unsaved_title)) },
             text = { Text(stringResource(R.string.patch_unsaved, holder.patch.name)) },
             confirmButton = {
@@ -139,6 +141,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
         )
         PickerDialog.Failed -> AlertDialog(
             onDismissRequest = close,
+            modifier = DialogFrame,
             text = { Text(stringResource(R.string.patch_error)) },
             confirmButton = { DialogButton(R.string.close, close) },
         )
@@ -158,6 +161,7 @@ private fun ChooseDialog(
     val (presets, own) = holder.entries.partition { it.isPreset }
     AlertDialog(
         onDismissRequest = onClose,
+        modifier = DialogFrame,
         title = { Text(stringResource(R.string.patch_choose)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -213,6 +217,7 @@ private fun NameDialog(@StringRes title: Int, initial: String, onDone: (String) 
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onCancel,
+        modifier = DialogFrame,
         title = { Text(stringResource(title)) },
         text = {
             OutlinedTextField(

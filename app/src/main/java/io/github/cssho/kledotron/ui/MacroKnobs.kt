@@ -42,12 +42,13 @@ private const val SNAP = 0.02f
 
 /** パッチごとに名前と効き方が変わる、3 つのつまみ。 */
 @Composable
-fun MacroKnobs(macros: List<MacroSource>, holder: PatchHolder, modifier: Modifier = Modifier) {
+fun MacroKnobs(macros: List<MacroSource>, holder: PatchHolder, anchors: Anchors, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth()) {
         macros.forEachIndexed { index, macro ->
             Knob(
                 position = macro.position,
                 label = macro.displayName,
+                dialModifier = Modifier.anchor(anchors, Part.Dial(macro.id)),
                 onChange = {
                     macro.moveTo(it)
                     holder.setMacroPosition(index, macro.position)
@@ -68,6 +69,7 @@ fun MacroKnobs(macros: List<MacroSource>, holder: PatchHolder, modifier: Modifie
 private fun Knob(
     position: Float,
     label: String,
+    dialModifier: Modifier,
     onChange: (Float) -> Unit,
     onChangeFinished: () -> Unit,
     modifier: Modifier = Modifier,
@@ -110,7 +112,7 @@ private fun Knob(
         verticalArrangement = Arrangement.spacedBy((-10).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        KnobDial(position)
+        KnobDial(position, dialModifier)
         Text(
             label,
             color = Color.White,
@@ -122,9 +124,9 @@ private fun Knob(
 }
 
 @Composable
-private fun KnobDial(position: Float) {
+private fun KnobDial(position: Float, modifier: Modifier) {
     val current by rememberUpdatedState(position)
-    GlowCanvas(changes = { current }, Modifier.size(KnobSize), blurStrength = 0.5f) {
+    GlowCanvas(changes = { current }, modifier.size(KnobSize), blurStrength = 0.5f) {
         val radius = scope.size.minDimension / 2 - with(scope) { 6.dp.toPx() }
         val turn = (current - CENTER) * DIAL_SWEEP
         dialTrack(radius)

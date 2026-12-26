@@ -14,9 +14,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -28,25 +29,37 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.Section
+import io.github.cssho.kledotron.patch.sectionLevel
 import io.github.cssho.kledotron.source.SourceRegistry
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** メーターの描き直しは 30 回/秒程度に抑え、電力を使いすぎないようにする。 */
 private const val METER_FRAME_MILLIS = 33L
@@ -55,6 +68,13 @@ private const val METER_COLUMNS = 5
 private val NarrowestMeter = 60.dp
 private val SmallDial = 38.dp
 private val LargeDial = 64.dp
+/** 縦画面で、パッドに必ず残す高さの割合。 */
+private const val LEAST_PAD_RATIO = 0.27f
+/** ラインが横に渡る場所の高さ。 */
+private val BusHeight = 34.dp
+
+/** 枠の明るさの刻み。これより小さい変化は見えないので、描き直さない。 */
+private const val PORT_STEPS = 50
 
 private enum class Page(@param:StringRes val label: Int) {
     PLAY(R.string.tab_play),
@@ -79,7 +99,6 @@ fun MainScreen(
         Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().padding(16.dp),
     ) {
         val isWide = maxWidth > maxHeight
-        val padHeight = maxHeight * 0.25f
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Header(
                 isPlaying,
@@ -91,20 +110,35 @@ fun MainScreen(
             if (hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
             if (!isWide) Tabs(page, onSelect = { page = it })
             when (page) {
-                Page.PLAY -> if (isWide) {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(Modifier.weight(3f), Arrangement.spacedBy(8.dp)) {
-                            MacroKnobs(sources.macros, patchHolder)
-                            Meters(sources, frame, onEnableWifiScan, Modifier.weight(1f))
-                        }
-                        XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.weight(2f).fillMaxHeight())
+                Page.PLAY -> {
+                    val signals = @Composable { signalsModifier: Modifier ->
+                        Signals(sources, patchHolder, isPlaying, frame, animationFrame, onEnableWifiScan, signalsModifier)
                     }
-                } else {
-                    MacroKnobs(sources.macros, patchHolder)
-                    Meters(sources, frame, onEnableWifiScan, Modifier.weight(1f))
-                    XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.fillMaxWidth().height(padHeight))
+                    if (isWide) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            signals(Modifier.weight(3f))
+                            XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.weight(2f).fillMaxHeight())
+                        }
+                    } else {
+                        BoxWithConstraints(Modifier.weight(1f)) {
+                            val signalsHeight = maxHeight * (1f - LEAST_PAD_RATIO)
+                            // メーターが収まった残りは、全部パッドに使う。
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                signals(Modifier.heightIn(max = signalsHeight))
+                                XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.fillMaxWidth().weight(1f))
+                            }
+                        }
+                    }
                 }
-                Page.CONNECT -> ConnectScreen(sources, patchHolder, frame, isWide, Modifier.weight(1f))
+                Page.CONNECT -> ConnectScreen(
+                    sources,
+                    patchHolder,
+                    isPlaying,
+                    frame,
+                    animationFrame,
+                    isWide,
+                    Modifier.weight(1f),
+                )
             }
         }
     }
@@ -152,10 +186,80 @@ private fun Header(
     }
 }
 
+/** マクロ、ソース、受け口と、その間を流れるライン。 */
+@Composable
+private fun Signals(
+    sources: SourceRegistry,
+    holder: PatchHolder,
+    isPlaying: Boolean,
+    frame: LongState,
+    animationFrame: LongState,
+    onEnableWifiScan: () -> Unit,
+    modifier: Modifier,
+) {
+    val anchors = remember { Anchors() }
+    Box(modifier.anchor(anchors, Part.Surface)) {
+        // 文字が読めるように、ラインは一番下に敷く。
+        PlayLines(anchors, sources, holder, isPlaying, frame, animationFrame, Modifier.matchParentSize())
+        Column {
+            MacroKnobs(sources.macros, holder, anchors)
+            Meters(sources, frame, anchors, onEnableWifiScan, Modifier.weight(1f, fill = false))
+            Spacer(Modifier.height(BusHeight))
+            Ports(sources, holder, isPlaying, frame, anchors)
+        }
+    }
+}
+
+/** 音のパートの受け口。届いている変調が大きいほど、枠が明るくなる。 */
+@Composable
+private fun Ports(
+    sources: SourceRegistry,
+    holder: PatchHolder,
+    isPlaying: Boolean,
+    frame: LongState,
+    anchors: Anchors,
+) {
+    val byId = remember(sources) { sources.all.associateBy { it.id } }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        for (section in Section.entries) {
+            val level by remember(isPlaying, section) {
+                derivedStateOf {
+                    if (!isPlaying) return@derivedStateOf 0
+                    frame.longValue
+                    val level = holder.patch.sectionLevel(section) { byId[it]?.contribution ?: 0f }
+                    (level * PORT_STEPS).roundToInt()
+                }
+            }
+            Text(
+                stringResource(section.label),
+                Modifier
+                    .weight(1f)
+                    .anchor(anchors, Part.Port(section))
+                    .drawBehind {
+                        val color = lerp(QuietLine, Color.White, sqrt(level.toFloat() / PORT_STEPS))
+                        drawRoundRect(color, cornerRadius = CornerRadius(8.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+                    }
+                    .padding(vertical = 6.dp),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
 /** 文字を大きくしている時は列を減らし、入りきらない分はスクロールで見せる。 */
 @Composable
-private fun Meters(sources: SourceRegistry, frame: LongState, onEnableWifiScan: () -> Unit, modifier: Modifier) {
-    BoxWithConstraints(modifier) {
+private fun Meters(
+    sources: SourceRegistry,
+    frame: LongState,
+    anchors: Anchors,
+    onEnableWifiScan: () -> Unit,
+    modifier: Modifier,
+) {
+    // 右の余白は、一番右の列のラインを通すため。
+    BoxWithConstraints(modifier.anchor(anchors, Part.SourceArea).padding(end = 6.dp)) {
         val widest = NarrowestMeter * LocalDensity.current.fontScale.coerceAtLeast(1f)
         // 広い画面では、離れた所からも見えるように大きくする。
         val diameter = if (maxWidth > 480.dp && maxHeight > 400.dp) LargeDial else SmallDial
@@ -164,7 +268,7 @@ private fun Meters(sources: SourceRegistry, frame: LongState, onEnableWifiScan: 
         Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 14.dp), Arrangement.spacedBy(6.dp)) {
             for (row in sources.metered.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (source in row) SourceMeter(source, frame, diameter, onEnableWifiScan, Modifier.weight(1f))
+                    for (source in row) SourceMeter(source, frame, diameter, anchors, onEnableWifiScan, Modifier.weight(1f))
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -172,14 +276,17 @@ private fun Meters(sources: SourceRegistry, frame: LongState, onEnableWifiScan: 
     }
 }
 
-/** 流れる動きのための時計。止めている間と、端末の設定で動きを切っている間は進まない。 */
+/** 流れる動きのための時計。止めている間と、端末の設定で動きを切っている間は 0。 */
 @Composable
 private fun rememberAnimationFrame(isRunning: Boolean): LongState {
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(isRunning) {
-        if (!isRunning || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
-        // 画面の更新のたびに描く。120 回/秒の端末で 60 回に間引くと、間隔が不ぞろいになってカクつく。
-        while (true) withFrameNanos { frame.longValue = it }
+        val motion = coroutineContext[MotionDurationScale]
+        snapshotFlow { isRunning && motion?.scaleFactor != 0f }.collectLatest { isMoving ->
+            frame.longValue = 0L
+            // 画面の更新のたびに描く。120 回/秒の端末で 60 回に間引くと、間隔が不ぞろいになってカクつく。
+            while (isMoving) withFrameNanos { frame.longValue = it }
+        }
     }
     return frame
 }

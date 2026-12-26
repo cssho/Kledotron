@@ -3,7 +3,9 @@ package io.github.cssho.kledotron.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,12 +26,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -50,7 +54,9 @@ private const val NEW_CONNECTION_AMOUNT = 0.5f
 fun ConnectScreen(
     sources: SourceRegistry,
     holder: PatchHolder,
+    isPlaying: Boolean,
     frame: LongState,
+    animationFrame: LongState,
     isWide: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -58,33 +64,39 @@ fun ConnectScreen(
     var destination by rememberSaveable { mutableStateOf<Destination?>(null) }
     var section by rememberSaveable { mutableStateOf(Section.PAD) }
     val source = sources.all.first { it.id == sourceId }
+    val anchors = remember { Anchors() }
 
     val sourceList = @Composable { listModifier: Modifier ->
-        SourceList(sources, holder, frame, sourceId, listModifier) {
+        SourceList(sources, holder, frame, sourceId, anchors, listModifier) {
             sourceId = it.id
             destination = null
         }
     }
     val destinationList = @Composable { listModifier: Modifier ->
-        Column(listModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 左の余白は、ラインを通すため。
+        Column(listModifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.connect_from, source.displayName),
+                Modifier.anchor(anchors, Part.Title),
                 color = source.origin.color,
                 style = MaterialTheme.typography.titleMedium,
             )
-            SectionTabs(source, holder, section) { section = it }
-            DestinationList(source, section, holder, destination, Modifier.weight(1f)) { destination = it }
+            SectionTabs(source, holder, section, anchors) { section = it }
+            DestinationList(source, section, holder, destination, anchors, Modifier.weight(1f)) { destination = it }
         }
     }
-    if (isWide) {
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            sourceList(Modifier.weight(3f))
-            destinationList(Modifier.weight(2f))
-        }
-    } else {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            sourceList(Modifier.weight(2f))
-            destinationList(Modifier.weight(3f))
+    Box(modifier.anchor(anchors, Part.Surface)) {
+        ConnectLines(anchors, source, section, holder, isPlaying, frame, animationFrame, Modifier.matchParentSize())
+        if (isWide) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                sourceList(Modifier.weight(3f))
+                destinationList(Modifier.weight(2f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                sourceList(Modifier.weight(2f))
+                destinationList(Modifier.weight(3f))
+            }
         }
     }
 }
@@ -95,14 +107,19 @@ private fun SourceList(
     holder: PatchHolder,
     frame: LongState,
     selectedId: String,
+    anchors: Anchors,
     modifier: Modifier,
     onSelect: (Source) -> Unit,
 ) {
+    // 段の高さをそろえ、ラインが隣の文字に重ならないようにする。
+    val itemHeight = 52.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 150.dp),
-        modifier = modifier,
+        modifier = modifier.anchor(anchors, Part.SourceArea),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        // すき間に、選んだソースからのラインを通す。
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(bottom = 6.dp),
     ) {
         items(sources.all) { source ->
             val isSelected = source.id == selectedId
@@ -111,6 +128,8 @@ private fun SourceList(
                 frame,
                 connectionCount = holder.patch.countFrom(source.id),
                 modifier = Modifier
+                    .heightIn(min = itemHeight)
+                    .anchor(anchors, Part.Cell(source.id))
                     .clip(ItemShape)
                     .border(1.dp, if (isSelected) source.origin.color else Color.Transparent, ItemShape)
                     .selectable(isSelected, role = Role.RadioButton) { onSelect(source) }
@@ -126,10 +145,11 @@ private fun DestinationList(
     section: Section,
     holder: PatchHolder,
     selected: Destination?,
+    anchors: Anchors,
     modifier: Modifier,
     onSelect: (Destination) -> Unit,
 ) {
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.anchor(anchors, Part.DestinationArea).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val isActive = source.availability == Availability.ACTIVE
         Text(
             stringResource(if (isActive) R.string.connect_hint else R.string.connect_unavailable),
@@ -154,6 +174,7 @@ private fun DestinationList(
                 onChange = { holder.connect(route, it) },
                 onChangeFinished = holder::saveLastState,
                 onDisconnect = { holder.disconnect(route) },
+                modifier = Modifier.anchor(anchors, Part.Item(destination)),
             )
         }
     }
@@ -170,10 +191,11 @@ private fun DestinationItem(
     onChange: (Float) -> Unit,
     onChangeFinished: () -> Unit,
     onDisconnect: () -> Unit,
+    modifier: Modifier,
 ) {
     val isConnected = amount != null
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(ItemShape)
             .border(BorderStroke(1.dp, if (isConnected) color else QuietLine), ItemShape)
@@ -205,10 +227,17 @@ private fun DestinationItem(
 }
 
 @Composable
-private fun SectionTabs(source: Source, holder: PatchHolder, selected: Section, onSelect: (Section) -> Unit) {
+private fun SectionTabs(
+    source: Source,
+    holder: PatchHolder,
+    selected: Section,
+    anchors: Anchors,
+    onSelect: (Section) -> Unit,
+) {
     SecondaryTabRow(
         selected.ordinal,
-        containerColor = Color.Black,
+        Modifier.anchor(anchors, Part.TabRow),
+        containerColor = Color.Transparent,
         contentColor = Color.White,
         indicator = {
             TabRowDefaults.SecondaryIndicator(
@@ -220,7 +249,11 @@ private fun SectionTabs(source: Source, holder: PatchHolder, selected: Section, 
         for (section in Section.entries) {
             val name = stringResource(section.label)
             val count = holder.patch.countFrom(source.id, section)
-            Tab(selected = section == selected, onClick = { onSelect(section) }) {
+            Tab(
+                selected = section == selected,
+                onClick = { onSelect(section) },
+                modifier = Modifier.anchor(anchors, Part.SectionTab(section)),
+            ) {
                 Text(
                     if (count > 0) stringResource(R.string.section_with_count, name, count) else name,
                     Modifier.padding(vertical = 12.dp),

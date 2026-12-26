@@ -50,19 +50,21 @@ fun SourceMeter(
     source: Source,
     frame: LongState,
     diameter: Dp,
+    anchors: Anchors,
     onEnable: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val needsPermission = source.availability == Availability.NEEDS_PERMISSION
     Column(
         modifier
+            .anchor(anchors, Part.Cell(source.id))
             .clickable(enabled = needsPermission, role = Role.Button, onClick = onEnable)
             .semantics(mergeDescendants = true) {},
         // 円弧の下の開いた所まで、名前を寄せる。
         verticalArrangement = Arrangement.spacedBy(-diameter * 0.12f, Alignment.Top),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MeterDial(source, frame, diameter)
+        MeterDial(source, frame, diameter, Modifier.anchor(anchors, Part.Dial(source.id)))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 source.displayName,
@@ -111,7 +113,7 @@ private fun StatusText(source: Source, @StringRes permissionText: Int) {
 
 /** [frame] が進むたびに値を確かめ、見た目が変わる時だけ描き直す。 */
 @Composable
-private fun MeterDial(source: Source, frame: LongState, diameter: Dp) {
+private fun MeterDial(source: Source, frame: LongState, diameter: Dp, modifier: Modifier = Modifier) {
     val isActive = source.availability == Availability.ACTIVE
     val level by remember(source) {
         derivedStateOf {
@@ -119,7 +121,7 @@ private fun MeterDial(source: Source, frame: LongState, diameter: Dp) {
             (source.value * METER_STEPS).roundToInt()
         }
     }
-    GlowCanvas(changes = { level }, Modifier.size(diameter)) {
+    GlowCanvas(changes = { level }, modifier.size(diameter)) {
         val radius = scope.size.minDimension / 2 - with(scope) { 5.dp.toPx() }
         dialTrack(radius)
         if (isActive && level > 0) {

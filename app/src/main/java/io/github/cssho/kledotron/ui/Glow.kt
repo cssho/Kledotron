@@ -35,7 +35,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** 線の上を流れる光の粒。[offset] は線の始点から最初の粒までの距離(px)。 */
-class Flow(val offset: Float, val gap: Float)
+class Flow(val offset: Float, val gap: Float, val strength: Float)
 
 /** 発光する図形を描く。`strength` は明るさ(0〜1)。 */
 interface GlowScope {
@@ -60,16 +60,20 @@ interface GlowScope {
  *
  * @param changes [draw] の中で読む、変化する値を読む。Android 12 で、ぼかしの結果を更新するのに使う。
  * @param blurStrength Android 12 のぼかしの明るさ(0〜1)。太い線が近くに集まる所では、光が強くなりすぎるので下げる。
+ * @param isLayered Android 12 で、ぼかさずに薄い太線を重ねて光らせる。毎フレーム動く広い範囲では、ぼかしが間に合わない。
  */
 @Composable
 fun GlowCanvas(
     changes: () -> Unit,
     modifier: Modifier = Modifier,
     blurStrength: Float = 1f,
+    isLayered: Boolean = false,
     draw: GlowScope.() -> Unit,
 ) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Spacer(modifier.drawBehind { ShaderGlow(this).draw() })
+    } else if (isLayered) {
+        Spacer(modifier.drawBehind { LayeredGlow(this).draw() })
     } else {
         Box(modifier) {
             val refresh = remember { BlurRefresh() }
@@ -106,7 +110,7 @@ private class BlurRefresh {
     }
 }
 
-private class StrokeGlow(override val scope: DrawScope, private val isBlurred: Boolean) : GlowScope {
+private open class StrokeGlow(override val scope: DrawScope, private val isBlurred: Boolean) : GlowScope {
     private fun DrawScope.widthOf(width: Dp) = width.toPx() * if (isBlurred) 3.5f else 1f
 
     override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?) = with(scope) {
@@ -115,7 +119,7 @@ private class StrokeGlow(override val scope: DrawScope, private val isBlurred: B
         val length = (b - a).getDistance()
         var at = flow.offset.mod(flow.gap)
         while (at < length) {
-            drawCircle(color, widthOf(width), a + (b - a) * (at / length))
+            drawCircle(color, widthOf(width), a + (b - a) * (at / length), alpha = flow.strength)
             at += flow.gap
         }
     }
@@ -135,6 +139,29 @@ private class StrokeGlow(override val scope: DrawScope, private val isBlurred: B
     }
 }
 
+/** 線の下に、薄い太線を重ねて光に見せる。重い合成方法は使わない。 */
+private class LayeredGlow(scope: DrawScope) : StrokeGlow(scope, isBlurred = false) {
+    override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?) = with(scope) {
+        val core = width.toPx()
+        for (i in HaloWidths.indices) {
+            drawLine(color, a, b, core * HaloWidths[i], alpha = strength * HaloStrengths[i])
+        }
+        drawLine(color, a, b, core, StrokeCap.Round, alpha = strength)
+        if (flow == null) return@with
+        val length = (b - a).getDistance()
+        var at = flow.offset.mod(flow.gap)
+        while (at < length) {
+            val center = a + (b - a) * (at / length)
+            drawCircle(color, core * 3f, center, alpha = flow.strength * 0.25f)
+            drawCircle(color, core * 1.3f, center, alpha = flow.strength)
+            at += flow.gap
+        }
+    }
+}
+
+private val HaloWidths = floatArrayOf(9f, 6f, 3.5f)
+private val HaloStrengths = floatArrayOf(0.07f, 0.1f, 0.18f)
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class ShaderGlow(override val scope: DrawScope) : GlowScope {
     override fun line(a: Offset, b: Offset, color: Color, strength: Float, width: Dp, flow: Flow?) {
@@ -153,7 +180,7 @@ private class ShaderGlow(override val scope: DrawScope) : GlowScope {
             setFloatUniform("halfWidth", half)
             setFloatUniform("halo", scope.haloPx())
             setFloatUniform("strength", strength)
-            setFloatUniform("flow", flow?.offset ?: 0f, flow?.gap ?: 1f, if (flow == null) 0f else 1f)
+            setFloatUniform("flow", flow?.offset ?: 0f, flow?.gap ?: 1f, flow?.strength ?: 0f)
             setColorUniform("color", color.toArgb())
         }
         fill(Shaders.line, min(a.x, b.x) - reach, min(a.y, b.y) - reach, max(a.x, b.x) + reach, max(a.y, b.y) + reach)
@@ -223,7 +250,7 @@ private object Shaders {
         COMMON + """
         uniform float2 a;
         uniform float2 b;
-        uniform float3 flow; // 最初の粒までの距離、間隔、粒を描くか
+        uniform float3 flow; // 最初の粒までの距離、間隔、粒の明るさ
         half4 main(float2 p) {
             float len = length(b - a);
             float2 direction = len > 0.0 ? (b - a) / len : float2(1.0, 0.0);

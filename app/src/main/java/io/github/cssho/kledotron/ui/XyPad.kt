@@ -55,7 +55,8 @@ fun XyPad(xSource: TouchSource, ySource: TouchSource, animationFrame: LongState,
             },
     ) {
         // Android 12 では 1 フレームに 2 回描くが、時刻が同じなら進まない。
-        clock.advance(animationFrame.longValue, NativeEngine.barPosition(), NativeEngine.stepsPerSecond())
+        val now = animationFrame.longValue
+        if (now != 0L) clock.advance(now, NativeEngine.barPosition(), NativeEngine.stepsPerSecond())
         beatGrid(clock.position)
 
         val size = scope.size

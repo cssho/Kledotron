@@ -71,6 +71,7 @@ private fun PermissionDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = DialogFrame,
         title = { Text(stringResource(title)) },
         text = { Text(stringResource(message)) },
         confirmButton = {
