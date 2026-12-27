@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- 数の付いた言葉を plurals にしない理由は、ui/EditorParts.kt の counted に書いた。 -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
     <string name="app_name" translatable="false">KLEDOTRON</string>
     <string name="language">en</string>
     <string name="play">Play</string>
@@ -15,10 +16,8 @@
     <string name="connect_unavailable">This source is not available now, so connecting it will not move the sound.</string>
     <string name="amount">Amount</string>
     <string name="disconnect">Disconnect</string>
-    <plurals name="connection_count">
-        <item quantity="one">%1$d link</item>
-        <item quantity="other">%1$d links</item>
-    </plurals>
+    <string name="connection_count_one">%1$d link</string>
+    <string name="connection_count_other">%1$d links</string>
     <string name="destination_pitch">Pitch</string>
     <string name="destination_volume">Volume</string>
     <string name="destination_brightness">Brightness</string>
@@ -105,14 +104,10 @@
     <string name="scale_harmonic_minor">Harmonic minor</string>
     <string name="scale_melodic_minor">Melodic minor</string>
     <string name="theory_progression">Chord progression</string>
-    <plurals name="bars">
-        <item quantity="one">%1$d bar</item>
-        <item quantity="other">%1$d bars</item>
-    </plurals>
-    <plurals name="beats">
-        <item quantity="one">%1$d beat</item>
-        <item quantity="other">%1$d beats</item>
-    </plurals>
+    <string name="bars_one">%1$d bar</string>
+    <string name="bars_other">%1$d bars</string>
+    <string name="beats_one">%1$d beat</string>
+    <string name="beats_other">%1$d beats</string>
     <string name="chord_earlier">Earlier</string>
     <string name="chord_later">Later</string>
     <string name="chord_add">Add</string>

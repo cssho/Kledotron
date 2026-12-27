@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -127,8 +126,8 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
 private fun ChordStep.lengthText(): String {
     val (bars, beats) = this.beats / BEATS_PER_BAR to this.beats % BEATS_PER_BAR
     return listOfNotNull(
-        pluralStringResource(R.plurals.bars, bars, bars).takeIf { bars > 0 },
-        pluralStringResource(R.plurals.beats, beats, beats).takeIf { beats > 0 },
+        counted(bars, R.string.bars_one, R.string.bars_other).takeIf { bars > 0 },
+        counted(beats, R.string.beats_one, R.string.beats_other).takeIf { beats > 0 },
     ).joinToString(" ")
 }
 

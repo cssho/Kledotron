@@ -20,7 +20,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -90,7 +89,7 @@ fun SourceRow(source: Source, frame: LongState, connectionCount: Int, modifier: 
             StatusText(source, R.string.source_needs_permission)
             if (connectionCount > 0 && source.availability == Availability.ACTIVE) {
                 Text(
-                    pluralStringResource(R.plurals.connection_count, connectionCount, connectionCount),
+                    counted(connectionCount, R.string.connection_count_one, R.string.connection_count_other),
                     color = source.origin.color,
                     style = MaterialTheme.typography.bodySmall,
                 )

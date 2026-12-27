@@ -1,5 +1,6 @@
 package io.github.cssho.kledotron.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -211,3 +212,12 @@ private fun LabeledBox(label: String, modifier: Modifier, padding: Int = 10, con
         ) { content() }
     }
 }
+
+/**
+ * 数の付いた言葉。
+ *
+ * plurals は端末の言語の決まりで選ぶので、英語で見せる中国語などの端末で「1 links」になる。
+ */
+@Composable
+fun counted(count: Int, @StringRes one: Int, @StringRes other: Int) =
+    stringResource(if (count == 1) one else other, count)

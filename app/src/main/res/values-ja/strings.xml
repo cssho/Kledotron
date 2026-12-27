@@ -14,9 +14,8 @@
     <string name="connect_unavailable">このソースは今は取れないので、つないでも音は動きません。</string>
     <string name="amount">量</string>
     <string name="disconnect">外す</string>
-    <plurals name="connection_count">
-        <item quantity="other">%1$d 本</item>
-    </plurals>
+    <string name="connection_count_one">%1$d 本</string>
+    <string name="connection_count_other">%1$d 本</string>
     <string name="destination_pitch">音高</string>
     <string name="destination_volume">音量</string>
     <string name="destination_brightness">明るさ</string>
@@ -103,12 +102,10 @@
     <string name="scale_harmonic_minor">和声的短音階</string>
     <string name="scale_melodic_minor">旋律的短音階</string>
     <string name="theory_progression">コード進行</string>
-    <plurals name="bars">
-        <item quantity="other">%1$d 小節</item>
-    </plurals>
-    <plurals name="beats">
-        <item quantity="other">%1$d 拍</item>
-    </plurals>
+    <string name="bars_one">%1$d 小節</string>
+    <string name="bars_other">%1$d 小節</string>
+    <string name="beats_one">%1$d 拍</string>
+    <string name="beats_other">%1$d 拍</string>
     <string name="chord_earlier">前へ</string>
     <string name="chord_later">後ろへ</string>
     <string name="chord_add">追加</string>
