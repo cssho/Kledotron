@@ -63,6 +63,8 @@ fun ConnectScreen(
     var sourceId by rememberSaveable { mutableStateOf(sources.all.first().id) }
     var destination by rememberSaveable { mutableStateOf<Destination?>(null) }
     var section by rememberSaveable { mutableStateOf(Section.PAD) }
+    // 音を外した後に、消えた項目を選んだままにしない。
+    if (section !in holder.sections) section = Section.PAD
     // 選んだ後に使わなくしたソースは、選び直しにする。
     val source = sources.all.first { it.id == sourceId }.takeIf { it.isUsed } ?: sources.all.first()
     val anchors = remember { Anchors() }
@@ -235,19 +237,21 @@ private fun SectionTabs(
     anchors: Anchors,
     onSelect: (Section) -> Unit,
 ) {
+    val sections = holder.sections
+    val index = sections.indexOf(selected).coerceAtLeast(0)
     SecondaryTabRow(
-        selected.ordinal,
+        index,
         Modifier.anchor(anchors, Part.TabRow),
         containerColor = Color.Transparent,
         contentColor = Color.White,
         indicator = {
             TabRowDefaults.SecondaryIndicator(
-                Modifier.tabIndicatorOffset(selected.ordinal),
+                Modifier.tabIndicatorOffset(index),
                 color = source.origin.color,
             )
         },
     ) {
-        for (section in Section.entries) {
+        for (section in sections) {
             val name = stringResource(section.label)
             val count = holder.patch.countFrom(source.id, section)
             Tab(

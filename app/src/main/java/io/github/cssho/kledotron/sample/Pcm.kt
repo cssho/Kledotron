@@ -1,9 +1,12 @@
 package io.github.cssho.kledotron.sample
 
+import io.github.cssho.kledotron.patch.SampleShape
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.log2
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 const val MAX_SAMPLE_SECONDS = 8
@@ -56,7 +59,7 @@ class Pcm(val samples: ShortArray, val rate: Int) {
 }
 
 /** 音量をそろえた音と、前後の無音を除いた範囲(0〜1)。 */
-class Shaped(val pcm: Pcm, val start: Float, val end: Float)
+class Shaped(val pcm: Pcm, val shape: SampleShape)
 
 /** これより小さければ、何も入っていないとみなす(0〜1)。 */
 private const val LEAST_PEAK = 0.002f
@@ -95,5 +98,59 @@ fun shape(source: Pcm): Shaped? {
     val samples = ShortArray(centered.size) { (centered[it] * gain * FULL).toInt().toShort() }
     // 画面のスライダーと同じ細かさにそろえる。
     fun Float.rounded() = (coerceIn(0f, 1f) * 1000).toInt() / 1000f
-    return Shaped(Pcm(samples, rate), first.rounded(), (last + 0.001f).rounded())
+    val root = pitchOf(centered, rate)?.let { (it * 100).roundToInt() / 100f }
+    return Shaped(Pcm(samples, rate), SampleShape(first.rounded(), (last + 0.001f).rounded(), root))
+}
+
+private const val LOWEST_HZ = 65f
+private const val HIGHEST_HZ = 1_200f
+private const val PITCH_WINDOW_SECONDS = 0.04f
+
+/** 前の周期との違いがこれより小さければ、高さのある音とみなす。 */
+private const val MOST_DIFFERENCE = 0.2f
+
+/** 高さを調べる所の数。真ん中の値を使うので、出だしや語尾が外れても影響しない。 */
+private const val PITCH_POINTS = 24
+private const val LEAST_AGREEING = 4
+
+/** 音の高さ(MIDI ノート番号)。手拍子や雑音のように、決まった高さがなければ null。 */
+internal fun pitchOf(samples: FloatArray, rate: Int): Float? {
+    // 計算を減らすために、必要な高さの範囲だけを残して間引く。
+    val group = (rate / 12_000).coerceAtLeast(1)
+    val thin = FloatArray(samples.size / group) { i -> (0 until group).sumOf { samples[i * group + it].toDouble() }.toFloat() / group }
+    val thinRate = rate / group.toFloat()
+    val window = (PITCH_WINDOW_SECONDS * thinRate).toInt()
+    val most = (thinRate / LOWEST_HZ).toInt()
+    val room = thin.size - window - most - 1
+    if (room <= 0) return null
+    val points = (0 until PITCH_POINTS).map { room * it / PITCH_POINTS }
+    val sizes = points.map { at -> (at until at + window).sumOf { (thin[it] * thin[it]).toDouble() } }
+    val loud = sizes.max() * 0.1
+    val notes = points.zip(sizes).filter { it.second >= loud && it.second > 0 }.mapNotNull { (at, _) -> noteAt(thin, at, window, most, thinRate) }
+    if (notes.size < LEAST_AGREEING) return null
+    val middle = notes.sorted()[notes.size / 2]
+    return middle.takeIf { notes.count { abs(it - middle) < 1f } >= maxOf(LEAST_AGREEING, notes.size / 2) }
+}
+
+/** [at] からの周期を、ずらして重ねた時の違いが小さくなる所から求める(YIN 法)。 */
+private fun noteAt(samples: FloatArray, at: Int, window: Int, most: Int, rate: Float): Float? {
+    val difference = FloatArray(most + 1)
+    var sum = 0f
+    difference[0] = 1f
+    for (lag in 1..most) {
+        var total = 0f
+        for (i in at until at + window) {
+            val gap = samples[i] - samples[i + lag]
+            total += gap * gap
+        }
+        sum += total
+        difference[lag] = if (sum > 0f) total * lag / sum else 1f
+    }
+    val least = (rate / HIGHEST_HZ).toInt().coerceAtLeast(2)
+    var lag = (least until most).firstOrNull { difference[it] < MOST_DIFFERENCE } ?: return null
+    while (lag + 1 < most && difference[lag + 1] < difference[lag]) lag++
+    val (before, now, after) = Triple(difference[lag - 1], difference[lag], difference[lag + 1])
+    val bend = before - 2 * now + after
+    val exact = lag + if (bend > 0f) (before - after) / (2 * bend) else 0f
+    return 69f + 12f * log2(rate / exact / 440f)
 }

@@ -2,7 +2,9 @@ package io.github.cssho.kledotron.sample
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -41,13 +43,13 @@ class PcmTest {
     @Test
     fun silenceAroundTheSoundIsNotUsed() {
         val shaped = checkNotNull(shape(burst(8_000)))
-        assertEquals(0.39f, shaped.start, 0.01f)
-        assertEquals(0.72f, shaped.end, 0.02f)
+        assertEquals(0.39f, shaped.shape.start, 0.01f)
+        assertEquals(0.72f, shaped.shape.end, 0.02f)
         assertNull(shape(Pcm(ShortArray(RATE), RATE)))
         assertNull(shape(Pcm(ShortArray(0), RATE)))
         // 全部が音なら、全部を使う。
         val full = checkNotNull(shape(Pcm(ShortArray(5) { 9_000.toShort() }.also { it[0] = -9_000 }, RATE)))
-        assertEquals(0f to 1f, full.start to full.end)
+        assertEquals(0f to 1f, full.shape.start to full.shape.end)
     }
 
     @Test
@@ -59,5 +61,20 @@ class PcmTest {
         assertEquals(RATE, pcm.cut(RATE * 19).samples.size)
         assertNotNull(pcm.cut(-5))
         assertEquals(3, Pcm(ShortArray(3) { 1 }, RATE).peaks(10).count { it > 0f })
+    }
+
+    @Test
+    fun thePitchOfAVoiceIsFoundAndNoiseHasNone() {
+        for (note in listOf(43f, 57.3f, 69f, 81f)) {
+            // 声のように、倍音が基音より強い音。
+            val hertz = 440 * 2.0.pow((note - 69) / 12.0)
+            val voice = FloatArray(RATE) { i ->
+                listOf(0.5, 1.0, 0.7, 0.4).withIndex().sumOf { (n, size) -> size * sin(2 * PI * hertz * (n + 1) * i / RATE) }.toFloat() * 0.2f
+            }
+            assertEquals(note, checkNotNull(pitchOf(voice, RATE)), 0.15f)
+        }
+        val random = Random(3)
+        assertNull(pitchOf(FloatArray(RATE) { random.nextFloat() - 0.5f }, RATE))
+        assertNull(pitchOf(FloatArray(100), RATE))
     }
 }

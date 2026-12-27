@@ -1,11 +1,12 @@
 //! 鳴らした音を、MIDI で外へ送るために書き出す。メモリ確保、ロック、入出力をしない。
 
 use crate::harmony::MAX_PAD_VOICES;
-use crate::patch::DRUMS;
+use crate::patch::{DRUMS, SAMPLES};
 
 const PAD_CHANNEL: u8 = 0;
 const ARP_CHANNEL: u8 = 1;
 const BASS_CHANNEL: u8 = 2;
+const SAMPLE_CHANNEL: u8 = 3;
 const DRUM_CHANNEL: u8 = 9;
 /// General MIDI での、キック、スネア、ハイハット、クラップ、オープンハット、カウベルの番号。
 const DRUM_NOTES: [u8; DRUMS] = [36, 38, 42, 39, 46, 56];
@@ -35,6 +36,8 @@ pub(crate) struct Notes {
     arp: [Held; 2],
     drums: [Held; DRUMS],
     bass: Option<u8>,
+    /// 歌わせているサンプル。
+    samples: [Held; SAMPLES],
 }
 
 /// 鳴っている音。`frames_left` が 0 になったら止める。
@@ -58,6 +61,7 @@ impl Notes {
             arp: [Held::default(); 2],
             drums: [Held::default(); DRUMS],
             bass: None,
+            samples: [Held::default(); SAMPLES],
         }
     }
 
@@ -90,6 +94,12 @@ impl Notes {
             if self.drums[i].is_over() {
                 let note = self.drums[i].note.take();
                 self.stop(DRUM_CHANNEL, note);
+            }
+        }
+        for i in 0..self.samples.len() {
+            if self.samples[i].is_over() {
+                let note = self.samples[i].note.take();
+                self.stop(SAMPLE_CHANNEL, note);
             }
         }
     }
@@ -153,6 +163,14 @@ impl Notes {
         self.drums[drum] = self.start_for(DRUM_CHANNEL, note, velocity, DRUM_SECONDS);
     }
 
+    pub fn sample(&mut self, index: usize, note: i32, velocity: f32, seconds: f32) {
+        let held = self.samples[index].note.take();
+        self.stop(SAMPLE_CHANNEL, held);
+        // 2 つが同じ音を歌う時は、片方だけを送る。
+        let note = midi_note(note).filter(|n| self.samples.iter().all(|s| s.note != Some(*n)));
+        self.samples[index] = self.start_for(SAMPLE_CHANNEL, note, velocity, seconds);
+    }
+
     /// 鳴っている音を全部止める。
     pub fn release_all(&mut self) {
         self.rest_pad();
@@ -161,6 +179,10 @@ impl Notes {
         for i in 0..self.drums.len() {
             let note = self.drums[i].note.take();
             self.stop(DRUM_CHANNEL, note);
+        }
+        for i in 0..self.samples.len() {
+            let note = self.samples[i].note.take();
+            self.stop(SAMPLE_CHANNEL, note);
         }
     }
 

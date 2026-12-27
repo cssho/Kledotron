@@ -20,6 +20,9 @@ const RELEASE_SECONDS: f32 = 0.02;
 /// 余韻がこの長さなら、音の終わりまで弱めずに鳴らす。
 const FULL_DECAY_SECONDS: f32 = 8.0;
 const DAMPING: f32 = 1.4;
+/// 流す時に、終わりと頭を重ねる長さ。短い音では、全体に対する割合で決める。
+const OVERLAP_SECONDS: f32 = 1.0;
+const MOST_OVERLAP: f64 = 0.25;
 /// 音が終わってから、フィルターの余韻を待つ長さ。
 const TAIL_SECONDS: f32 = 0.05;
 /// 同じ音を続けて打った時に、消えていく方と重なる分。
@@ -131,33 +134,47 @@ struct Voice {
     end: f64,
     gain: f32,
     attack: f32,
+    attack_step: f32,
+    /// 終わりの何フレーム前から弱めるかの逆数。
+    end_step: f32,
     decay: f32,
+    is_flowing: bool,
     /// 1 から 0 へ下げて消す。`is_leaving` の間だけ動く。
     release: f32,
     is_leaving: bool,
 }
 
 impl Voice {
-    fn next(&mut self, cells: &[AtomicF32], steps: &Steps) -> f32 {
+    /// 終わりまでのフレーム数。
+    fn frames_left(&self) -> f64 {
         let left = if self.step > 0.0 {
             self.end - self.position
         } else {
             self.position - self.start
         };
+        left / self.step.abs()
+    }
+
+    fn next(&mut self, cells: &[AtomicF32], release: f32) -> f32 {
+        let left = self.frames_left();
         if left <= 0.0 || self.release <= 0.0 {
             self.is_on = false;
             return 0.0;
         }
-        let frames_left = (left / self.step.abs()) as f32;
-        let edge = (frames_left * steps.end_fade).min(1.0);
-        self.attack = (self.attack + steps.attack).min(1.0);
+        let edge = (left as f32 * self.end_step).min(1.0);
+        self.attack = (self.attack + self.attack_step).min(1.0);
+        let mut shape = self.attack * edge;
+        if self.is_flowing {
+            // 重ねている間も、合わせた大きさが変わらないようにする。
+            shape = shape.sqrt();
+        }
         if self.is_leaving {
-            self.release -= steps.release;
+            self.release -= release;
         }
         let sample = read(cells, self.position);
         self.position += self.step;
         self.gain *= self.decay;
-        sample * self.gain * self.attack * edge * self.release.max(0.0)
+        sample * self.gain * shape * self.release.max(0.0)
     }
 }
 
@@ -178,13 +195,6 @@ fn read(cells: &[AtomicF32], position: f64) -> f32 {
     ((bend * t + curve) * t + slope) * t + b
 }
 
-/// 1 フレームごとの変わり方。
-struct Steps {
-    attack: f32,
-    end_fade: f32,
-    release: f32,
-}
-
 #[derive(Default)]
 struct Player {
     voices: [Voice; VOICES],
@@ -193,44 +203,54 @@ struct Player {
     tail: u32,
 }
 
+/// 流す音の、終わりと次の頭を重ねるフレーム数。
+fn overlap_frames(frames: f64, sample_rate: f32) -> f64 {
+    (frames * MOST_OVERLAP)
+        .min(f64::from(OVERLAP_SECONDS * sample_rate))
+        .max(1.0)
+}
+
 /// パッチの 2 つの音を鳴らす。
 pub(crate) struct Sampler {
     players: [Player; SAMPLES],
-    steps: Steps,
+    release_step: f32,
     sample_rate: f32,
 }
 
 impl Sampler {
     pub fn new(sample_rate: f32) -> Self {
-        let step = |seconds: f32| 1.0 / (seconds * sample_rate);
         Self {
             players: Default::default(),
-            steps: Steps {
-                attack: step(ATTACK_SECONDS),
-                end_fade: step(END_FADE_SECONDS),
-                release: step(RELEASE_SECONDS),
-            },
+            release_step: 1.0 / (RELEASE_SECONDS * sample_rate),
             sample_rate,
         }
     }
 
-    /// 鳴らす。置き場にまだない音なら、何もしない。
-    pub fn hit(&mut self, index: usize, velocity: f32, slot: &SampleSlot, bank: &SampleBank) {
-        let Some(buffer) = bank.find(slot.id) else {
-            return;
-        };
+    /// `semitones` だけ高さを変えて鳴らし、鳴る長さ(秒)を返す。置き場にまだない音なら、何もしない。
+    pub fn play(
+        &mut self,
+        index: usize,
+        velocity: f32,
+        semitones: f32,
+        slot: &SampleSlot,
+        bank: &SampleBank,
+    ) -> Option<f32> {
+        let buffer = bank.find(slot.id)?;
         let source = &bank.buffers[buffer];
         let length = f64::from(source.length.load(Ordering::Relaxed));
         let rate = f64::from(source.rate.load(Ordering::Relaxed));
         let sound = &slot.sound;
         let start = length * f64::from(sound.start.min(sound.end));
         let end = length * f64::from(sound.start.max(sound.end));
-        let speed = rate / f64::from(self.sample_rate) * f64::from(sound.pitch / 12.0).exp2();
+        let speed = rate / f64::from(self.sample_rate) * f64::from(semitones / 12.0).exp2();
         let is_reversed = sound.reverse >= 0.5;
 
+        let is_flowing = slot.mode == SampleSlot::FLOW;
+        let frames = (end - start) / speed;
         let player = &mut self.players[index];
         for voice in &mut player.voices {
-            voice.is_leaving = true;
+            // 流している時は、前の音の終わりに重ねる。
+            voice.is_leaving |= !(is_flowing && voice.is_flowing);
         }
         // 空いている方、なければ、先に消え始めた(小さい)方を使う。
         let quietest = |v: &&mut Voice| {
@@ -240,8 +260,14 @@ impl Sampler {
                 -1
             }
         };
-        let Some(voice) = player.voices.iter_mut().min_by_key(quietest) else {
-            return;
+        let voice = player.voices.iter_mut().min_by_key(quietest)?;
+        let is_full = is_flowing || sound.decay >= FULL_DECAY_SECONDS;
+        let (attack_step, end_step) = if is_flowing {
+            let step = 1.0 / overlap_frames(frames, self.sample_rate) as f32;
+            (step, step)
+        } else {
+            let step = |seconds: f32| 1.0 / (seconds * self.sample_rate);
+            (step(ATTACK_SECONDS), step(END_FADE_SECONDS))
         };
         *voice = Voice {
             is_on: end > start,
@@ -253,7 +279,10 @@ impl Sampler {
             end,
             gain: velocity,
             attack: 0.0,
-            decay: if sound.decay >= FULL_DECAY_SECONDS {
+            attack_step,
+            end_step,
+            is_flowing,
+            decay: if is_full {
                 1.0
             } else {
                 // 余韻の長さで、40 dB 小さくなる。
@@ -263,6 +292,32 @@ impl Sampler {
             is_leaving: false,
         };
         player.tail = (TAIL_SECONDS * self.sample_rate) as u32;
+        let seconds = frames as f32 / self.sample_rate;
+        Some(if is_full {
+            seconds
+        } else {
+            seconds.min(sound.decay)
+        })
+    }
+
+    /// 流す音を続ける。[`CONTROL_FRAMES`] ごとに呼ぶ。
+    pub fn flow(&mut self, slots: &[SampleSlot; SAMPLES], bank: &SampleBank) {
+        for (index, slot) in slots.iter().enumerate() {
+            let is_wanted = slot.mode == SampleSlot::FLOW && slot.id != 0;
+            let mut continues = false;
+            for voice in self.players[index].voices.iter_mut() {
+                if !voice.is_on || !voice.is_flowing {
+                    continue;
+                }
+                let id = bank.buffers[voice.buffer].id.load(Ordering::Acquire);
+                voice.is_leaving |= !is_wanted || id != slot.id;
+                let overlap = 1.0 / f64::from(voice.end_step);
+                continues |= !voice.is_leaving && voice.frames_left() > overlap;
+            }
+            if is_wanted && !continues {
+                self.play(index, 1.0, slot.sound.pitch, slot, bank);
+            }
+        }
     }
 
     /// 鳴っている音を、短く消す。
@@ -306,7 +361,7 @@ impl Sampler {
     }
 
     pub fn next_samples(&mut self, bank: &SampleBank) -> [f32; SAMPLES] {
-        let steps = &self.steps;
+        let release = self.release_step;
         self.players.each_mut().map(|player| {
             if player.tail == 0 {
                 return 0.0;
@@ -314,7 +369,7 @@ impl Sampler {
             let mut sum = 0.0;
             for voice in player.voices.iter_mut().filter(|v| v.is_on) {
                 if let Some(cells) = bank.buffers[voice.buffer].samples.get() {
-                    sum += voice.next(cells, steps);
+                    sum += voice.next(cells, release);
                 }
             }
             player.filter.process(sum, DAMPING).low

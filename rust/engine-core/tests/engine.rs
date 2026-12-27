@@ -35,7 +35,7 @@ const BUSY: &str = r#"{
         "sample_1": "x.x.", "sample_2": "..x"
     },
     "pad": {"attack": 0.1, "delay": 0.2}, "drums": {"delay": 0.2, "reverb": 0.4},
-    "samples": [{"name": "hit"}, {"name": "hit", "sound": {"decay": 0.2, "reverse": 1}}],
+    "samples": [{"name": "hit", "mode": "sing"}, {"name": "hit", "mode": "flow", "sound": {"decay": 0.2, "reverse": 1}}],
     "effects": {"delay_feedback": 0.7, "reverb_seconds": 5}
 }"#;
 /// 雰囲気もテンポも大きく違うパッチ。

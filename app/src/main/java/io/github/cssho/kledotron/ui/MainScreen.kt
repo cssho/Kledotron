@@ -298,7 +298,7 @@ private fun Ports(
 ) {
     val byId = remember(sources) { sources.all.associateBy { it.id } }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        for (section in Section.entries) {
+        for (section in holder.sections) {
             val level by remember(isPlaying, section) {
                 derivedStateOf {
                     if (!isPlaying) return@derivedStateOf 0

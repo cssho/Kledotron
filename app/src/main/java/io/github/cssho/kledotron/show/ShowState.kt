@@ -63,7 +63,7 @@ class ShowState {
         if (status == RELEASE_ALL || !isOn) return
         val voice = when (channel) {
             PAD_CHANNEL -> Voice.PAD
-            ARP_CHANNEL -> Voice.ARPEGGIO
+            ARP_CHANNEL, SAMPLE_CHANNEL -> Voice.ARPEGGIO
             BASS_CHANNEL -> Voice.BASS
             else -> when (note) {
                 KICK_NOTE -> Voice.KICK
@@ -153,6 +153,7 @@ class ShowState {
         const val PAD_CHANNEL = 0
         const val ARP_CHANNEL = 1
         const val BASS_CHANNEL = 2
+const val SAMPLE_CHANNEL = 3
         const val KICK_NOTE = 36
         const val SNARE_NOTE = 38
         const val CLAP_NOTE = 39

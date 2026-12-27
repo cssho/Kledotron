@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.SampleMode
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.TimbreScale
@@ -87,7 +88,7 @@ fun TimbreEditor(
             if (holder.solo == part) holder.soloOnly(next)
             part = next
         }
-        SampleEditor(holder, studio, samples, songStep, part, select) { Items(holder, basic, columns) }
+        SampleEditor(holder, studio, samples, songStep, part, select) { Items(holder, basic.filter { it.isUsedIn(holder) }, columns) }
         if (holder.samples[checkNotNull(part.slot)] == null) return
     } else {
         Items(holder, basic, columns)
@@ -113,6 +114,16 @@ fun TimbreEditor(
     }
     // 逆再生は、オンとオフだけのボタンが別にある。
     if (showsAll) Items(holder, others.filter { it.id != "reverse" }, columns)
+}
+
+/** 今の鳴らし方で効く項目か。 */
+private fun TimbreItem.isUsedIn(holder: PatchHolder): Boolean {
+    val mode = part.slot?.let { holder.samples[it] }?.mode ?: return true
+    return when (id) {
+        "root" -> mode == SampleMode.SING
+        "decay" -> mode != SampleMode.FLOW
+        else -> true
+    }
 }
 
 /** ボコーダーを使う時の、マイクの許可と注意。 */
@@ -285,6 +296,7 @@ private val TimbreItem.label
         TimbreItem.SAMPLE_1_DELAY, TimbreItem.SAMPLE_2_DELAY -> R.string.timbre_delay
         TimbreItem.SAMPLE_1_DECAY, TimbreItem.SAMPLE_2_DECAY -> R.string.timbre_decay
         TimbreItem.SAMPLE_1_PITCH, TimbreItem.SAMPLE_2_PITCH -> R.string.sample_pitch
+        TimbreItem.SAMPLE_1_ROOT, TimbreItem.SAMPLE_2_ROOT -> R.string.sample_root
         TimbreItem.SAMPLE_1_START, TimbreItem.SAMPLE_2_START -> R.string.sample_start
         TimbreItem.SAMPLE_1_END, TimbreItem.SAMPLE_2_END -> R.string.sample_end
         TimbreItem.SAMPLE_1_REVERSE, TimbreItem.SAMPLE_2_REVERSE -> R.string.sample_reverse

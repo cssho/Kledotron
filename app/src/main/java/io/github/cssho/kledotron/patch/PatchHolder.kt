@@ -121,9 +121,19 @@ class PatchHolder(
         if (value != timbre[item]) editSound(Timbre.edit(patch.sound, item, value))
     }
 
-    /** 録った音やファイルの音を入れる。使う範囲は [start]〜[end]。 */
-    fun setSample(slot: Int, sample: Sample, start: Float, end: Float) {
-        if (editSound(withSample(patch.sound, slot, sample, start, end))) saveLastState()
+    /** つなぐ画面に出す送り先のまとまり。サンプルは、使っている時だけ出す。 */
+    val sections by derivedStateOf {
+        val usesSamples = samples.any { it != null } || connections.keys.any { it.destination.section == Section.SAMPLES }
+        if (usesSamples) Section.entries else Section.entries - Section.SAMPLES
+    }
+
+    /** 録った音やファイルの音を入れる。 */
+    fun setSample(slot: Int, sample: Sample, shape: SampleShape) {
+        if (editSound(withSample(patch.sound, slot, sample, shape))) saveLastState()
+    }
+
+    fun setSampleMode(slot: Int, mode: SampleMode) {
+        if (editSound(withSampleMode(patch.sound, slot, mode))) saveLastState()
     }
 
     fun removeSample(slot: Int) {

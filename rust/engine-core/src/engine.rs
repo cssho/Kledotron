@@ -10,7 +10,7 @@ use crate::limiter::Limiter;
 use crate::loop_fade;
 use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
-use crate::patch::{ArpStep, BassStep, Timbre, DRUMS, SAMPLES};
+use crate::patch::{ArpStep, BassStep, SampleSlot, Timbre, DRUMS, SAMPLES};
 use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
@@ -69,6 +69,7 @@ const FILLS: [(f32, f32); DRUMS] = [
 
 /// 密度を上げた時に、休みの所へ足すベースの確率と強さ。
 const BASS_FILL: (f32, f32) = (0.7, 0.75);
+const SAMPLE_FILL: (f32, f32) = (0.4, 0.5);
 
 /// ソースの値は 50 Hz で届くので、その段差が聞こえない程度にならす。
 const CONTROL_SMOOTHING_SECONDS: f32 = 0.03;
@@ -116,11 +117,12 @@ pub struct Engine {
     share: f32,
     current_loop: Option<Loop>,
     /// くり返す録音の、頭の 1 小節前での乱数。最後の 1 小節で、同じ音を鳴らすのに使う。
-    before_loop: Option<(Random, Random, i32)>,
+    before_loop: Option<([Random; 3], i32)>,
     sample_rate: f32,
     random: Random,
     /// ベースと、後から足した打楽器に使う。前からある曲の音が変わらないように、乱数の列を分ける。
     extra_random: Random,
+    sample_random: Random,
     pad: Pad,
     bass: Bass,
     arpeggio: Arpeggio,
@@ -170,6 +172,7 @@ impl Engine {
             sample_rate,
             random: Random::new(0x9E37_79B9),
             extra_random: Random::new(0x51ED_270B),
+            sample_random: Random::new(0x2545_F491),
             pad: Pad::new(sample_rate),
             bass: Bass::new(sample_rate),
             arpeggio: Arpeggio::new(sample_rate),
@@ -342,10 +345,12 @@ impl Engine {
         let before_start = position + lead;
         let start = u64::from(current.start);
         if before_start == start {
-            self.before_loop = Some((self.random, self.extra_random, self.last_arp_index));
+            let randoms = [self.random, self.extra_random, self.sample_random];
+            self.before_loop = Some((randoms, self.last_arp_index));
         } else if before_start == start + u64::from(current.length) {
-            if let Some(state) = self.before_loop.take() {
-                (self.random, self.extra_random, self.last_arp_index) = state;
+            if let Some((randoms, index)) = self.before_loop.take() {
+                [self.random, self.extra_random, self.sample_random] = randoms;
+                self.last_arp_index = index;
             }
         }
     }
@@ -402,6 +407,9 @@ impl Engine {
         self.percussion.control(mix.drum_cutoff.value().exp2());
         self.rain.control(mix.rain_strength.value());
         let cutoffs = mix.samples.each_ref().map(|s| s.cutoff.value().exp2());
+        if self.playing {
+            self.sampler.flow(&self.patch.samples, bank);
+        }
         self.sampler.control(cutoffs, bank);
         let is_heard = targets.solo.is_none();
         self.vocoder
@@ -450,8 +458,13 @@ impl Engine {
         // 使わない曲では、計算に触れない。
         let samples = self.sampler.is_sounding().then(|| {
             let mut sums = [0.0; 3];
-            for (sample, mix) in self.sampler.next_samples(bank).iter().zip(&mix.samples) {
-                let sample = sample * mix.level.value();
+            let slots = self.patch.samples.iter().zip(&mix.samples);
+            for (sample, (slot, mix)) in self.sampler.next_samples(bank).iter().zip(slots) {
+                let mut sample = sample * mix.level.value();
+                if slot.mode == SampleSlot::FLOW {
+                    // 拍に合わない音は、くり返す録音の両端で消して、つながるようにする。
+                    sample *= self.share;
+                }
                 sums[0] += sample;
                 sums[1] += sample * mix.delay.value();
                 sums[2] += sample * mix.reverb.value();
@@ -578,7 +591,7 @@ impl Engine {
         self.play_arpeggio(position, targets);
         self.play_bass(position, targets);
         self.play_drums(position, targets);
-        self.play_samples(position, bank);
+        self.play_samples(position, targets, bank);
     }
 
     fn play_bass(&mut self, position: u64, targets: &Targets) {
@@ -682,11 +695,34 @@ impl Engine {
         }
     }
 
-    fn play_samples(&mut self, position: u64, bank: &SampleBank) {
+    fn play_samples(&mut self, position: u64, targets: &Targets, bank: &SampleBank) {
+        let density = targets.get(Destination::SampleDensity);
         for (index, slot) in self.patch.samples.iter().enumerate() {
-            let velocity = slot.steps[(position % u64::from(slot.len)) as usize];
-            if slot.id != 0 && velocity > 0.0 {
-                self.sampler.hit(index, velocity, slot, bank);
+            let chance = self.sample_random.next();
+            if slot.id == 0 || slot.mode == SampleSlot::FLOW {
+                continue;
+            }
+            let written = slot.steps[(position % u64::from(slot.len)) as usize];
+            let is_used = slot.steps.iter().any(|v| *v > 0.0);
+            let velocity = if written > 0.0 && chance >= -density * MAX_DROP_PROBABILITY {
+                written
+            } else if written == 0.0 && is_used && chance < density * SAMPLE_FILL.0 {
+                SAMPLE_FILL.1
+            } else {
+                continue;
+            };
+            let sound = &slot.sound;
+            if slot.mode == SampleSlot::SING {
+                let note = self
+                    .chord
+                    .nearest((sound.root + sound.pitch).round() as i32);
+                let semitones = note as f32 - sound.root;
+                let sung = self.sampler.play(index, velocity, semitones, slot, bank);
+                if let Some(seconds) = sung {
+                    self.notes.sample(index, note, velocity, seconds);
+                }
+            } else {
+                self.sampler.play(index, velocity, sound.pitch, slot, bank);
             }
         }
     }
@@ -879,9 +915,12 @@ impl Mix {
 
         for (mix, slot) in self.samples.iter_mut().zip(&patch.samples) {
             let sound = &slot.sound;
-            let level = SAMPLE_GAIN * audible(Part::Samples) * sound.level;
-            set(&mut mix.level, level);
-            set(&mut mix.cutoff, sound.cutoff.log2());
+            let level = volume(sound.level, D::SampleVolume);
+            set(&mut mix.level, SAMPLE_GAIN * audible(Part::Samples) * level);
+            set(
+                &mut mix.cutoff,
+                sound.cutoff.log2() + octaves(D::SampleBrightness),
+            );
             set(&mut mix.delay, sound.delay);
             set(&mut mix.reverb, sound.reverb);
         }

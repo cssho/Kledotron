@@ -32,6 +32,9 @@ const DESTINATIONS: [&str; Destination::ALL.len()] = [
     "bass_density",
     "bass_wobble",
     "bass_send",
+    "sample_volume",
+    "sample_brightness",
+    "sample_density",
 ];
 
 /// マクロを端まで回した状態にする。

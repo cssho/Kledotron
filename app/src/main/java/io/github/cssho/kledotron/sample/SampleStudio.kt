@@ -189,7 +189,7 @@ class SampleStudio(
                     failure = if (pcm != null && shaped == null) R.string.sample_silent else failed
                 } else {
                     val sample = Sample(name, label ?: context.getString(R.string.sample_recorded))
-                    holder.setSample(slot, sample, shaped.start, shaped.end)
+                    holder.setSample(slot, sample, shaped.shape)
                 }
             }
         }

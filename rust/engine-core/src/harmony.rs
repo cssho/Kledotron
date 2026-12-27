@@ -188,7 +188,8 @@ impl Chord {
         !self.contains(note) && (self.contains(note - 1) || self.contains(note + 1))
     }
 
-    fn nearest(&self, note: i32) -> i32 {
+    /// `note` にいちばん近いコードトーン。
+    pub fn nearest(&self, note: i32) -> i32 {
         (0..12)
             .flat_map(|d| [note - d, note + d])
             .find(|n| self.contains(*n))

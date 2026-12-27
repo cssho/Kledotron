@@ -1,4 +1,4 @@
-use engine_core::{Controls, Engine, Part, Patch};
+use engine_core::{Controls, Destination, Engine, Part, Patch};
 
 const RATE: f32 = 48_000.0;
 /// 1 拍は 24000 フレーム。サンプル以外は鳴らない。
@@ -151,4 +151,101 @@ fn a_loaded_sample_does_not_change_other_songs() {
         controls.set_patch(&Patch::from_json(json).unwrap());
     }
     assert_eq!(render(&plain, 2.0, |_| {}), render(&loaded, 2.0, |_| {}));
+}
+
+/// 440 Hz の音が、コードごとにどの高さで鳴るか。
+#[test]
+fn singing_follows_the_chord() {
+    let controls = Controls::new();
+    controls.samples.load("a", &tone(4.0, RATE), 48_000);
+    // C(C E G)と D(D F A)を 1 小節ずつ。A4 = 440 Hz に近いのは、G4 と A4。
+    let json = r#"{"tempo":120,"root":"C","mode":"ionian","pad":{"level":0},"effects":{"reverb_level":0},
+        "chords":[{"degree":1,"tones":3,"bars":1},{"degree":2,"tones":3,"bars":1}],
+        "patterns":{"arp":". . . .","sample_1":"x..............."},
+        "samples":[{"name":"a","mode":"sing","sound":{"root":69}}]}"#;
+    controls.set_patch(&Patch::from_json(json).unwrap());
+    let mut notes = Vec::new();
+    let mut engine = Engine::new(RATE);
+    engine.set_playing(true);
+    let mut out = vec![0.0; RATE as usize * 4 * 2];
+    for chunk in out.chunks_mut(192 * 2) {
+        engine.render(chunk, 2, &controls);
+        notes.extend(engine.notes().iter().map(|e| e.message));
+    }
+    let left: Vec<f32> = out.chunks(2).map(|f| f[0]).collect();
+    let hertz = |from: usize| crossings(&left[from..from + 48_000]);
+    assert!(hertz(20_000).abs_diff(392) <= 2, "{}", hertz(20_000));
+    assert!(hertz(116_000).abs_diff(440) <= 2, "{}", hertz(116_000));
+    let sung: Vec<_> = notes
+        .iter()
+        .filter(|m| m[0] == 0x93)
+        .map(|m| m[1])
+        .collect();
+    assert_eq!(sung, [67, 69]);
+}
+
+#[test]
+fn a_flowing_sound_never_stops_and_keeps_its_size() {
+    let controls = Controls::new();
+    // 雨のような雑音。
+    let mut seed = 1_u32;
+    let noise: Vec<f32> = (0..96_000)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1 << 24) as f32 - 0.5
+        })
+        .collect();
+    controls.samples.load("a", &noise, 48_000);
+    controls.set_patch(&patch(r#"{"name":"a","mode":"flow"}"#, "...."));
+    let out = render(&controls, 12.0, |_| {});
+    let sizes: Vec<f32> = out[48_000..]
+        .chunks(9_600)
+        .map(|part| (part.iter().map(|s| s * s).sum::<f32>() / part.len() as f32).sqrt())
+        .collect();
+    let (least, most) = sizes
+        .iter()
+        .fold((f32::MAX, 0.0_f32), |(a, b), s| (a.min(*s), b.max(*s)));
+    assert!(least > 0.05 && most / least < 1.2, "{least} {most}");
+}
+
+#[test]
+fn a_flowing_sound_ends_when_the_mode_changes() {
+    let controls = Controls::new();
+    controls.samples.load("a", &tone(4.0, RATE), 48_000);
+    controls.set_patch(&patch(r#"{"name":"a","mode":"flow"}"#, "...."));
+    let still = patch(r#"{"name":"a","mode":"hit"}"#, "....");
+    let out = render(&controls, 4.0, |block| {
+        if block == 250 {
+            controls.edit_patch(&still);
+        }
+    });
+    assert!(peak(&out[40_000..48_000]) > 0.1);
+    assert!(peak(&out[96_000..]) < 1e-3);
+    assert!(largest_step(&out) < 0.08);
+}
+
+#[test]
+fn sensors_change_the_volume_and_how_often_it_sounds() {
+    let hits = |density: f32| {
+        let controls = Controls::new();
+        controls.samples.load("a", &tone(0.03, RATE), 48_000);
+        controls.set_patch(&patch(r#"{"name":"a"}"#, "x.x."));
+        controls
+            .matrix
+            .set_amount(0, Destination::SampleDensity, 1.0);
+        controls.matrix.set_contribution(0, density);
+        let out = render(&controls, 16.0, |_| {});
+        out.chunks(6_000).filter(|c| peak(c) > 0.02).count()
+    };
+    let (few, usual, many) = (hits(-1.0), hits(0.0), hits(1.0));
+    assert!(few < 20 && usual == 64 && many > 76, "{few} {usual} {many}");
+
+    let controls = Controls::new();
+    controls.samples.load("a", &tone(1.0, RATE), 48_000);
+    controls.set_patch(&patch(r#"{"name":"a"}"#, "x..."));
+    controls
+        .matrix
+        .set_amount(0, Destination::SampleVolume, -1.0);
+    controls.matrix.set_contribution(0, 1.0);
+    assert!(peak(&render(&controls, 1.0, |_| {})) < 1e-3);
 }

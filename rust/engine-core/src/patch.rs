@@ -11,6 +11,7 @@ pub const MAX_STEPS: usize = 32;
 pub const DRUMS: usize = 6;
 /// 1 つのパッチに入れられる、録った音やファイルの音の数。
 pub const SAMPLES: usize = 2;
+const SAMPLE_MODE_NAMES: [&str; 3] = ["hit", "sing", "flow"];
 const MELODY_NAMES: [&str; 3] = ["safe", "scale", "miyako"];
 const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -58,10 +59,21 @@ pub struct Patch {
 pub struct SampleSlot {
     /// 名前から作った番号。0 なら使わない。
     pub id: u32,
+    /// 鳴らし方。[`SampleSlot::HIT`] など。
+    pub mode: u32,
     pub sound: SampleSound,
     pub len: u32,
     /// ステップごとの強さ。0 は休み。
     pub steps: [f32; MAX_STEPS],
+}
+
+impl SampleSlot {
+    /// ステップで鳴らす。
+    pub const HIT: u32 = 0;
+    /// ステップで、いちばん近いコードトーンに高さを合わせて鳴らす。
+    pub const SING: u32 = 1;
+    /// 拍に合わせず、くり返して流す。
+    pub const FLOW: u32 = 2;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -259,6 +271,8 @@ sound!(SampleSound {
     end: 1.0, 0.0, 1.0;
     /// 高さをずらす量(半音)。長さも一緒に変わる。
     pitch: 0.0, -24.0, 24.0;
+    /// もとの音の高さ(MIDI ノート番号)。歌わせる時に使う。
+    root: 60.0, 24.0, 96.0;
     cutoff: 18_000.0, 200.0, 18_000.0;
     /// 小さくなって消えるまで。いちばん長くすると、弱めずに最後まで鳴らす。
     decay: 8.0, 0.02, 8.0;
@@ -411,7 +425,7 @@ struct SoundJson {
     effects: Effects,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct SampleJson {
     /// 音の名前。空なら使わない。
@@ -419,7 +433,19 @@ struct SampleJson {
     /// 画面に出す名前。音には使わない。
     #[serde(rename = "label")]
     _label: String,
+    mode: String,
     sound: SampleSound,
+}
+
+impl Default for SampleJson {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            _label: String::new(),
+            mode: SAMPLE_MODE_NAMES[0].into(),
+            sound: SampleSound::default(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -559,6 +585,7 @@ impl SoundJson {
             let empty = SampleJson::default();
             let written = self.samples.get(index).unwrap_or(&empty);
             slot.id = sample_id(&written.name);
+            slot.mode = position(&SAMPLE_MODE_NAMES, &written.mode)? as u32;
             slot.sound = written.sound.clamped();
             let mut steps = pattern.chars().map(parse_drum_step);
             slot.len = fill(&mut slot.steps, &mut steps)?;
@@ -700,6 +727,7 @@ mod tests {
             r#"{"variation":"huge"}"#,
             r#"{"samples":[{},{},{}]}"#,
             r#"{"samples":[{"file":"a"}]}"#,
+            r#"{"samples":[{"mode":"shout"}]}"#,
             r#"{"patterns":{"sample_1":"x?"}}"#,
             r#"{"patterns":{"kick":"................................."}}"#,
             r#"{"patterns":{"arp":"a . . . . . . . . . . . . . . ."}}"#,

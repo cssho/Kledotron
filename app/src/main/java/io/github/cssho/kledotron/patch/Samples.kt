@@ -9,30 +9,56 @@ const val SAMPLE_SLOTS = 2
 /** 入れてすぐに聞こえるように、並びが空の時は小節の頭で鳴らす。 */
 private const val FIRST_PATTERN = "X..............."
 
+/** 音の鳴らし方。[id] は JSON での名前。 */
+enum class SampleMode(val id: String) {
+    /** リズムの段に合わせて、そのまま鳴らす。 */
+    HIT("hit"),
+
+    /** リズムの段に合わせて、コードの音の高さで鳴らす。 */
+    SING("sing"),
+
+    /** 拍に合わせず、くり返して流す。 */
+    FLOW("flow"),
+}
+
 /** 録った音やファイルの音。[name] は保存したファイルの名前で、[label] は画面に出す名前。 */
-data class Sample(val name: String, val label: String)
+data class Sample(val name: String, val label: String, val mode: SampleMode = SampleMode.HIT)
+
+/** 使う範囲(0〜1)と、もとの高さ(MIDI ノート番号)。高さが分からない音では null。 */
+data class SampleShape(val start: Float, val end: Float, val root: Float? = null)
 
 /** パッチの `sound` に入っている音。入っていない所は null。 */
 fun samplesOf(sound: String): List<Sample?> {
     val slots = JSONObject(sound).optJSONArray("samples")
     return List(SAMPLE_SLOTS) { index ->
         val slot = slots?.optJSONObject(index)
-        slot?.optString("name")?.takeIf { it.isNotEmpty() }?.let { Sample(it, slot.optString("label")) }
+        slot?.optString("name")?.takeIf { it.isNotEmpty() }?.let { name ->
+            val mode = SampleMode.entries.find { it.id == slot.optString("mode") } ?: SampleMode.HIT
+            Sample(name, slot.optString("label"), mode)
+        }
     }
 }
 
 /** このパッチが使う音の名前。 */
 val Patch.sampleNames get() = samplesOf(sound).mapNotNull { it?.name }
 
-/** 音を入れる、または入れ替える。使う範囲だけを [start]〜[end] にし、ほかの設定は引き継ぐ。 */
-fun withSample(sound: String, slot: Int, sample: Sample, start: Float, end: Float): String {
+/** 音を入れる、または入れ替える。[shape] だけを新しくし、ほかの設定と鳴らし方は引き継ぐ。 */
+fun withSample(sound: String, slot: Int, sample: Sample, shape: SampleShape): String {
     val json = JSONObject(sound)
     val item = json.sampleSlot(slot).put("name", sample.name).put("label", sample.label)
     val settings = item.optJSONObject("sound") ?: JSONObject().also { item.put("sound", it) }
-    settings.put("start", start.toString().toDouble()).put("end", end.toString().toDouble())
+    settings.put("start", shape.start.toString().toDouble()).put("end", shape.end.toString().toDouble())
+    if (shape.root != null) settings.put("root", shape.root.toString().toDouble()) else settings.remove("root")
     val patterns = json.optJSONObject("patterns") ?: JSONObject().also { json.put("patterns", it) }
     val track = Track.ofSample(slot).id
     if (patterns.optString(track).all { it == '.' }) patterns.put(track, FIRST_PATTERN)
+    return json.toString()
+}
+
+fun withSampleMode(sound: String, slot: Int, mode: SampleMode): String {
+    val json = JSONObject(sound)
+    val item = json.sampleSlot(slot)
+    if (mode == SampleMode.HIT) item.remove("mode") else item.put("mode", mode.id)
     return json.toString()
 }
 

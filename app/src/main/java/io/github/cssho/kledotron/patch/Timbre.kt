@@ -144,6 +144,7 @@ enum class TimbreItem(
 
     SAMPLE_1_LEVEL(TimbrePart.SAMPLE_1, "level", TimbreScale.SHARE, 0.6f, 0f, 1f, true),
     SAMPLE_1_PITCH(TimbrePart.SAMPLE_1, "pitch", TimbreScale.SEMITONES, 0f, -24f, 24f, true),
+    SAMPLE_1_ROOT(TimbrePart.SAMPLE_1, "root", TimbreScale.NOTE, 60f, 24f, 96f, true),
     SAMPLE_1_CUTOFF(TimbrePart.SAMPLE_1, "cutoff", TimbreScale.HERTZ, 18_000f, 200f, 18_000f, true),
     SAMPLE_1_DECAY(TimbrePart.SAMPLE_1, "decay", TimbreScale.SECONDS, 8f, 0.02f, 8f, true),
     SAMPLE_1_REVERB(TimbrePart.SAMPLE_1, "reverb", TimbreScale.SHARE, 0.15f, 0f, 1f, true),
@@ -154,6 +155,7 @@ enum class TimbreItem(
 
     SAMPLE_2_LEVEL(TimbrePart.SAMPLE_2, "level", TimbreScale.SHARE, 0.6f, 0f, 1f, true),
     SAMPLE_2_PITCH(TimbrePart.SAMPLE_2, "pitch", TimbreScale.SEMITONES, 0f, -24f, 24f, true),
+    SAMPLE_2_ROOT(TimbrePart.SAMPLE_2, "root", TimbreScale.NOTE, 60f, 24f, 96f, true),
     SAMPLE_2_CUTOFF(TimbrePart.SAMPLE_2, "cutoff", TimbreScale.HERTZ, 18_000f, 200f, 18_000f, true),
     SAMPLE_2_DECAY(TimbrePart.SAMPLE_2, "decay", TimbreScale.SECONDS, 8f, 0.02f, 8f, true),
     SAMPLE_2_REVERB(TimbrePart.SAMPLE_2, "reverb", TimbreScale.SHARE, 0.15f, 0f, 1f, true),

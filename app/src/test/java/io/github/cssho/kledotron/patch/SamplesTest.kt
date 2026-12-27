@@ -11,15 +11,18 @@ private val CLAP = Sample("abc", "手拍子")
 class SamplesTest {
     @Test
     fun aSampleIsAddedReplacedAndRemoved() {
-        val added = withSample(SOUND, 1, CLAP, 0.1f, 0.8f)
+        val added = withSample(SOUND, 1, CLAP, SampleShape(0.1f, 0.8f, 57.5f))
         assertEquals(listOf(null, CLAP), samplesOf(added))
         assertEquals("X", Theory.from(added).row(Track.SAMPLE_2).first())
         assertEquals(0.1f, Timbre.from(added)[TimbreItem.SAMPLE_2_START])
         assertEquals(0f, Timbre.from(added)[TimbreItem.SAMPLE_1_START])
 
-        val edited = Timbre.edit(added, TimbreItem.SAMPLE_2_PITCH, -5f)
-        val replaced = withSample(edited, 1, Sample("def", "声"), 0f, 1f)
-        assertEquals("def", samplesOf(replaced)[1]?.name)
+        assertEquals(57.5f, Timbre.from(added)[TimbreItem.SAMPLE_2_ROOT])
+
+        val edited = Timbre.edit(added, TimbreItem.SAMPLE_2_PITCH, -5f).let { withSampleMode(it, 1, SampleMode.SING) }
+        val replaced = withSample(edited, 1, Sample("def", "声"), SampleShape(0f, 1f))
+        assertEquals(Sample("def", "声", SampleMode.SING), samplesOf(replaced)[1])
+        assertEquals(60f, Timbre.from(replaced)[TimbreItem.SAMPLE_2_ROOT])
         // 入れ替えても、鳴らし方は引き継ぐ。
         assertEquals(-5f, Timbre.from(replaced)[TimbreItem.SAMPLE_2_PITCH])
         assertEquals(1f, Timbre.from(replaced)[TimbreItem.SAMPLE_2_END])
@@ -32,7 +35,7 @@ class SamplesTest {
 
     @Test
     fun removingOneKeepsTheOther() {
-        val both = withSample(withSample(SOUND, 0, CLAP, 0f, 1f), 1, Sample("def", "声"), 0f, 1f)
+        val both = withSample(withSample(SOUND, 0, CLAP, SampleShape(0f, 1f)), 1, Sample("def", "声"), SampleShape(0f, 1f))
         assertEquals(listOf(null, "def"), samplesOf(withoutSample(both, 0)).map { it?.name })
         assertEquals(listOf("abc", null), samplesOf(withoutSample(both, 1)).map { it?.name })
         assertFalse("sample_1" in withoutSample(both, 0))

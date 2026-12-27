@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.SAMPLE_SLOTS
+import io.github.cssho.kledotron.patch.SampleMode
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.Track
@@ -85,7 +87,11 @@ fun SampleEditor(
         Text(stringResource(R.string.sample_hint), color = QuietText, style = MaterialTheme.typography.bodySmall)
     } else {
         Waveform(holder, store, slot, sample.name)
-        TrackEditor(Track.ofSample(slot), holder, songStep)
+        EvenRows(SampleMode.entries, SampleMode.entries.size) { _, mode ->
+            ChoiceCell(stringResource(mode.label), mode == sample.mode, { holder.setSampleMode(slot, mode) }, Modifier.weight(1f))
+        }
+        Text(stringResource(sample.mode.hint), color = QuietText, style = MaterialTheme.typography.bodySmall)
+        if (sample.mode != SampleMode.FLOW) TrackEditor(Track.ofSample(slot), holder, songStep)
         sliders()
         val reverse = TimbreItem.ofSample(slot, "reverse")
         val isReversed = holder.timbre[reverse] >= 0.5f
@@ -296,5 +302,21 @@ private fun Chooser(studio: SampleStudio, stage: Stage.Choosing) {
         dismissButton = { TextButton(studio::cancel) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+@get:StringRes
+private val SampleMode.label
+    get() = when (this) {
+        SampleMode.HIT -> R.string.sample_hit
+        SampleMode.SING -> R.string.sample_sing
+        SampleMode.FLOW -> R.string.sample_flow
+    }
+
+@get:StringRes
+private val SampleMode.hint
+    get() = when (this) {
+        SampleMode.HIT -> R.string.sample_hit_hint
+        SampleMode.SING -> R.string.sample_sing_hint
+        SampleMode.FLOW -> R.string.sample_flow_hint
+    }
 
 private fun seconds(value: Float) = String.format(Locale.ROOT, "%.1f", value)

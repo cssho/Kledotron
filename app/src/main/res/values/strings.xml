@@ -270,6 +270,13 @@
     <string name="sample_record">録る</string>
     <string name="sample_pick">ファイルから選ぶ</string>
     <string name="sample_remove">外す</string>
+    <string name="sample_hit">打つ</string>
+    <string name="sample_sing">歌う</string>
+    <string name="sample_flow">流す</string>
+    <string name="sample_hit_hint">下のリズムに合わせて、そのままの高さで鳴らします。</string>
+    <string name="sample_sing_hint">下のリズムに合わせて、今のコードの音の高さで鳴らします。声や楽器の音に向いています。</string>
+    <string name="sample_flow_hint">拍に合わせず、くり返して流し続けます。雨や街の音に向いています。</string>
+    <string name="sample_root">もとの音の高さ</string>
     <string name="sample_reverse">逆再生</string>
     <string name="sample_pitch">高さ(半音)</string>
     <string name="sample_start">使う範囲の始まり</string>
