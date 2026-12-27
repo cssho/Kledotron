@@ -140,12 +140,16 @@ fun MainScreen(
         val isWide = maxWidth > maxHeight
         val density = LocalDensity.current
         var controlsTop by remember { mutableStateOf(0.dp) }
-        if (page == Page.PLAY) Backdrop(renderer, sources, isWide, isResting, controlsTop)
+        var headerBottom by remember { mutableStateOf(0.dp) }
+        // つながっていなければ、なぞっても何も変わらないので示さない。
+        val touches = listOf(sources.touchX, sources.touchY).filter { it in sources.shown }.map { it.id }
+        val showsPosition = patchHolder.connections.keys.any { it.sourceId in touches }
+        if (page == Page.PLAY) Backdrop(renderer, sources, isWide, isResting, headerBottom, controlsTop, showsPosition)
         // 絵だけの間は時計などを隠すので、出入りのたびに操作の位置がずれないようにする。
         val margins = Modifier.windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)).imePadding()
         Column(margins.padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Resting(!isResting) {
-                Column {
+                Column(Modifier.onGloballyPositioned { headerBottom = with(density) { (it.positionInRoot().y + it.size.height).toDp() } }) {
                     Header(isPlaying, onToggle, recordButton = { SoundButton(sound, isPlaying) }, patchPicker = { PatchPicker(patchHolder) })
                     if (page != Page.PLAY) Tabs(page, onSelect = { page = it })
                 }

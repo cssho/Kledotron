@@ -2,11 +2,14 @@ package io.github.cssho.kledotron.ui
 
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -15,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
@@ -46,9 +49,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -97,6 +104,8 @@ private const val FADE_MILLIS = 600
 const val WIDE_CONTROLS = 0.36f
 /** 横長の画面での、画面の高さに対する絵の幅の割合。 */
 private const val WIDE_PICTURE = 0.875f
+/** なぞれる範囲と、周りの操作の間。 */
+private val PadMargin = 14.dp
 /** 縦画面で、操作より上のどこに絵の中心を置くか。上には曲名があるので、少し下げる。 */
 private const val PICTURE_CENTER = 0.54f
 
@@ -108,15 +117,19 @@ private const val PICTURE_CENTER = 0.54f
 class Rest(private val isTouched: MutableState<Boolean>, private val touches: MutableIntState, private val resting: State<Boolean>) {
     val isResting get() = resting.value
 
-    /** どこを触っても気づけるように、部品より先に見るだけで、横取りはしない。 */
+    /** どこを触っても気づけるように、部品より先に見る。 */
     val watching = Modifier.pointerInput(this) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+            val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+            // 見えない操作やパッドを、うっかり動かさないように、戻すためのタッチは離すまで効かせない。
+            val onlyWakes = resting.value
+            if (onlyWakes) down.consume()
             isTouched.value = true
             touches.intValue++
             try {
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (onlyWakes) event.changes.forEach { it.consume() }
                 } while (event.changes.any { it.pressed })
             } finally {
                 isTouched.value = false
@@ -150,7 +163,9 @@ fun rememberRest(isReady: Boolean): Rest {
 /**
  * 操作の後ろに敷く、音に合わせて動く絵。操作と重なる側は、文字が読めるように暗くする。
  *
+ * @param headerBottom 曲名などの下端。なぞれる範囲は、ここから始まる。
  * @param controlsTop 縦画面で、操作が始まる高さ。まだ分からない時は 0。
+ * @param showsPosition なぞって決めた今の位置を、絵の上に示すか。
  */
 @Composable
 fun BoxWithConstraintsScope.Backdrop(
@@ -158,22 +173,23 @@ fun BoxWithConstraintsScope.Backdrop(
     sources: SourceRegistry,
     isWide: Boolean,
     isResting: Boolean,
+    headerBottom: Dp,
     controlsTop: Dp,
+    showsPosition: Boolean,
 ) {
     val motion = tween<Float>(FADE_MILLIS)
     val rested by animateFloatAsState(if (isResting) 1f else 0f, motion, label = "rest")
-    val top = if (controlsTop > 0.dp) controlsTop else maxHeight * 0.6f
+    val top by animateDpAsState(if (controlsTop > 0.dp) controlsTop else maxHeight * 0.6f, tween(250), label = "top")
     val area = maxWidth * (1f - WIDE_CONTROLS)
     val width = if (isWide) minOf(area, maxHeight * WIDE_PICTURE) else maxWidth
     val height = width * ShowSize.height / ShowSize.width
     val left = if (isWide) lerp((area - width) / 2, (maxWidth - width) / 2, rested) else 0.dp
     val center = if (isWide) maxHeight / 2 else lerp(top * PICTURE_CENTER, maxHeight / 2, rested)
     val pictureTop = center - height / 2
-    val visibleEnd = if (isWide || isResting) maxHeight else top
-    SideEffect {
-        val start = (-pictureTop / height).coerceIn(0f, 1f)
-        renderer.reach = start..((visibleEnd - pictureTop) / height).coerceIn(start + 0.1f, 1.1f)
-    }
+    // なぞれる範囲。端まで動かしても、今の位置の点が操作や曲名に隠れないようにする。
+    val padTop = headerBottom + PadMargin
+    val padBottom = maxOf(padTop + PadMargin, if (isWide) maxHeight - PadMargin * 2 else top - PadMargin)
+    SideEffect { renderer.reach = (padTop - pictureTop) / height..(padBottom - pictureTop) / height }
     // 絵は画面より縦に長いので、はみ出す大きさのまま置く。
     Box(Modifier.matchParentSize().clipToBounds()) {
         ShowPicture(
@@ -205,6 +221,28 @@ fun BoxWithConstraintsScope.Backdrop(
         )
         Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - rested }.background(shade))
     }
+    if (showsPosition) {
+        Resting(!isResting) {
+            TouchPosition(sources, Modifier.offset(left, padTop).requiredSize(width, padBottom - padTop))
+        }
+    }
+}
+
+/** なぞって決めた今の位置。指を離しても、音にはこの位置が効き続ける。 */
+@Composable
+private fun TouchPosition(sources: SourceRegistry, modifier: Modifier) = GlowCanvas(
+    changes = {
+        sources.touchX.position
+        sources.touchY.position
+    },
+    modifier,
+    isLayered = true,
+) {
+    val size = scope.size
+    val point = Offset(sources.touchX.position * size.width, (1f - sources.touchY.position) * size.height)
+    line(Offset(point.x, 0f), Offset(point.x, size.height), UserColor, 0.3f, 1.dp)
+    line(Offset(0f, point.y), Offset(size.width, point.y), UserColor, 0.3f, 1.dp)
+    dot(point, with(scope) { 7.dp.toPx() }, UserColor)
 }
 
 /** 操作を、[isShown] に合わせてふわりと出し入れする。隠れている間は、部品も動きも止める。 */
@@ -309,29 +347,55 @@ private fun Meters(
     // 受け口の順に並べると、ラインが交わらない。
     val placeOf = holder.connections.keys.groupBy({ it.sourceId }) { it.destination.section.ordinal }.mapValues { it.value.average() }
     val (used, others) = listed.partition { it.id in placeOf }
-    val shown = used.sortedBy { placeOf.getValue(it.id) } + if (showsAll) others else emptyList()
-    Row(Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.weight(1f).anchor(anchors, Part.SourceArea)) {
-            val narrowest = NarrowestCell * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val diameter = if (maxWidth > 400.dp) WideDial else NarrowDial
-            val rows = if (narrowest * shown.size <= maxWidth) 1 else 2
-            // 2 段の時は、半分ずつずらして、下の段のラインを上の段のすき間に通す。
-            val steps = if (rows == 1) shown.size else shown.size + 1
-            val step = maxOf(maxWidth / steps.coerceAtLeast(1), narrowest / rows)
+    val shown = used.sortedBy { placeOf.getValue(it.id) }
+    BoxWithConstraints(Modifier.fillMaxWidth().anchor(anchors, Part.SourceArea)) {
+        val narrowest = NarrowestCell * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val diameter = if (maxWidth > 400.dp) WideDial else NarrowDial
+        val count = shown.size + if (others.isEmpty()) 0 else 1
+        val rows = if (narrowest * count <= maxWidth) 1 else 2
+        // 2 段の時は、半分ずつずらして、下の段のラインを上の段のすき間に通す。
+        val step = maxOf(maxWidth / (count + rows - 1).coerceAtLeast(1), narrowest / rows)
+        val columns = (maxWidth / narrowest).toInt().coerceIn(2, 5)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.horizontalScroll(rememberScrollState())) {
                 Staggered(step, rows) {
+                    val cell = Modifier.width(step * rows - CellMargin)
                     for (source in shown) key(source.id) {
-                        SourceMeter(source, frame, diameter, anchors, { onEnable(source) }, Modifier.width(step * rows - CellMargin))
+                        SourceMeter(source, frame, diameter, anchors, { onEnable(source) }, cell)
                     }
+                    if (others.isNotEmpty()) MoreButton(showsAll, diameter, onClick = { showsAll = !showsAll }, cell)
+                }
+            }
+            // つながっていないものはラインがないので、下に段を足して全部並べる。
+            if (showsAll) for (row in others.chunked(columns)) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (source in row) SourceMeter(source, frame, diameter, anchors, { onEnable(source) }, Modifier.weight(1f))
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        if (others.isNotEmpty()) {
-            TextAction({ showsAll = !showsAll }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                Text(stringResource(if (showsAll) R.string.sources_less else R.string.sources_more), style = MaterialTheme.typography.labelMedium)
-            }
-        }
     }
+}
+
+/** つながっていないソースを出し入れする。メーターと同じ大きさで、並びの最後に置く。 */
+@Composable
+private fun MoreButton(isOpen: Boolean, diameter: Dp, onClick: () -> Unit, modifier: Modifier) = Column(
+    modifier.clip(ItemShape).clickable(role = Role.Button, onClick = onClick),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    Canvas(Modifier.size(diameter)) {
+        val stroke = 1.5.dp.toPx()
+        val reach = size.width * 0.17f
+        drawCircle(MarkLine, size.width / 2 - stroke, style = Stroke(stroke))
+        drawLine(Color.White, center - Offset(reach, 0f), center + Offset(reach, 0f), stroke)
+        if (!isOpen) drawLine(Color.White, center - Offset(0f, reach), center + Offset(0f, reach), stroke)
+    }
+    Text(
+        stringResource(if (isOpen) R.string.sources_less else R.string.sources_more),
+        color = Color.White,
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+    )
 }
 
 /** 左から [step] ずつずらし、[rows] 段に順に置く。 */
