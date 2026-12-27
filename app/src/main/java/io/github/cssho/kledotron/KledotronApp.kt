@@ -15,10 +15,14 @@ import io.github.cssho.kledotron.patch.Route
 import io.github.cssho.kledotron.patch.Timbre
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
+import io.github.cssho.kledotron.patch.samplesOf
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
+import io.github.cssho.kledotron.sample.SampleStore
+import io.github.cssho.kledotron.sample.SampleStudio
 import io.github.cssho.kledotron.source.SourceRegistry
 import java.io.File
+import java.util.concurrent.Executors
 
 class KledotronApp : Application() {
     // 画面を離れても最後の値とパッチを保つように、アプリ全体で 1 つずつ持つ。
@@ -29,14 +33,17 @@ class KledotronApp : Application() {
     val sound by lazy { SoundRecording(this) }
     val midi by lazy { MidiOutput(this, settings) }
     val playback by lazy { Playback(this, settings, sources, midi, sound) }
+    private val worker = Executors.newSingleThreadExecutor()
+    val samples by lazy { SampleStore(assets, File(filesDir, "samples"), worker) }
+    val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder) }
     val patchHolder by lazy {
         val sourceIds = sources.all.map { it.id }
         PatchHolder(
             PatchLibrary(AndroidPatchFiles(assets, File(filesDir, "patches")), sourceIds.toSet()),
             PreferencesState(getSharedPreferences("patch", MODE_PRIVATE)),
-            EngineOutput(sources, sourceIds),
+            EngineOutput(sources, sourceIds, samples),
             sourceIds.toSet(),
-        )
+        ).also { holder -> holder.usedSamples()?.let(samples::sweep) }
     }
 
     override fun onCreate() {
@@ -45,17 +52,28 @@ class KledotronApp : Application() {
     }
 }
 
-private class EngineOutput(private val sources: SourceRegistry, private val sourceIds: List<String>) : PatchOutput {
-    override fun setSound(json: String) = NativeEngine.setSound(json, restarts = true).also { listenFor(json) }
+private class EngineOutput(
+    private val sources: SourceRegistry,
+    private val sourceIds: List<String>,
+    private val samples: SampleStore,
+) : PatchOutput {
+    override fun setSound(json: String) = send(json, restarts = true)
 
-    override fun editSound(json: String) = NativeEngine.setSound(json, restarts = false).also { listenFor(json) }
+    override fun editSound(json: String) = send(json, restarts = false)
 
-    private fun listenFor(json: String) = sources.useVoice(Timbre.from(json)[TimbreItem.VOCODER] > 0f)
+    private fun send(json: String, restarts: Boolean): Boolean {
+        val isRead = NativeEngine.setSound(json, restarts)
+        if (isRead) {
+            samples.prepare(samplesOf(json).mapNotNull { it?.name })
+            sources.useVoice(Timbre.from(json)[TimbreItem.VOCODER] > 0f)
+        }
+        return isRead
+    }
 
     override fun setAmount(route: Route, amount: Float) =
         NativeEngine.setAmount(sourceIds.indexOf(route.sourceId), route.destination.ordinal, amount)
 
-    override fun setSolo(part: TimbrePart?) = NativeEngine.setSolo(part?.ordinal ?: -1)
+    override fun setSolo(part: TimbrePart?) = NativeEngine.setSolo(part?.soloIndex ?: -1)
 
     override fun setMacros(macros: List<Macro>) = sources.macros.forEachIndexed { index, source ->
         val macro = macros.getOrNull(index)

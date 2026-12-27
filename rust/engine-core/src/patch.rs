@@ -416,8 +416,9 @@ struct SoundJson {
 struct SampleJson {
     /// 音の名前。空なら使わない。
     name: String,
-    /// 打楽器と同じ書き方の並び。
-    pattern: String,
+    /// 画面に出す名前。音には使わない。
+    #[serde(rename = "label")]
+    _label: String,
     sound: SampleSound,
 }
 
@@ -460,6 +461,8 @@ struct PatternsJson {
     clap: String,
     open_hat: String,
     cowbell: String,
+    sample_1: String,
+    sample_2: String,
 }
 
 impl Default for SoundJson {
@@ -551,12 +554,13 @@ impl SoundJson {
         if self.samples.len() > SAMPLES {
             return Err(format!("{} samples", self.samples.len()));
         }
-        for (index, slot) in patch.samples.iter_mut().enumerate() {
+        let patterns = [&self.patterns.sample_1, &self.patterns.sample_2];
+        for (index, (slot, pattern)) in patch.samples.iter_mut().zip(patterns).enumerate() {
             let empty = SampleJson::default();
             let written = self.samples.get(index).unwrap_or(&empty);
             slot.id = sample_id(&written.name);
             slot.sound = written.sound.clamped();
-            let mut steps = written.pattern.chars().map(parse_drum_step);
+            let mut steps = pattern.chars().map(parse_drum_step);
             slot.len = fill(&mut slot.steps, &mut steps)?;
         }
 
@@ -695,7 +699,8 @@ mod tests {
             r#"{"melody":"all"}"#,
             r#"{"variation":"huge"}"#,
             r#"{"samples":[{},{},{}]}"#,
-            r#"{"samples":[{"pattern":"x?"}]}"#,
+            r#"{"samples":[{"file":"a"}]}"#,
+            r#"{"patterns":{"sample_1":"x?"}}"#,
             r#"{"patterns":{"kick":"................................."}}"#,
             r#"{"patterns":{"arp":"a . . . . . . . . . . . . . . ."}}"#,
         ] {

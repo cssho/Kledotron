@@ -31,10 +31,11 @@ const BUSY: &str = r#"{
     "chords": [{"degree":1,"tones":4,"bars":1},{"degree":6,"tones":5,"bars":1}],
     "patterns": {
         "arp": "0 1 2 3+ 4 3 2 1 0 . 1 3 5 4 3+ 2",
-        "kick": "X...X...X...X...", "snare": "....X.......X..x", "hat": "o.x.o.x.o.x.o.xx"
+        "kick": "X...X...X...X...", "snare": "....X.......X..x", "hat": "o.x.o.x.o.x.o.xx",
+        "sample_1": "x.x.", "sample_2": "..x"
     },
     "pad": {"attack": 0.1, "delay": 0.2}, "drums": {"delay": 0.2, "reverb": 0.4},
-    "samples": [{"name": "hit", "pattern": "x.x."}, {"name": "hit", "pattern": "..x", "sound": {"decay": 0.2, "reverse": 1}}],
+    "samples": [{"name": "hit"}, {"name": "hit", "sound": {"decay": 0.2, "reverse": 1}}],
     "effects": {"delay_feedback": 0.7, "reverb_seconds": 5}
 }"#;
 /// 雰囲気もテンポも大きく違うパッチ。

@@ -31,6 +31,8 @@ import io.github.cssho.kledotron.patch.TEMPOS
 import io.github.cssho.kledotron.patch.Variation
 import io.github.cssho.kledotron.patch.rootName
 import io.github.cssho.kledotron.play.Playback
+import io.github.cssho.kledotron.sample.SampleStore
+import io.github.cssho.kledotron.sample.SampleStudio
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
@@ -43,6 +45,8 @@ fun DetailScreen(
     settings: Settings,
     midi: MidiOutput,
     playback: Playback,
+    studio: SampleStudio,
+    samples: SampleStore,
     frame: LongState,
     isWide: Boolean,
     onEnable: (Source) -> Unit,
@@ -72,7 +76,7 @@ fun DetailScreen(
         val rest = Modifier.weight(1f)
         when (part) {
             DetailPart.SONG -> Song(isWide, harmony, rhythm, rest)
-            DetailPart.TIMBRE -> ScrollingColumn(rest) { TimbreEditor(holder, sources, isWide, onEnable) }
+            DetailPart.TIMBRE -> ScrollingColumn(rest) { TimbreEditor(holder, sources, studio, samples, songStep, isWide, onEnable) }
             DetailPart.SENSORS -> ScrollingColumn(rest) {
                 SensorSection(sources, settings, frame, isWide, onEnable)
             }

@@ -99,7 +99,13 @@ object NativeEngine {
      */
     external fun setSound(json: String, restarts: Boolean): Boolean
 
-    /** 1 つのパートだけを聴かせる。[part] は `TimbrePart` の並び順で、負の数なら全部を鳴らす。 */
+    /** エンジンに [name] の音があるか。あれば、使ったことにして残りやすくする。 */
+    external fun keepSample(name: String): Boolean
+
+    /** 1 チャンネルの音を渡す。8 秒(48 kHz)より長い分は捨てる。画面のスレッドでは呼ばない。 */
+    external fun loadSample(name: String, samples: ShortArray, rate: Int)
+
+    /** 1 つのパートだけを聴かせる。[part] は Rust 側の `Part` の並び順で、負の数なら全部を鳴らす。 */
     external fun setSolo(part: Int)
 
     /** 全ソースの寄与(-1〜+1)を、[SourceRegistry][io.github.cssho.kledotron.source.SourceRegistry] の並び順で渡す。 */

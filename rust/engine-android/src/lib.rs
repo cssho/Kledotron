@@ -6,7 +6,9 @@ mod log;
 mod output;
 mod player;
 
-use engine_core::{Destination, Part, Patch, MAX_BLOCK, MAX_PAD_VOICES, MAX_SOURCES};
+use engine_core::{
+    Destination, Part, Patch, MAX_BLOCK, MAX_PAD_VOICES, MAX_SAMPLE_FRAMES, MAX_SOURCES,
+};
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};
 use jni::objects::{JFloatArray, JLongArray, JObject, JShortArray, JString};
 use jni::sys::{jboolean, jfloat, jint};
@@ -254,6 +256,44 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setSoun
                 false
             }
         })
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// 置き場に音があるか。あれば、残りやすくする。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_keepSample<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    name: JString<'local>,
+) -> jboolean {
+    env.with_env(|env| -> jni::errors::Result<jboolean> {
+        Ok(output::CONTROLS.samples.keep(&name.try_to_string(env)?))
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// 16 ビット、1 チャンネルの音を置く。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_loadSample<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    name: JString<'local>,
+    samples: JShortArray<'local>,
+    rate: jint,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let mut pcm = vec![0; samples.len(env)?.min(MAX_SAMPLE_FRAMES)];
+        samples.get_region(env, 0, &mut pcm)?;
+        let samples: Vec<f32> = pcm
+            .iter()
+            .map(|s| f32::from(*s) / f32::from(i16::MAX))
+            .collect();
+        let rate = u32::try_from(rate).unwrap_or(0);
+        output::CONTROLS
+            .samples
+            .load(&name.try_to_string(env)?, &samples, rate);
+        Ok(())
     })
     .resolve::<LogErrorAndDefault>()
 }

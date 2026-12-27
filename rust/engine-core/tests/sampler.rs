@@ -2,11 +2,12 @@ use engine_core::{Controls, Engine, Part, Patch};
 
 const RATE: f32 = 48_000.0;
 /// 1 拍は 24000 フレーム。サンプル以外は鳴らない。
-const QUIET: &str = r#"{"tempo":120,"patterns":{"arp":". . . ."},"pad":{"level":0},
+const QUIET: &str = r#"{"tempo":120,"patterns":{"arp":". . . .","sample_1":"PATTERN"},"pad":{"level":0},
     "effects":{"reverb_level":0},"samples":[SAMPLES]}"#;
 
-fn patch(samples: &str) -> Patch {
-    Patch::from_json(&QUIET.replace("SAMPLES", samples)).unwrap()
+fn patch(samples: &str, pattern: &str) -> Patch {
+    let json = QUIET.replace("SAMPLES", samples);
+    Patch::from_json(&json.replace("PATTERN", pattern)).unwrap()
 }
 
 /// 440 Hz のサイン波。
@@ -48,7 +49,7 @@ fn crossings(samples: &[f32]) -> usize {
 fn a_sample_sounds_only_on_its_steps() {
     let controls = Controls::new();
     controls.samples.load("a", &tone(0.1, RATE), 48_000);
-    controls.set_patch(&patch(r#"{"name":"a","pattern":"....x..........."}"#));
+    controls.set_patch(&patch(r#"{"name":"a"}"#, "....x..........."));
     let out = render(&controls, 2.0, |_| {});
     assert_eq!(peak(&out[..23_000]), 0.0);
     assert!(peak(&out[24_000..28_800]) > 0.1);
@@ -60,9 +61,8 @@ fn the_pitch_follows_the_source_rate_and_the_setting() {
     for (rate, pitch, expected) in [(48_000, 0, 440), (24_000, 0, 440), (48_000, 12, 880)] {
         let controls = Controls::new();
         controls.samples.load("a", &tone(3.0, rate as f32), rate);
-        let json =
-            format!(r#"{{"name":"a","pattern":"x...............","sound":{{"pitch":{pitch}}}}}"#);
-        controls.set_patch(&patch(&json));
+        let json = format!(r#"{{"name":"a","sound":{{"pitch":{pitch}}}}}"#);
+        controls.set_patch(&patch(&json, "x..............."));
         let out = render(&controls, 1.2, |_| {});
         let count = crossings(&out[4_800..52_800]);
         assert!(count.abs_diff(expected) <= 2, "{rate} {pitch}: {count}");
@@ -77,8 +77,8 @@ fn reverse_plays_the_end_first_and_the_range_is_respected() {
     let levels = |sound: &str| {
         let controls = Controls::new();
         controls.samples.load("a", &half, 48_000);
-        let json = format!(r#"{{"name":"a","pattern":"x...............","sound":{sound}}}"#);
-        controls.set_patch(&patch(&json));
+        let json = format!(r#"{{"name":"a","sound":{sound}}}"#);
+        controls.set_patch(&patch(&json, "x..............."));
         let out = render(&controls, 0.6, |_| {});
         [
             peak(&out[500..11_000]) > 0.05,
@@ -95,8 +95,8 @@ fn reverse_plays_the_end_first_and_the_range_is_respected() {
 fn repeated_hits_switching_and_replacing_do_not_click() {
     let controls = Controls::new();
     controls.samples.load("a", &tone(2.0, RATE), 48_000);
-    let first = patch(r#"{"name":"a","pattern":"xxxxxxxxxxxxxxxx"}"#);
-    let second = patch(r#"{"name":"b","pattern":"x..."}"#);
+    let first = patch(r#"{"name":"a"}"#, "xxxxxxxxxxxxxxxx");
+    let second = patch(r#"{"name":"b"}"#, "x...");
     controls.set_patch(&first);
     let out = render(&controls, 6.0, |block| match block {
         500 => {
@@ -115,7 +115,7 @@ fn repeated_hits_switching_and_replacing_do_not_click() {
 #[test]
 fn a_missing_sample_and_a_replaced_buffer_are_harmless() {
     let controls = Controls::new();
-    controls.set_patch(&patch(r#"{"name":"gone","pattern":"x..."}"#));
+    controls.set_patch(&patch(r#"{"name":"gone"}"#, "x..."));
     let out = render(&controls, 3.0, |block| {
         // 鳴っている途中で、置き場を全部入れ替える。
         if block > 380 && block % 7 == 0 {
@@ -135,7 +135,7 @@ fn a_missing_sample_and_a_replaced_buffer_are_harmless() {
 fn soloing_another_part_mutes_samples() {
     let controls = Controls::new();
     controls.samples.load("a", &tone(1.0, RATE), 48_000);
-    controls.set_patch(&patch(r#"{"name":"a","pattern":"x..."}"#));
+    controls.set_patch(&patch(r#"{"name":"a"}"#, "x..."));
     controls.set_solo(Some(Part::Bass));
     assert_eq!(peak(&render(&controls, 1.0, |_| {})), 0.0);
     controls.set_solo(Some(Part::Samples));

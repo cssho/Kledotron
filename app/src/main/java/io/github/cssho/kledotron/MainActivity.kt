@@ -26,6 +26,8 @@ class MainActivity : ComponentActivity() {
     private val midi get() = (application as KledotronApp).midi
     private val sound get() = (application as KledotronApp).sound
     private val playback get() = (application as KledotronApp).playback
+    private val studio get() = (application as KledotronApp).studio
+    private val samples get() = (application as KledotronApp).samples
     private val patchHolder get() = (application as KledotronApp).patchHolder
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,6 +54,8 @@ class MainActivity : ComponentActivity() {
                     settings = settings,
                     midi = midi,
                     sound = sound,
+                    studio = studio,
+                    samples = samples,
                     onShowing = { isShowing = it },
                     onEnable = { if (it in sources.microphones) enableMicrophone() else enableWifiScan() },
                 )
@@ -66,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         patchHolder.soloOnly(null)
+        studio.leave()
         playback.leave()
         super.onStop()
     }

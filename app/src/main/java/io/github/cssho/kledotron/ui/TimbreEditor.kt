@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,8 @@ import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.TimbreScale
+import io.github.cssho.kledotron.sample.SampleStore
+import io.github.cssho.kledotron.sample.SampleStudio
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import java.math.BigDecimal
@@ -49,16 +52,26 @@ private val NOTE_NAMES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G",
 
 /** ボイスとエフェクトの音色を編集する。項目は [TimbreItem] の表から並べる。 */
 @Composable
-fun TimbreEditor(holder: PatchHolder, sources: SourceRegistry, isWide: Boolean, onEnable: (Source) -> Unit) {
+fun TimbreEditor(
+    holder: PatchHolder,
+    sources: SourceRegistry,
+    studio: SampleStudio,
+    samples: SampleStore,
+    songStep: State<Int?>,
+    isWide: Boolean,
+    onEnable: (Source) -> Unit,
+) {
     var part by rememberSaveable { mutableStateOf(TimbrePart.PAD) }
     var showsAll by rememberSaveable { mutableStateOf(false) }
     // 消したままのパートに気づかず、音が出ないと迷わせない。
     DisposableEffect(holder) { onDispose { holder.soloOnly(null) } }
 
-    EvenRows(TimbrePart.entries, TimbrePart.entries.size) { _, item ->
+    // サンプルの 2 つは、1 つの項目にまとめる。
+    val parts = TimbrePart.entries - TimbrePart.SAMPLE_2
+    EvenRows(parts, if (isWide) parts.size else parts.size / 2) { _, item ->
         ChoiceCell(
             stringResource(item.label),
-            item == part,
+            item == part || item.slot != null && part.slot != null,
             {
                 if (item != part) holder.soloOnly(null)
                 part = item
@@ -68,7 +81,17 @@ fun TimbreEditor(holder: PatchHolder, sources: SourceRegistry, isWide: Boolean, 
     }
     val columns = if (isWide) 2 else 1
     val (basic, others) = remember(part) { TimbreItem.entries.filter { it.part == part }.partition { it.isBasic } }
-    Items(holder, basic, columns)
+    if (part.slot != null) {
+        val select = { next: TimbrePart ->
+            // 「これだけ聴く」は、2 つのサンプルをまとめて鳴らすので、切り替えても続ける。
+            if (holder.solo == part) holder.soloOnly(next)
+            part = next
+        }
+        SampleEditor(holder, studio, samples, songStep, part, select) { Items(holder, basic, columns) }
+        if (holder.samples[checkNotNull(part.slot)] == null) return
+    } else {
+        Items(holder, basic, columns)
+    }
     if (part == TimbrePart.EFFECTS) VoiceNote(holder, sources, onEnable)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         ChoiceCell(
@@ -88,7 +111,8 @@ fun TimbreEditor(holder: PatchHolder, sources: SourceRegistry, isWide: Boolean, 
             )
         }
     }
-    if (showsAll) Items(holder, others, columns)
+    // 逆再生は、オンとオフだけのボタンが別にある。
+    if (showsAll) Items(holder, others.filter { it.id != "reverse" }, columns)
 }
 
 /** ボコーダーを使う時の、マイクの許可と注意。 */
@@ -236,6 +260,7 @@ private fun TimbreItem.format(value: Float): String = when (scale) {
     TimbreScale.CENTS -> stringResource(R.string.unit_cents, (value * 100).roundToInt())
     TimbreScale.NOTE -> value.roundToInt().let { NOTE_NAMES[it % 12] + (it / 12 - 1) }
     TimbreScale.STEPS -> value.roundToInt().toString()
+    TimbreScale.SEMITONES -> value.roundToInt().let { if (it > 0) "+$it" else it.toString() }
 }
 
 /** 有効数字 2 桁。 */
@@ -248,11 +273,21 @@ private val TimbrePart.label
         TimbrePart.ARPEGGIO -> R.string.section_arpeggio
         TimbrePart.DRUMS -> R.string.section_drums
         TimbrePart.BASS -> R.string.section_bass
+        TimbrePart.SAMPLE_1, TimbrePart.SAMPLE_2 -> R.string.section_samples
         TimbrePart.EFFECTS -> R.string.timbre_effects
     }
 
 private val TimbreItem.label
     @StringRes get() = when (this) {
+        TimbreItem.SAMPLE_1_LEVEL, TimbreItem.SAMPLE_2_LEVEL -> R.string.timbre_level
+        TimbreItem.SAMPLE_1_CUTOFF, TimbreItem.SAMPLE_2_CUTOFF -> R.string.timbre_cutoff
+        TimbreItem.SAMPLE_1_REVERB, TimbreItem.SAMPLE_2_REVERB -> R.string.timbre_reverb
+        TimbreItem.SAMPLE_1_DELAY, TimbreItem.SAMPLE_2_DELAY -> R.string.timbre_delay
+        TimbreItem.SAMPLE_1_DECAY, TimbreItem.SAMPLE_2_DECAY -> R.string.timbre_decay
+        TimbreItem.SAMPLE_1_PITCH, TimbreItem.SAMPLE_2_PITCH -> R.string.sample_pitch
+        TimbreItem.SAMPLE_1_START, TimbreItem.SAMPLE_2_START -> R.string.sample_start
+        TimbreItem.SAMPLE_1_END, TimbreItem.SAMPLE_2_END -> R.string.sample_end
+        TimbreItem.SAMPLE_1_REVERSE, TimbreItem.SAMPLE_2_REVERSE -> R.string.sample_reverse
         TimbreItem.PAD_LEVEL, TimbreItem.ARP_LEVEL, TimbreItem.BASS_LEVEL -> R.string.timbre_level
         TimbreItem.PAD_CUTOFF, TimbreItem.ARP_CUTOFF, TimbreItem.DRUM_CUTOFF, TimbreItem.BASS_CUTOFF -> R.string.timbre_cutoff
         TimbreItem.PAD_ATTACK, TimbreItem.ARP_ATTACK, TimbreItem.BASS_ATTACK -> R.string.timbre_attack

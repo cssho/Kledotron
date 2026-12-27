@@ -55,6 +55,8 @@ import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
+import io.github.cssho.kledotron.sample.SampleStore
+import io.github.cssho.kledotron.sample.SampleStudio
 import io.github.cssho.kledotron.show.Picture
 import io.github.cssho.kledotron.show.Recording
 import io.github.cssho.kledotron.show.RecordingMessage
@@ -99,6 +101,8 @@ fun MainScreen(
     settings: Settings,
     midi: MidiOutput,
     sound: SoundRecording,
+    studio: SampleStudio,
+    samples: SampleStore,
     onShowing: (Boolean) -> Unit,
     onEnable: (Source) -> Unit,
 ) {
@@ -189,6 +193,8 @@ fun MainScreen(
                     settings,
                     midi,
                     playback,
+                    studio,
+                    samples,
                     frame,
                     isWide,
                     onEnable,

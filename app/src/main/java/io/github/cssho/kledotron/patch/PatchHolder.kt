@@ -75,6 +75,9 @@ class PatchHolder(
     /** 保存してある方の音色。元の値を見せるのに使う。 */
     val savedTimbre by derivedStateOf { saved?.let { Timbre.from(it.sound) } ?: timbre }
 
+    /** 今のパッチに入っている、録った音やファイルの音。 */
+    val samples by derivedStateOf { samplesOf(sound) }
+
     /** 1 つだけ聴いているパート。パッチには保存しない。 */
     var solo by mutableStateOf<TimbrePart?>(null)
         private set
@@ -118,6 +121,18 @@ class PatchHolder(
         if (value != timbre[item]) editSound(Timbre.edit(patch.sound, item, value))
     }
 
+    /** 録った音やファイルの音を入れる。使う範囲は [start]〜[end]。 */
+    fun setSample(slot: Int, sample: Sample, start: Float, end: Float) {
+        if (editSound(withSample(patch.sound, slot, sample, start, end))) saveLastState()
+    }
+
+    fun removeSample(slot: Int) {
+        if (editSound(withoutSample(patch.sound, slot))) saveLastState()
+    }
+
+    /** 今のパッチと、保存してある全部のパッチが使う音の名前。読めないパッチがあれば null。 */
+    fun usedSamples(): Set<String>? = library.usedSamples()?.plus(patch.sampleNames)
+
     fun soloOnly(part: TimbrePart?) {
         if (part == solo) return
         solo = part
@@ -127,7 +142,7 @@ class PatchHolder(
     private fun editSound(edited: String): Boolean {
         // 元の値に戻した時は、項目を書き足した跡も残さず、「変更あり」を消す。
         val original = saved?.sound?.takeIf {
-            Timbre.from(edited) == savedTimbre && Theory.from(edited) == savedTheory
+            Timbre.from(edited) == savedTimbre && Theory.from(edited) == savedTheory && samplesOf(edited) == samplesOf(it)
         }
         val sound = original ?: edited
         if (!output.editSound(sound)) return false

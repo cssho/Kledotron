@@ -54,6 +54,10 @@ class PatchLibrary(private val files: PatchFiles, private val knownSources: Set<
         if (id.startsWith(USER_PREFIX)) files.deleteUser(id.removePrefix(USER_PREFIX))
     }
 
+    /** 自分のパッチが使う音の名前。読めないパッチがあれば、消してはいけない音が分からないので null。 */
+    fun usedSamples(): Set<String>? =
+        files.userFiles().flatMapTo(mutableSetOf()) { load(USER_PREFIX + it)?.sampleNames ?: return null }
+
     private fun entry(id: String): PatchEntry? =
         load(id)?.let { PatchEntry(id, it.name, isPreset = id.startsWith(PRESET_PREFIX)) }
 

@@ -7,16 +7,22 @@ import kotlin.math.ln
 import kotlin.math.pow
 import org.json.JSONObject
 
-/** 音色を持つ部分。[id] は JSON での名前。ソロにできる 4 つは、並びを Rust 側の `Part` と一致させる。 */
-enum class TimbrePart(val id: String) {
-    PAD("pad"),
-    ARPEGGIO("arp"),
-    DRUMS("drums"),
-    BASS("bass"),
-    EFFECTS("effects"),
+/**
+ * 音色を持つ部分。[id] は JSON での名前。[soloIndex] は、Rust 側の `Part` の番号。
+ *
+ * @param slot 録った音やファイルの音なら、パッチの中での番号。
+ */
+enum class TimbrePart(val id: String, val soloIndex: Int?, val slot: Int? = null) {
+    PAD("pad", 0),
+    ARPEGGIO("arp", 1),
+    DRUMS("drums", 2),
+    BASS("bass", 3),
+    SAMPLE_1("samples", 4, slot = 0),
+    SAMPLE_2("samples", 4, slot = 1),
+    EFFECTS("effects", null),
     ;
 
-    val canSolo get() = this != EFFECTS
+    val canSolo get() = soloIndex != null
 }
 
 /** 値の見せ方と、スライダーの目盛りの付け方。 */
@@ -44,9 +50,12 @@ enum class TimbreScale {
 
     /** 16 分音符の数。1 つずつ変える。 */
     STEPS,
+
+    /** 半音の数。1 つずつ変える。 */
+    SEMITONES,
     ;
 
-    val isStepped get() = this == NOTE || this == STEPS
+    val isStepped get() = this == NOTE || this == STEPS || this == SEMITONES
 }
 
 /**
@@ -133,6 +142,26 @@ enum class TimbreItem(
     BASS_DELAY(TimbrePart.BASS, "delay", TimbreScale.SHARE, 0f, 0f, 1f),
     BASS_REVERB(TimbrePart.BASS, "reverb", TimbreScale.SHARE, 0f, 0f, 1f),
 
+    SAMPLE_1_LEVEL(TimbrePart.SAMPLE_1, "level", TimbreScale.SHARE, 0.6f, 0f, 1f, true),
+    SAMPLE_1_PITCH(TimbrePart.SAMPLE_1, "pitch", TimbreScale.SEMITONES, 0f, -24f, 24f, true),
+    SAMPLE_1_CUTOFF(TimbrePart.SAMPLE_1, "cutoff", TimbreScale.HERTZ, 18_000f, 200f, 18_000f, true),
+    SAMPLE_1_DECAY(TimbrePart.SAMPLE_1, "decay", TimbreScale.SECONDS, 8f, 0.02f, 8f, true),
+    SAMPLE_1_REVERB(TimbrePart.SAMPLE_1, "reverb", TimbreScale.SHARE, 0.15f, 0f, 1f, true),
+    SAMPLE_1_DELAY(TimbrePart.SAMPLE_1, "delay", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    SAMPLE_1_START(TimbrePart.SAMPLE_1, "start", TimbreScale.SHARE, 0f, 0f, 1f),
+    SAMPLE_1_END(TimbrePart.SAMPLE_1, "end", TimbreScale.SHARE, 1f, 0f, 1f),
+    SAMPLE_1_REVERSE(TimbrePart.SAMPLE_1, "reverse", TimbreScale.SHARE, 0f, 0f, 1f),
+
+    SAMPLE_2_LEVEL(TimbrePart.SAMPLE_2, "level", TimbreScale.SHARE, 0.6f, 0f, 1f, true),
+    SAMPLE_2_PITCH(TimbrePart.SAMPLE_2, "pitch", TimbreScale.SEMITONES, 0f, -24f, 24f, true),
+    SAMPLE_2_CUTOFF(TimbrePart.SAMPLE_2, "cutoff", TimbreScale.HERTZ, 18_000f, 200f, 18_000f, true),
+    SAMPLE_2_DECAY(TimbrePart.SAMPLE_2, "decay", TimbreScale.SECONDS, 8f, 0.02f, 8f, true),
+    SAMPLE_2_REVERB(TimbrePart.SAMPLE_2, "reverb", TimbreScale.SHARE, 0.15f, 0f, 1f, true),
+    SAMPLE_2_DELAY(TimbrePart.SAMPLE_2, "delay", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    SAMPLE_2_START(TimbrePart.SAMPLE_2, "start", TimbreScale.SHARE, 0f, 0f, 1f),
+    SAMPLE_2_END(TimbrePart.SAMPLE_2, "end", TimbreScale.SHARE, 1f, 0f, 1f),
+    SAMPLE_2_REVERSE(TimbrePart.SAMPLE_2, "reverse", TimbreScale.SHARE, 0f, 0f, 1f),
+
     DELAY_STEPS(TimbrePart.EFFECTS, "delay_steps", TimbreScale.STEPS, 3f, 1f, 8f, true),
     DELAY_FEEDBACK(TimbrePart.EFFECTS, "delay_feedback", TimbreScale.SHARE, 0.4f, 0f, 0.85f, true),
     REVERB_LEVEL(TimbrePart.EFFECTS, "reverb_level", TimbreScale.SHARE, 0.6f, 0f, 1f, true),
@@ -161,8 +190,11 @@ enum class TimbreItem(
         else -> (value - min) / (max - min)
     }.coerceIn(0f, 1f)
 
-    private companion object {
-        const val DIGITS = 3
+    companion object {
+        private const val DIGITS = 3
+
+        /** サンプルの項目のうち、[slot] 番目の [id]。 */
+        fun ofSample(slot: Int, id: String) = entries.first { it.part.slot == slot && it.id == id }
     }
 }
 
@@ -174,7 +206,7 @@ data class Timbre(private val values: Map<TimbreItem, Float>) {
         /** 省いてある項目は初期値に、範囲の外の値は端にする。Rust 側と同じ読み方。 */
         fun from(sound: String): Timbre {
             val json = JSONObject(sound)
-            val parts = TimbrePart.entries.associateWith { json.optJSONObject(it.id) }
+            val parts = TimbrePart.entries.associateWith { it.find(json) }
             return Timbre(
                 TimbreItem.entries.associateWith {
                     val value = parts[it.part]?.optDouble(it.id, it.default.toDouble())?.toFloat() ?: it.default
@@ -186,10 +218,20 @@ data class Timbre(private val values: Map<TimbreItem, Float>) {
         /** [sound] のうち、[item] だけを書き換える。 */
         fun edit(sound: String, item: TimbreItem, value: Float): String {
             val json = JSONObject(sound)
-            val part = json.optJSONObject(item.part.id) ?: JSONObject().also { json.put(item.part.id, it) }
+            val part = item.part.find(json) ?: JSONObject().also { item.part.put(json, it) }
             // Float のまま Double にすると、0.55 が 0.550000011920929 になる。
             part.put(item.id, value.toString().toDouble())
             return json.toString()
+        }
+
+        private fun TimbrePart.find(json: JSONObject): JSONObject? = if (slot == null) {
+            json.optJSONObject(id)
+        } else {
+            json.optJSONArray(id)?.optJSONObject(slot)?.optJSONObject("sound")
+        }
+
+        private fun TimbrePart.put(json: JSONObject, settings: JSONObject) {
+            if (slot == null) json.put(id, settings) else json.sampleSlot(slot).put("sound", settings)
         }
     }
 }

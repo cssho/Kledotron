@@ -85,10 +85,19 @@ enum class Track(val id: String) {
     HAT("hat"),
     OPEN_HAT("open_hat"),
     COWBELL("cowbell"),
+    SAMPLE_1("sample_1"),
+    SAMPLE_2("sample_2"),
     ;
 
     /** 打楽器ではなく、音の高さを並べるか。 */
     val isPitched get() = this == ARPEGGIO || this == BASS
+
+    /** 録った音やファイルの音を鳴らす段なら、その番号。 */
+    val sampleSlot get() = (ordinal - SAMPLE_1.ordinal).takeIf { it >= 0 }
+
+    companion object {
+        fun ofSample(slot: Int) = entries[SAMPLE_1.ordinal + slot]
+    }
 }
 
 /** 1 ステップの中身。JSON に書く文字のまま持つ(アルペジオとベースは音の番号、打楽器は強さ)。 */

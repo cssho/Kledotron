@@ -45,6 +45,13 @@ enum class PermissionRequest(
         R.string.mic_denied_title,
         R.string.mic_denied,
     ),
+    RECORD_SAMPLE(
+        listOf(Manifest.permission.RECORD_AUDIO),
+        R.string.sample_explain_title,
+        R.string.sample_explain,
+        R.string.sample_denied_title,
+        R.string.sample_denied,
+    ),
 }
 
 /**

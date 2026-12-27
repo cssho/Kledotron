@@ -61,8 +61,10 @@ fn load_samples(controls: &Controls) {
         if path.extension().is_some_and(|e| e == "raw") {
             let bytes = std::fs::read(&path).expect("a readable sample");
             let samples: Vec<f32> = bytes
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
                 .collect();
             let name = path.file_stem().unwrap_or_default().to_string_lossy();
             controls.samples.load(&name, &samples, RATE as u32);

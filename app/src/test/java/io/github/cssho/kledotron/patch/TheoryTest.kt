@@ -66,6 +66,8 @@ class TheoryTest {
                     Track.CLAP to rowOf("....X"),
                     Track.OPEN_HAT to rowOf("..x."),
                     Track.COWBELL to rowOf("xo."),
+                    Track.SAMPLE_1 to rowOf("x..o"),
+                    Track.SAMPLE_2 to rowOf(".X."),
                 ),
             )
             val written = edited.applyTo(sound)

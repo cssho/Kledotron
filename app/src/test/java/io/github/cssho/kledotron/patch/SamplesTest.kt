@@ -1,0 +1,40 @@
+package io.github.cssho.kledotron.patch
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+private const val SOUND = """{"tempo":90,"patterns":{"kick":"x..."}}"""
+private val CLAP = Sample("abc", "手拍子")
+
+class SamplesTest {
+    @Test
+    fun aSampleIsAddedReplacedAndRemoved() {
+        val added = withSample(SOUND, 1, CLAP, 0.1f, 0.8f)
+        assertEquals(listOf(null, CLAP), samplesOf(added))
+        assertEquals("X", Theory.from(added).row(Track.SAMPLE_2).first())
+        assertEquals(0.1f, Timbre.from(added)[TimbreItem.SAMPLE_2_START])
+        assertEquals(0f, Timbre.from(added)[TimbreItem.SAMPLE_1_START])
+
+        val edited = Timbre.edit(added, TimbreItem.SAMPLE_2_PITCH, -5f)
+        val replaced = withSample(edited, 1, Sample("def", "声"), 0f, 1f)
+        assertEquals("def", samplesOf(replaced)[1]?.name)
+        // 入れ替えても、鳴らし方は引き継ぐ。
+        assertEquals(-5f, Timbre.from(replaced)[TimbreItem.SAMPLE_2_PITCH])
+        assertEquals(1f, Timbre.from(replaced)[TimbreItem.SAMPLE_2_END])
+
+        // 外したら、跡を残さない。
+        val removed = JSONObject(withoutSample(replaced, 1))
+        assertEquals(setOf("tempo", "patterns"), removed.keys().asSequence().toSet())
+        assertEquals(setOf("kick"), removed.getJSONObject("patterns").keys().asSequence().toSet())
+    }
+
+    @Test
+    fun removingOneKeepsTheOther() {
+        val both = withSample(withSample(SOUND, 0, CLAP, 0f, 1f), 1, Sample("def", "声"), 0f, 1f)
+        assertEquals(listOf(null, "def"), samplesOf(withoutSample(both, 0)).map { it?.name })
+        assertEquals(listOf("abc", null), samplesOf(withoutSample(both, 1)).map { it?.name })
+        assertFalse("sample_1" in withoutSample(both, 0))
+    }
+}

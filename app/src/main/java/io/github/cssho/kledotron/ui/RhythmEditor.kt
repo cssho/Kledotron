@@ -65,10 +65,13 @@ private const val CELL_FILL = 0.55f
 @Composable
 fun RhythmEditor(holder: PatchHolder, songStep: State<Int?>) {
     var track by rememberSaveable { mutableStateOf(Track.ARPEGGIO) }
+    val samples = holder.samples
+    val tracks = Track.entries.filter { item -> item.sampleSlot?.let { samples[it] != null } ?: true }
+    if (track !in tracks) track = Track.ARPEGGIO
     EditorSection(stringResource(R.string.theory_rhythm)) {
         Column {
-            val columns = Track.entries.maxOf { holder.theory.row(it).size }.coerceAtLeast(LEAST_COLUMNS)
-            for (item in Track.entries) {
+            val columns = tracks.maxOf { holder.theory.row(it).size }.coerceAtLeast(LEAST_COLUMNS)
+            for (item in tracks) {
                 TrackOverview(item, holder.theory.row(item), columns, item == track, songStep) { track = item }
             }
         }
@@ -124,7 +127,7 @@ private fun TrackOverview(
 }
 
 @Composable
-private fun TrackEditor(track: Track, holder: PatchHolder, songStep: State<Int?>) {
+fun TrackEditor(track: Track, holder: PatchHolder, songStep: State<Int?>) {
     val row = holder.theory.row(track)
     val original = holder.savedTheory.row(track)
     val edit = { change: (List<Step>) -> List<Step> -> holder.editTheory { it.with(track, change(it.row(track))) } }
@@ -306,4 +309,6 @@ private val Track.label
         Track.HAT -> R.string.track_hat
         Track.OPEN_HAT -> R.string.track_open_hat
         Track.COWBELL -> R.string.track_cowbell
+        Track.SAMPLE_1 -> R.string.sample_1
+        Track.SAMPLE_2 -> R.string.sample_2
     }
