@@ -28,6 +28,16 @@ enum class ScaleType(val id: String, val steps: List<Int>) {
     MELODIC_MINOR("melodic_minor", listOf(0, 2, 3, 5, 7, 9, 11)),
 }
 
+/** メロディの経過音に使う音。[id] は JSON での名前。 */
+enum class Melody(val id: String) {
+    /** どのコードとも合いやすい 5 音。 */
+    SAFE("safe"),
+    SCALE("scale"),
+
+    /** 都節音階。 */
+    MIYAKO("miyako"),
+}
+
 /** スケールに関係なく選べるコードの種類。[id] は JSON での名前。 */
 enum class Quality(val id: String, val intervals: List<Int>) {
     MAJOR("maj", listOf(0, 4, 7)),
@@ -107,7 +117,7 @@ data class Theory(
     val swing: Float,
     val root: Int,
     val scale: ScaleType,
-    val isFullMelody: Boolean,
+    val melody: Melody,
     val chords: List<ChordStep>,
     val rows: Map<Track, List<Step>>,
 ) {
@@ -147,8 +157,8 @@ data class Theory(
         }
         if (root != before.root) json.put("root", ROOT_IDS[root])
         if (scale != before.scale) json.put("mode", scale.id)
-        if (isFullMelody != before.isFullMelody) {
-            if (isFullMelody) json.put("melody", "scale") else json.remove("melody")
+        if (melody != before.melody) {
+            if (melody == Melody.SAFE) json.remove("melody") else json.put("melody", melody.id)
         }
         if (chords != before.chords) json.put("chords", JSONArray(chords.map { it.toJson() }))
         for ((track, row) in rows) {
@@ -174,7 +184,7 @@ data class Theory(
                 swing = json.optDouble("swing", 0.0).toFloat(),
                 root = ROOT_IDS.indexOf(json.optString("root", "A")).coerceAtLeast(0),
                 scale = json.optString("mode").let { id -> ScaleType.entries.find { it.id == id } } ?: ScaleType.AEOLIAN,
-                isFullMelody = json.optString("melody") == "scale",
+                melody = Melody.entries.find { it.id == json.optString("melody") } ?: Melody.SAFE,
                 chords = if (chords == null) {
                     listOf(ChordStep(degree = 1))
                 } else {

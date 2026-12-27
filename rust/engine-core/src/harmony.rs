@@ -51,15 +51,20 @@ pub struct Key {
     scale: Quantizer,
     /// メロディの経過音に使う音。
     melody: Quantizer,
+    /// 経過音が、コードと半音でぶつかってもよいか。
+    allows_clash: bool,
 }
 
 impl Key {
     /// `root` は 0(C)〜11(B)、`mode` は [`MODE_NAMES`] の番号。
     ///
-    /// `full_melody` でなければ、メロディにはどのコードとも合いやすい 5 音だけを使う。
-    pub fn new(root: i32, mode: usize, full_melody: bool) -> Self {
+    /// `melody` が 0 なら、メロディにはどのコードとも合いやすい 5 音だけを使う。1 ならスケールの全部、2 なら都節音階。
+    pub fn new(root: i32, mode: usize, melody: u32) -> Self {
         let scale = &MODES[mode.min(MODES.len() - 1)];
-        let melody = if full_melody {
+        let allows_clash = melody == 2;
+        let melody = if allows_clash {
+            Scale::MIYAKO
+        } else if melody == 1 {
             Scale(scale)
         } else if scale[2] == 4 {
             Scale::MAJOR_PENTATONIC
@@ -71,6 +76,7 @@ impl Key {
         Self {
             scale: Quantizer::new(root, Scale(scale)),
             melody: Quantizer::new(root, melody),
+            allows_clash,
         }
     }
 
@@ -138,7 +144,7 @@ impl Key {
         let note = self
             .melody
             .midi_note(self.melody.degree_below(base) + shift);
-        if on_chord || chord.clashes_with(note) {
+        if on_chord || (!self.allows_clash && chord.clashes_with(note)) {
             chord.nearest(note)
         } else {
             note
@@ -229,7 +235,7 @@ mod tests {
     fn all_keys() -> impl Iterator<Item = (Key, i32, usize)> {
         (0..12).flat_map(|root| {
             (0..MODES.len()).flat_map(move |mode| {
-                [false, true].map(|full| (Key::new(root, mode, full), root, mode))
+                [0, 1].map(|melody| (Key::new(root, mode, melody), root, mode))
             })
         })
     }
@@ -252,7 +258,7 @@ mod tests {
 
     #[test]
     fn chords_can_leave_the_scale() {
-        let a_minor = Key::new(9, 5, false);
+        let a_minor = Key::new(9, 5, 0);
         let chord = |degree, shift, quality: &str| {
             let quality = QUALITY_NAMES.iter().position(|q| *q == quality);
             let chord = a_minor.chord_for(&ChordStep {
@@ -286,7 +292,7 @@ mod tests {
 
     #[test]
     fn familiar_chords() {
-        let a_minor = Key::new(9, 5, false);
+        let a_minor = Key::new(9, 5, 0);
         assert_eq!(a_minor.chord(0, 3).classes[..3], [9, 0, 4]); // Am
         assert_eq!(a_minor.chord(5, 4).classes[..4], [5, 9, 0, 4]); // Fmaj7
         let (notes, count) = a_minor.chord(0, 3).voicing(60, 4);
@@ -327,7 +333,7 @@ mod tests {
     #[test]
     fn upper_voices_move_by_small_steps() {
         for mode in 0..MODES.len() {
-            let key = Key::new(0, mode, false);
+            let key = Key::new(0, mode, 0);
             for (from, to) in (0..49).map(|i| (i / 7, i % 7)) {
                 let (a, _) = key.chord(from, 4).voicing(60, 4);
                 let (b, _) = key.chord(to, 4).voicing(60, 4);
@@ -336,5 +342,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn miyako_melody_keeps_its_half_steps() {
+        let key = Key::new(2, 2, 2);
+        let step = ChordStep {
+            degree: 0,
+            shift: 0,
+            quality: 9,
+            tones: 3,
+            beats: 4,
+        };
+        let chord = key.chord_for(&step);
+        // レ、ソ、ラの、1 つ上の経過音。
+        let passing = [0, 1, 2].map(|i| key.melody_note(&chord, 62, i, 1, false));
+        assert_eq!(passing, [63, 69, 70]);
     }
 }

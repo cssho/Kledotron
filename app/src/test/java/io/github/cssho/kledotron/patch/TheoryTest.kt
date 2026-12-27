@@ -8,13 +8,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private fun theoryOf(root: Int, scale: ScaleType) =
-    Theory(100f, 0f, root, scale, false, listOf(ChordStep(1)), Track.entries.associateWith { List(16) { REST } })
+    Theory(100f, 0f, root, scale, Melody.SAFE, listOf(ChordStep(1)), Track.entries.associateWith { List(16) { REST } })
 
 private fun rowOf(text: String) = text.map { it.toString() }
 
 class TheoryTest {
     private val presets = PatchLibrary.PRESETS.map {
         JSONObject(File("src/main/assets/presets/$it.json").readText()).getJSONObject("sound").toString()
+    }
+
+    @Test
+    fun melodyIsSavedAndPatternsNotShownOnScreenAreKept() {
+        val sound = """{"melody":"miyako","patterns":{"arp":"0 .","wobble":"4 . 2 ."}}"""
+        val theory = Theory.from(sound)
+        assertEquals(Melody.MIYAKO, theory.melody)
+        val edited = theory.copy(melody = Melody.SAFE, tempo = 90f).applyTo(sound)
+        assertEquals(Melody.SAFE, Theory.from(edited).melody)
+        assertTrue("\"wobble\":\"4 . 2 .\"" in edited)
+        assertEquals(Melody.SCALE, Theory.from(theory.copy(melody = Melody.SCALE).applyTo(sound)).melody)
     }
 
     @Test
@@ -34,7 +45,7 @@ class TheoryTest {
                 swing = 0.25f,
                 root = 6,
                 scale = ScaleType.HARMONIC_MINOR,
-                isFullMelody = true,
+                melody = Melody.SCALE,
                 chords = listOf(ChordStep(2, 5, 3), ChordStep(5, 4, 1, -1, Quality.HALF_DIMINISHED)),
                 rows = mapOf(
                     Track.ARPEGGIO to listOf("0", REST, "3+", "-2", "2b"),

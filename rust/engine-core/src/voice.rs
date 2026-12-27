@@ -1,15 +1,19 @@
 use crate::dsp::{decay_factor, Filter, Oscillator, CONTROL_FRAMES, SILENCE};
 use crate::patch::ArpSound;
+use crate::string::PluckedString;
 use bytemuck::Zeroable;
 
 /// 強さや音色が変わった時に、段差を出さずに移る速さ(1 フレームごとの割合)。
 const GLIDE: f32 = 0.01;
+/// 弦の余韻の長さ。音全体の減衰に対する割合。
+const STRING_LENGTH: f32 = 2.0;
 
-/// 単音のボイス。発振器、ローパスフィルター、減衰エンベロープ。
+/// 単音のボイス。発振器とはじいた弦、ローパスフィルター、減衰エンベロープ。
 pub struct Voice {
     sample_rate: f32,
     oscillator: Oscillator,
     sub: Oscillator,
+    string: PluckedString,
     filter: Filter,
     sound: ArpSound,
     velocity: f32,
@@ -28,6 +32,7 @@ impl Voice {
             sample_rate,
             oscillator: Oscillator::default(),
             sub: Oscillator::default(),
+            string: PluckedString::new(sample_rate),
             filter: Filter::default(),
             sound: ArpSound::zeroed(),
             velocity: 0.0,
@@ -52,6 +57,9 @@ impl Voice {
         }
         self.target_velocity = velocity;
         self.sound = *sound;
+        if sound.pluck > 0.0 {
+            self.string.pluck(frequency, sound.decay * STRING_LENGTH);
+        }
         self.attacking = true;
         self.attack_step = 1.0 / (sound.attack * self.sample_rate);
         self.decay_factor = decay_factor(sound.decay, self.sample_rate);
@@ -83,6 +91,11 @@ impl Voice {
         self.soft += (self.sound.soft - self.soft) * GLIDE;
         self.sub_level += (self.sound.sub - self.sub_level) * GLIDE;
         let source = self.oscillator.next(self.soft) + self.sub.next(1.0) * self.sub_level;
+        let source = if self.sound.pluck > 0.0 {
+            source + (self.string.next_sample() - source) * self.sound.pluck
+        } else {
+            source
+        };
         self.filter.process(source, self.sound.damping).low * self.level * self.velocity
     }
 

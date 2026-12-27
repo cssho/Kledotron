@@ -330,7 +330,7 @@ impl Engine {
         self.bass.control(
             mix.bass_brightness.value(),
             mix.bass_wobble.value(),
-            position.max(0.0),
+            self.patch.wobble_turn(position.max(0.0)),
         );
         self.percussion.control(mix.drum_cutoff.value().exp2());
         self.rain.control(mix.rain_strength.value());
@@ -595,7 +595,7 @@ impl Engine {
 }
 
 fn harmony_at(patch: &Patch, beat: u64) -> (Key, Chord) {
-    let key = Key::new(patch.root, patch.mode as usize, patch.melody == 1);
+    let key = Key::new(patch.root, patch.mode as usize, patch.melody);
     let (step, _) = patch.chord_at(beat);
     (key, key.chord_for(step))
 }

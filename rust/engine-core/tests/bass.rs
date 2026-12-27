@@ -68,8 +68,7 @@ fn a_slide_reaches_the_next_pitch_without_a_new_attack() {
 
 #[test]
 fn drive_and_wobble_stay_in_range() {
-    let settings =
-        r#""drive": 1, "wobble": 1, "wobble_steps": 2, "damping": 0.3, "detune": 0.6, "level": 1"#;
+    let settings = r#""drive": 1, "wobble": 1, "wobble_steps": 2, "damping": 0.3, "detune": 0.6, "level": 1, "growl": 1, "vowel": 1"#;
     let controls = Controls::new();
     controls.matrix.set_contribution(0, 1.0);
     controls

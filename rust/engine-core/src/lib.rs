@@ -20,6 +20,7 @@ mod quantizer;
 mod rain;
 mod reverb;
 mod sample_ring;
+mod string;
 mod voice;
 
 pub use controls::{Controls, Part};

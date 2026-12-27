@@ -85,6 +85,7 @@ enum class TimbreItem(
     ARP_SWEEP(TimbrePart.ARPEGGIO, "sweep", TimbreScale.HERTZ_WIDTH, 2600f, 0f, 12_000f),
     ARP_DAMPING(TimbrePart.ARPEGGIO, "damping", TimbreScale.RESONANCE, 1.2f, 0.3f, 2f),
     ARP_REGISTER(TimbrePart.ARPEGGIO, "register", TimbreScale.NOTE, 57f, 45f, 81f),
+    ARP_PLUCK(TimbrePart.ARPEGGIO, "pluck", TimbreScale.SHARE, 0f, 0f, 1f, true),
     ARP_SUB(TimbrePart.ARPEGGIO, "sub", TimbreScale.SHARE, 0f, 0f, 1f),
     ARP_WIDTH(TimbrePart.ARPEGGIO, "width", TimbreScale.SHARE, 0.4f, 0f, 1f),
 
@@ -117,6 +118,8 @@ enum class TimbreItem(
     BASS_SUB(TimbrePart.BASS, "sub", TimbreScale.SHARE, 0.5f, 0f, 1f, true),
     BASS_DRIVE(TimbrePart.BASS, "drive", TimbreScale.SHARE, 0f, 0f, 1f, true),
     BASS_WOBBLE(TimbrePart.BASS, "wobble", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    BASS_VOWEL(TimbrePart.BASS, "vowel", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    BASS_GROWL(TimbrePart.BASS, "growl", TimbreScale.SHARE, 0f, 0f, 1f, true),
     BASS_WOBBLE_STEPS(TimbrePart.BASS, "wobble_steps", TimbreScale.STEPS, 4f, 1f, 16f),
     BASS_ATTACK(TimbrePart.BASS, "attack", TimbreScale.SECONDS, 0.004f, 0.002f, 0.5f),
     BASS_SUSTAIN(TimbrePart.BASS, "sustain", TimbreScale.SHARE, 0.6f, 0f, 1f),

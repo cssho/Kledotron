@@ -10,13 +10,31 @@ const WOBBLE_OCTAVES: f32 = 3.5;
 /// 歪みを最大にした時の、入力の大きさ。
 const MOST_DRIVE: f32 = 9.0;
 const LOWEST_CUTOFF_HZ: f32 = 30.0;
+/// うなりを最大にした時の、変調の深さ。閉じた時と、開いた時。
+const GROWL_DEPTH: [f32; 2] = [0.7, 8.0];
+/// 口の開き方ごとの、響く高さ(Hz)。閉じた時から順に、ウ、オ、ア、エに近い。
+const MOUTHS: [[f32; FORMANTS]; 4] = [
+    [320.0, 800.0, 2250.0],
+    [500.0, 950.0, 2400.0],
+    [780.0, 1250.0, 2600.0],
+    [560.0, 1900.0, 2750.0],
+];
+const FORMANTS: usize = 3;
+const FORMANT_LEVELS: [f32; FORMANTS] = [1.0, 0.8, 0.45];
+/// 小さいほど、声らしさがはっきりする。
+const FORMANT_DAMPING: f32 = 0.22;
+const VOICE_GAIN: f32 = 5.0;
 
-/// 単音のベース。2 つの発振器とサイン波、ローパスフィルター、歪み。
+/// 単音のベース。2 つの発振器とサイン波、うなり、ローパスフィルター、歪み、声のような響き。
 pub struct Bass {
     sample_rate: f32,
     oscillators: [Oscillator; 2],
     sub_phase: f32,
     filter: Filter,
+    formants: [Filter; FORMANTS],
+    /// 口の開き(0〜1)。うねりと一緒に動く。
+    open: f32,
+    open_step: f32,
     sound: BassSound,
     /// 今の高さと、向かっている高さ(MIDI ノート番号)。
     note: f32,
@@ -43,6 +61,9 @@ impl Bass {
             oscillators: [Oscillator::default(), Oscillator::with_phase(0.37)],
             sub_phase: 0.0,
             filter: Filter::default(),
+            formants: std::array::from_fn(|_| Filter::default()),
+            open: 1.0,
+            open_step: 0.0,
             sound: BassSound::zeroed(),
             note: 0.0,
             target_note: 0.0,
@@ -100,8 +121,8 @@ impl Bass {
         self.glide = 1.0 - (-3.0 / frames.max(1.0)).exp();
     }
 
-    /// `brightness` は明るさをずらすオクターブ数、`wobble` はうねりの深さ、`steps` は曲の中での位置。
-    pub fn control(&mut self, brightness: f32, wobble: f32, steps: f64) {
+    /// `brightness` は明るさをずらすオクターブ数、`wobble` はうねりの深さ、`turn` はうねり 1 回の中での位置(0〜1)。
+    pub fn control(&mut self, brightness: f32, wobble: f32, turn: f32) {
         self.note += (self.target_note - self.note) * self.glide;
         self.frequency = 440.0 * ((self.note - 69.0) / 12.0).exp2();
         for (oscillator, side) in self.oscillators.iter_mut().zip([-0.5, 0.5]) {
@@ -109,13 +130,23 @@ impl Bass {
             oscillator.set_frequency(detuned, self.sample_rate);
         }
         // 拍の頭で一番開く。
-        let turn = (steps / f64::from(self.sound.wobble_steps.max(0.5))).fract() as f32;
         let closed = 0.5 - 0.5 * (turn * TAU).cos();
         let octaves = brightness - closed * wobble.clamp(0.0, 1.0) * WOBBLE_OCTAVES;
         let cutoff =
             (self.sound.cutoff + self.sound.sweep * self.level * self.level) * octaves.exp2();
         self.filter
             .set_cutoff(cutoff.max(LOWEST_CUTOFF_HZ), self.sample_rate);
+        let open = 1.0 - closed * wobble.clamp(0.0, 1.0);
+        self.open_step = (open - self.open) / CONTROL_FRAMES as f32;
+        if self.sound.vowel > 0.0 {
+            let place = open * (MOUTHS.len() - 1) as f32;
+            let from = (place as usize).min(MOUTHS.len() - 2);
+            let part = place - from as f32;
+            for (i, formant) in self.formants.iter_mut().enumerate() {
+                let hz = MOUTHS[from][i] + (MOUTHS[from + 1][i] - MOUTHS[from][i]) * part;
+                formant.set_cutoff(hz * (brightness * 0.25).exp2(), self.sample_rate);
+            }
+        }
     }
 
     pub fn next_sample(&mut self) -> f32 {
@@ -135,6 +166,19 @@ impl Bass {
             .map(|o| o.next(soft))
             .sum::<f32>()
             * 0.5;
+        self.open += self.open_step;
+        let growl = self.sound.growl;
+        let wave = if growl > 0.0 {
+            // 整数倍で変調するので、音の高さは変わらない。
+            let [shut, open] = GROWL_DEPTH;
+            let depth = growl * (shut + (open - shut) * self.open);
+            let angle = self.sub_phase * TAU;
+            let bent =
+                (angle + depth * (2.0 * angle).sin() + 0.5 * depth * (5.0 * angle).sin()).sin();
+            wave + (bent - wave) * growl.min(0.8)
+        } else {
+            wave
+        };
         let tone = self.filter.process(wave, self.sound.damping).low;
         self.sub_phase = (self.sub_phase + self.frequency / self.sample_rate).fract();
         // サイン波を多くするほど、発振器は下げる。最大で、ほぼサイン波だけになる。
@@ -144,6 +188,17 @@ impl Bass {
         // 歪ませても、音量は大きく変えない。
         let driven = (mix * gain).tanh() / gain.sqrt().max(1.0) * 1.3;
         let shaped = mix + (driven - mix) * (self.drive * 4.0).min(1.0);
+        let vowel = self.sound.vowel;
+        let shaped = if vowel > 0.0 {
+            let mut voice = 0.0;
+            for (formant, level) in self.formants.iter_mut().zip(FORMANT_LEVELS) {
+                voice += formant.process(shaped, FORMANT_DAMPING).band * FORMANT_DAMPING * level;
+            }
+            // 低い響きは残し、上だけを声に置き換える。
+            shaped + ((voice * VOICE_GAIN + sub).tanh() - shaped) * vowel
+        } else {
+            shaped
+        };
         shaped * self.level * self.velocity
     }
 

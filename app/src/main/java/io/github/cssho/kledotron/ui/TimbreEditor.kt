@@ -249,6 +249,7 @@ private val TimbreItem.label
         TimbreItem.PAD_DELAY, TimbreItem.ARP_DELAY, TimbreItem.DRUM_DELAY, TimbreItem.BASS_DELAY -> R.string.timbre_delay
         TimbreItem.ARP_DECAY, TimbreItem.BASS_DECAY -> R.string.timbre_decay
         TimbreItem.ARP_SWEEP, TimbreItem.BASS_SWEEP -> R.string.timbre_sweep
+        TimbreItem.ARP_PLUCK -> R.string.timbre_pluck
         TimbreItem.ARP_SUB -> R.string.timbre_sub
         TimbreItem.ARP_WIDTH -> R.string.timbre_width
         TimbreItem.DRUM_LEVEL -> R.string.timbre_drum_level
@@ -273,6 +274,8 @@ private val TimbreItem.label
         TimbreItem.BASS_SUB -> R.string.timbre_bass_sub
         TimbreItem.BASS_DRIVE -> R.string.timbre_drive
         TimbreItem.BASS_WOBBLE -> R.string.timbre_wobble
+        TimbreItem.BASS_VOWEL -> R.string.timbre_vowel
+        TimbreItem.BASS_GROWL -> R.string.timbre_growl
         TimbreItem.BASS_WOBBLE_STEPS -> R.string.timbre_wobble_steps
         TimbreItem.BASS_SUSTAIN -> R.string.timbre_sustain
         TimbreItem.BASS_GLIDE -> R.string.timbre_glide

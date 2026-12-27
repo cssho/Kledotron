@@ -52,6 +52,7 @@
     <string name="timbre_delay">ディレイ</string>
     <string name="timbre_decay">長さ</string>
     <string name="timbre_sweep">出だしの開き</string>
+    <string name="timbre_pluck">はじいた弦</string>
     <string name="timbre_sub">1 オクターブ下の音</string>
     <string name="timbre_width">左右の広がり</string>
     <string name="timbre_drum_level">全体の音量</string>
@@ -81,6 +82,7 @@
     <string name="key_melody">メロディの音</string>
     <string name="melody_safe">合いやすい 5 音</string>
     <string name="melody_scale">スケール全部</string>
+    <string name="melody_miyako">都節(和風の 5 音)</string>
     <string name="scale_ionian">メジャー(イオニア)</string>
     <string name="scale_dorian">ドリア</string>
     <string name="scale_phrygian">フリギア</string>
@@ -236,6 +238,8 @@
     <string name="timbre_bass_sub">低い丸い音</string>
     <string name="timbre_drive">歪み</string>
     <string name="timbre_wobble">うねりの深さ</string>
+    <string name="timbre_vowel">声のような響き</string>
+    <string name="timbre_growl">金属的なうなり</string>
     <string name="timbre_wobble_steps">うねりの長さ(16 分音符)</string>
     <string name="timbre_sustain">伸ばす間の音量</string>
     <string name="timbre_glide">高さが滑る時間</string>

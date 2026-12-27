@@ -7,7 +7,7 @@ use serde::Deserialize;
 pub const MAX_CHORDS: usize = 8;
 pub const MAX_STEPS: usize = 32;
 pub const DRUMS: usize = 6;
-const MELODY_NAMES: [&str; 2] = ["safe", "scale"];
+const MELODY_NAMES: [&str; 3] = ["safe", "scale", "miyako"];
 const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
@@ -21,7 +21,7 @@ pub struct Patch {
     pub swing: f32,
     pub root: i32,
     pub mode: u32,
-    /// メロディの経過音に使う音。0 なら安全な 5 音、1 ならスケールの全部。
+    /// メロディの経過音に使う音。0 なら安全な 5 音、1 ならスケールの全部、2 なら都節音階。
     pub melody: u32,
     pub chord_count: u32,
     pub chords: [ChordStep; MAX_CHORDS],
@@ -29,6 +29,9 @@ pub struct Patch {
     pub arp: [ArpStep; MAX_STEPS],
     pub bass_len: u32,
     pub bass: [BassStep; MAX_STEPS],
+    pub wobble_len: u32,
+    /// そのステップから始まるうねりの、1 回の長さ(16 分音符の数)。0 は、前のうねりを続ける。
+    pub wobble: [f32; MAX_STEPS],
     /// 楽器ごとの、くり返しの長さ。
     pub drum_len: [u32; DRUMS],
     /// キック、スネア、ハイハットの順の、ステップごとの強さ。0 は休み。
@@ -158,6 +161,8 @@ sound!(ArpSound {
     soft: 0.0, 0.0, 1.0;
     /// 1 オクターブ下の音を混ぜる量。
     sub: 0.0, 0.0, 1.0;
+    /// 発振器の音を、はじいた弦の音に置き換える量。
+    pluck: 0.0, 0.0, 1.0;
     /// 音ごとの左右の広がり。
     width: 0.4, 0.0, 1.0;
     delay: 0.3, 0.0, 1.0;
@@ -220,6 +225,10 @@ sound!(BassSound {
     wobble: 0.0, 0.0, 1.0;
     /// うねり 1 回の長さ(16 分音符の数)。
     wobble_steps: 4.0, 1.0, 16.0;
+    /// 周波数の変調で、金属的にうなる量。
+    growl: 0.0, 0.0, 1.0;
+    /// うねりに合わせて口を動かすような、声に近い響きの量。
+    vowel: 0.0, 0.0, 1.0;
     delay: 0.0, 0.0, 1.0;
     reverb: 0.0, 0.0, 1.0;
 });
@@ -287,6 +296,22 @@ impl Patch {
         serde_json::from_str::<SoundJson>(json)
             .map_err(|e| e.to_string())?
             .into_patch()
+    }
+
+    /// 曲の頭から `position` ステップの所が、うねり 1 回の中のどこか(0〜1)。
+    pub fn wobble_turn(&self, position: f64) -> f32 {
+        let written = &self.wobble[..self.wobble_len as usize];
+        let scale = f64::from(self.bass_sound.wobble_steps.max(0.5));
+        let step = position as u64;
+        for back in 0..=step.min(written.len() as u64 - 1) {
+            let start = step - back;
+            let steps = written[(start % written.len() as u64) as usize];
+            if steps > 0.0 {
+                let length = f64::from(steps) * scale / 4.0;
+                return ((position - start as f64) / length).fract() as f32;
+            }
+        }
+        (position / scale).fract() as f32
     }
 
     /// 曲の先頭から数えた拍で鳴るコードと、そのコードの何拍目か。
@@ -360,6 +385,9 @@ struct PatternsJson {
     /// 空白で区切る。数字はコードのルートから上がる段数で、`7` が 1 オクターブ上。末尾の `b` は半音下げる。
     /// 頭の `~` は滑らせる、`-` は前の音を伸ばす、`.` は休み。
     bass: String,
+    /// 空白で区切る。数字は、そこから始まるうねり 1 回の長さ(16 分音符の数)で、`wobble_steps` が 4 の時の値。
+    /// `.` は前のうねりを続ける。空なら、ずっと `wobble_steps` の長さでうねる。
+    wobble: String,
     /// 1 文字が 1 ステップ。`X` 強い、`x` 普通、`o` 弱い、`.` 休み。
     kick: String,
     snare: String,
@@ -437,6 +465,8 @@ impl SoundJson {
         patch.arp_len = fill(&mut patch.arp, &mut arp)?;
         let mut bass = self.patterns.bass.split_whitespace().map(parse_bass_step);
         patch.bass_len = fill(&mut patch.bass, &mut bass)?;
+        let mut wobble = self.patterns.wobble.split_whitespace().map(parse_wobble);
+        patch.wobble_len = fill(&mut patch.wobble, &mut wobble)?;
         let drums = [
             &self.patterns.kick,
             &self.patterns.snare,
@@ -504,6 +534,16 @@ fn parse_bass_step(token: &str) -> Result<BassStep, String> {
     }
 }
 
+fn parse_wobble(token: &str) -> Result<f32, String> {
+    if token == "." {
+        return Ok(0.0);
+    }
+    match token.parse() {
+        Ok(steps) if (0.5..=16.0).contains(&steps) => Ok(steps),
+        _ => Err(format!("bad wobble: {token}")),
+    }
+}
+
 fn parse_arp_step(token: &str) -> Result<ArpStep, String> {
     if token == "." {
         return Ok(ArpStep::zeroed());
@@ -542,6 +582,23 @@ mod tests {
         let patch = patch.unwrap();
         assert_eq!(patch.pad_sound.level, 1.0);
         assert_eq!(patch.effects.delay_feedback, 0.85);
+    }
+
+    #[test]
+    fn written_wobbles_start_open_and_change_speed() {
+        let json = r#"{"bass":{"wobble_steps":4},"patterns":{"wobble":"4 . . . 2 . 1 ."}}"#;
+        let patch = Patch::from_json(json).unwrap();
+        let turns =
+            [0.0, 1.0, 3.0, 4.0, 5.0, 6.0, 6.5, 7.25, 8.0, 12.5].map(|p| patch.wobble_turn(p));
+        assert_eq!(
+            turns,
+            [0.0, 0.25, 0.75, 0.0, 0.5, 0.0, 0.5, 0.25, 0.0, 0.25]
+        );
+
+        // 書いていなければ、曲の頭から同じ長さでくり返す。
+        let plain = Patch::from_json(r#"{"bass":{"wobble_steps":6}}"#).unwrap();
+        assert_eq!(plain.wobble_turn(21.0), 0.5);
+        assert!(Patch::from_json(r#"{"patterns":{"wobble":"0"}}"#).is_err());
     }
 
     #[test]

@@ -23,6 +23,7 @@ import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.midi.MidiOutput
+import io.github.cssho.kledotron.patch.Melody
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.SWINGS
 import io.github.cssho.kledotron.patch.ScaleType
@@ -144,10 +145,10 @@ private fun KeyEditor(holder: PatchHolder) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Picker(
                 stringResource(R.string.key_melody),
-                theory.isFullMelody,
-                listOf(false, true),
-                { stringResource(if (it) R.string.melody_scale else R.string.melody_safe) },
-                { isFull -> holder.editTheory { it.copy(isFullMelody = isFull) } },
+                theory.melody,
+                Melody.entries,
+                { stringResource(it.label) },
+                { melody -> holder.editTheory { it.copy(melody = melody) } },
                 Modifier.weight(1f),
             )
         }
@@ -165,4 +166,12 @@ private val ScaleType.label
         ScaleType.AEOLIAN -> R.string.scale_aeolian
         ScaleType.HARMONIC_MINOR -> R.string.scale_harmonic_minor
         ScaleType.MELODIC_MINOR -> R.string.scale_melodic_minor
+    }
+
+@get:StringRes
+private val Melody.label
+    get() = when (this) {
+        Melody.SAFE -> R.string.melody_safe
+        Melody.SCALE -> R.string.melody_scale
+        Melody.MIYAKO -> R.string.melody_miyako
     }
