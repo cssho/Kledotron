@@ -148,6 +148,7 @@
     <string name="cast_unavailable">この端末では、Cast を使えません。</string>
     <string name="cast_delay">つないでいる間、この端末からは音が出ません。操作した音は、少し遅れて届きます。</string>
     <string name="cast_playing_on">「%1$s」で再生中</string>
+    <string name="cast_rejoining">「%1$s」につなぎ直しています</string>
     <string name="cast_volume">音量</string>
     <string name="cast_failed">つなげませんでした。WiFi を確かめて、もう一度選んでください。</string>
     <string name="midi_title">MIDI の送り先</string>

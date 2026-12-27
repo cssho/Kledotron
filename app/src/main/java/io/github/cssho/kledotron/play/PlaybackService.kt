@@ -79,7 +79,7 @@ class PlaybackService : Service() {
         )
         update()
         playback.onServiceStarted(this)
-        scope.launch { snapshotFlow { Triple(patches.patch.name, sources.isListening, caster.deviceName) }.collect { update() } }
+        scope.launch { snapshotFlow { listOf(patches.patch.name, sources.isListening, caster.deviceName, caster.isRejoining) }.collect { update() } }
         scope.launch { snapshotFlow { patches.patch.name }.collect { caster.retitle() } }
         scope.launch { snapshotFlow { caster.isOn }.collect(::routeVolume) }
         scope.launch { snapshotFlow { caster.volume }.collect { remote?.currentVolume = volumeStep(it) } }
@@ -184,7 +184,7 @@ class PlaybackService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(caster.deviceName?.let { getString(R.string.cast_playing_on, it) } ?: getString(R.string.app_name))
+            .setContentText(caster.deviceName?.let { getString(if (caster.isRejoining) R.string.cast_rejoining else R.string.cast_playing_on, it) } ?: getString(R.string.app_name))
             .setContentIntent(
                 PendingIntent.getActivity(
                     this,

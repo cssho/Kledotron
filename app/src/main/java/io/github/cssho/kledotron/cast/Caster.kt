@@ -35,6 +35,10 @@ import kotlin.math.roundToInt
 private const val DEFAULT_RATE = 48_000
 private const val REPORT_MILLIS = 5_000L
 
+/** 切れた機器が、また見つかるのを待つ長さ。 */
+private const val REJOIN_MILLIS = 120_000L
+private const val REJOIN_RETRY_MILLIS = 5_000L
+
 /** 音量ボタンで動かす刻み。 */
 const val VOLUME_STEPS = 20
 
@@ -65,6 +69,10 @@ class Caster(private val context: Context, private val worker: Executor, private
         private set
     val isOn get() = deviceName != null
 
+    /** 切れた機器に、つなぎ直そうとしているか。その間も [deviceName] は残し、端末は無音のままにする。 */
+    var isRejoining by mutableStateOf(false)
+        private set
+
     /** つないでいる機器の音量(0〜1)。 */
     var volume by mutableFloatStateOf(0f)
         private set
@@ -82,6 +90,12 @@ class Caster(private val context: Context, private val worker: Executor, private
     /** 今の [stream] を、機器が鳴らし始めたか。 */
     private var hasPlayed = false
     private var isLooking = false
+
+    /** つないでいる、またはつなぎ直したい機器の番号。 */
+    private var routeId: String? = null
+
+    /** 人が切ったのではなく、ネットワークの都合で切れたか。 */
+    private var isLost = false
     private val main = Handler(Looper.getMainLooper())
     private val router by lazy { MediaRouter.getInstance(context) }
 
@@ -95,14 +109,40 @@ class Caster(private val context: Context, private val worker: Executor, private
 
     private val sessions = object : SessionManagerListener<CastSession> {
         override fun onSessionStarted(session: CastSession, sessionId: String) = connect(session)
-        override fun onSessionStartFailed(session: CastSession, error: Int) = fail("session failed: $error")
+        override fun onSessionStartFailed(session: CastSession, error: Int) {
+            if (!isRejoining) return fail("session failed: $error")
+            Log.i("Kledotron", "cast: could not rejoin yet: $error")
+            main.postDelayed(retry, REJOIN_RETRY_MILLIS)
+        }
         override fun onSessionEnded(session: CastSession, error: Int) = release()
         override fun onSessionStarting(session: CastSession) = Unit
         override fun onSessionEnding(session: CastSession) = Unit
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = Unit
         override fun onSessionResumeFailed(session: CastSession, error: Int) = Unit
-        override fun onSessionSuspended(session: CastSession, reason: Int) = disconnect()
+        override fun onSessionSuspended(session: CastSession, reason: Int) {
+            isLost = true
+            cast?.sessionManager?.endCurrentSession(true)
+        }
+    }
+
+    private val returns = object : MediaRouter.Callback() {
+        override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = retrySoon()
+        override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) = retrySoon()
+    }
+
+    private val retry = Runnable {
+        val route = router.routes.firstOrNull { it.id == routeId && it.isEnabled }
+        if (isRejoining && route != null && !route.isSelected) {
+            Log.i("Kledotron", "cast: rejoining")
+            route.select()
+        }
+    }
+
+    private val giveUp = Runnable {
+        Log.i("Kledotron", "cast: gave up rejoining")
+        forget()
+        onStopped()
     }
 
     private val volumes = object : Cast.Listener() {
@@ -174,6 +214,7 @@ class Caster(private val context: Context, private val worker: Executor, private
     fun setOn(id: String, isOn: Boolean) {
         hasFailed = false
         if (isOn) {
+            if (isRejoining) routeId = id
             router.routes.firstOrNull { it.id == id }?.select()
         } else {
             disconnect()
@@ -181,6 +222,7 @@ class Caster(private val context: Context, private val worker: Executor, private
     }
 
     fun disconnect() {
+        if (isRejoining) return giveUp.run()
         cast?.sessionManager?.endCurrentSession(true)
     }
 
@@ -188,6 +230,7 @@ class Caster(private val context: Context, private val worker: Executor, private
     fun follow(sounds: Boolean) {
         if (isSounding == sounds) return
         isSounding = sounds
+        if (isRejoining && !sounds) return forget()
         if (!isOn) {
             // 切れて止まった後は、次に鳴らす時に、端末の音へ戻す。
             if (sounds) NativeEngine.setMuted(false)
@@ -227,9 +270,10 @@ class Caster(private val context: Context, private val worker: Executor, private
     fun changeVolume(step: Int) = changeVolume(step.toFloat() / VOLUME_STEPS)
 
     fun changeVolume(wanted: Float) {
+        val session = session ?: return
         val volume = wanted.coerceIn(0f, 1f)
         try {
-            session?.volume = volume.toDouble()
+            session.volume = volume.toDouble()
             this.volume = volume
         } catch (error: IOException) {
             Log.w("Kledotron", "cast volume failed", error)
@@ -247,6 +291,9 @@ class Caster(private val context: Context, private val worker: Executor, private
     }
 
     private fun connect(started: CastSession) {
+        stopRejoining()
+        isLost = false
+        routeId = router.selectedRoute.id
         session = started
         client = started.remoteMediaClient?.also { it.registerCallback(playerChanges) }
         started.addCastListener(volumes)
@@ -267,12 +314,44 @@ class Caster(private val context: Context, private val worker: Executor, private
         session?.removeCastListener(volumes)
         client = null
         session = null
+        // 機器ごと見えなくなったなら、人が切ったのではない。機器の側で止めた時は、一覧に残っている。
+        val isGone = isLost || router.routes.none { it.id == routeId }
+        isLost = false
+        if (isGone && hasMoved && isSounding) return rejoin()
         deviceName = null
         // 急に端末から鳴り出さないように、演奏ごと止める。まだ端末で鳴っていたなら、そのまま続ける。
         if (hasMoved && isSounding) onStopped()
         hasMoved = false
         if (!isSounding) return
         NativeEngine.setMuted(false)
+    }
+
+    /** 機器がまた見つかるのを待つ。演奏は、端末を無音にしたまま続ける。 */
+    private fun rejoin() {
+        val selector = cast?.mergedSelector ?: return giveUp.run()
+        Log.i("Kledotron", "cast: lost the device")
+        isRejoining = true
+        main.postDelayed(giveUp, REJOIN_MILLIS)
+        router.addCallback(selector, returns, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY)
+        retrySoon()
+    }
+
+    private fun retrySoon() {
+        main.removeCallbacks(retry)
+        main.postDelayed(retry, 500)
+    }
+
+    private fun stopRejoining() {
+        isRejoining = false
+        router.removeCallback(returns)
+        main.removeCallbacks(retry)
+        main.removeCallbacks(giveUp)
+    }
+
+    private fun forget() {
+        stopRejoining()
+        deviceName = null
+        hasMoved = false
     }
 
     private fun listen(cast: CastContext) {

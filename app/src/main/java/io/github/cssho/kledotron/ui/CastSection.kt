@@ -59,6 +59,7 @@ fun CastSection() {
             }
             if (device.isOn && caster.isOn) Volume(caster)
         }
+        if (caster.isRejoining) Hint(stringResource(R.string.cast_rejoining, caster.deviceName.orEmpty()))
         if (caster.hasFailed) Hint(stringResource(R.string.cast_failed))
         Hint(
             stringResource(
