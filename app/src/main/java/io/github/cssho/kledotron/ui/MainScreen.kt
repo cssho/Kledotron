@@ -30,6 +30,7 @@ import androidx.compose.runtime.LongState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,6 +101,7 @@ fun MainScreen(
     var loop by remember { mutableStateOf<Loop?>(null) }
     LaunchedEffect(isShowing) { onShowing(isShowing) }
     var hasCaption by rememberSaveable { mutableStateOf(true) }
+    var rounds by rememberSaveable { mutableIntStateOf(1) }
     val options = PictureOptions(settings.picture, hasCaption, settings::choosePicture) { hasCaption = it }
     val renderer = rememberShowRenderer(sources, patchHolder, settings.picture)
     val isPlaying = playback.isPlaying
@@ -198,12 +200,23 @@ fun MainScreen(
                                     when (it) {
                                         is Sheet.Part -> PartSheet(drawer, it.section, patchHolder, tools, available, isWide)
                                         Sheet.Record -> DrawerSheet(drawer, available, isWide, { DrawerTitle(R.string.show_record) }) {
-                                            val show = { chosen: Loop? ->
-                                                loop = chosen
-                                                isShowing = true
-                                                drawer.close()
-                                            }
-                                            RecordEditor(options, patchHolder, sound.state == Recording.Running, onRecord = show, onPictureOnly = { show(null) })
+                                            RecordEditor(
+                                                options,
+                                                patchHolder,
+                                                rounds,
+                                                onRounds = { rounds = it },
+                                                isRecordingSound = sound.state == Recording.Running,
+                                                onRecord = {
+                                                    loop = it
+                                                    isShowing = true
+                                                    drawer.close()
+                                                },
+                                                // 見え方を確かめてから録れるように、戻った時も開いたままにする。
+                                                onPictureOnly = {
+                                                    loop = null
+                                                    isShowing = true
+                                                },
+                                            )
                                         }
                                         Sheet.Settings -> DrawerSheet(drawer, available, isWide, { DrawerTitle(R.string.tab_settings) }) {
                                             SettingsEditor(options, sources, settings, midi, playback, frame, onEnable) {

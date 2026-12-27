@@ -11,10 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,10 +37,21 @@ class PictureOptions(val picture: Picture, val hasCaption: Boolean, val onPictur
 fun PictureChoice(options: PictureOptions) =
     Segments(Picture.entries, options.picture, { stringResource(it.label) }, onSelect = options.onPicture)
 
-/** 動画の内容を決めて、録り始める。 */
+/**
+ * 動画の内容を決めて、録り始める。
+ *
+ * @param rounds 曲の何周分を録るか。
+ */
 @Composable
-fun RecordEditor(options: PictureOptions, holder: PatchHolder, isRecordingSound: Boolean, onRecord: (Loop) -> Unit, onPictureOnly: () -> Unit) {
-    var rounds by rememberSaveable { mutableIntStateOf(1) }
+fun RecordEditor(
+    options: PictureOptions,
+    holder: PatchHolder,
+    rounds: Int,
+    onRounds: (Int) -> Unit,
+    isRecordingSound: Boolean,
+    onRecord: (Loop) -> Unit,
+    onPictureOnly: () -> Unit,
+) {
     val loops = rememberLoops(holder)
     val loop = loops.firstOrNull { it.rounds == rounds } ?: loops.first()
     PictureChoice(options)
@@ -63,7 +70,7 @@ fun RecordEditor(options: PictureOptions, holder: PatchHolder, isRecordingSound:
         for (item in loops) {
             val isChosen = item == loop
             FrameButton(
-                { rounds = item.rounds },
+                { onRounds(item.rounds) },
                 Modifier.semantics { selected = isChosen },
                 container = if (isChosen) SelectedFill else Color.Transparent,
                 contentPadding = PaddingValues(horizontal = 12.dp),
