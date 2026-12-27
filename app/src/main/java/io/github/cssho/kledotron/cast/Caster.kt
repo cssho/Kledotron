@@ -17,7 +17,6 @@ import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
-import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.NativeEngine
 import java.io.IOException
 import java.net.Inet4Address
@@ -30,7 +29,7 @@ private const val REPORT_MILLIS = 5_000L
 data class CastDevice(val id: String, val name: String, val isOn: Boolean)
 
 /** 同じネットワークの Cast 機器を探し、選んだ機器で演奏中の音を鳴らす。画面のスレッドで使う。 */
-class Caster(private val context: Context, private val settings: Settings, private val worker: Executor) {
+class Caster(private val context: Context, private val worker: Executor) {
     val devices = mutableStateListOf<CastDevice>()
     var isUnavailable by mutableStateOf(false)
         private set
@@ -131,6 +130,8 @@ class Caster(private val context: Context, private val settings: Settings, priva
         val selector = cast?.mergedSelector ?: return
         devices.clear()
         router.routes.filter { !it.isDefault && it.matchesSelector(selector) }
+            // 見つかった順だと、押す直前に入れ替わることがある。
+            .sortedBy { it.name }
             .mapTo(devices) { CastDevice(it.id, it.name, it.isSelected) }
     }
 
@@ -138,9 +139,8 @@ class Caster(private val context: Context, private val settings: Settings, priva
         closeStream()
         val client = session.remoteMediaClient ?: return fail("no media client")
         val address = localAddress() ?: return fail("no local network")
-        val format = if (settings.castsCompressed) StreamFormat.AAC else StreamFormat.WAV
         val opened = try {
-            CastStream(address, format, NativeEngine.sampleRate().takeIf { it > 0 } ?: DEFAULT_RATE)
+            CastStream(address, NativeEngine.sampleRate().takeIf { it > 0 } ?: DEFAULT_RATE)
         } catch (error: IOException) {
             return fail("no server: $error")
         }
@@ -148,7 +148,7 @@ class Caster(private val context: Context, private val settings: Settings, priva
         val about = MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK)
         about.putString(MediaMetadata.KEY_TITLE, "KLEDOTRON")
         val media = MediaInfo.Builder(opened.url)
-            .setContentType(format.contentType)
+            .setContentType(CONTENT_TYPE)
             .setStreamType(MediaInfo.STREAM_TYPE_LIVE)
             .setMetadata(about)
             .build()

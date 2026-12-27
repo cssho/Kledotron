@@ -89,13 +89,4 @@ class StreamServerTest {
         server.close()
         assertTrue(runCatching { stream.read() }.getOrDefault(-1) == -1)
     }
-
-    @Test
-    fun adtsHeaderDescribesTheFrame() {
-        val frame = adtsFrame(48_000, ByteArray(300) { 9 })
-        // 48 kHz、ステレオ、AAC-LC、頭を含めて 307 バイト。
-        val wanted = listOf(0xFF, 0xF1, 0x4C, 0x80, 0x26, 0x7F, 0xFC)
-        assertEquals(wanted, frame.take(7).map { it.toInt() and 0xFF })
-        assertEquals(307, frame.size)
-    }
 }
