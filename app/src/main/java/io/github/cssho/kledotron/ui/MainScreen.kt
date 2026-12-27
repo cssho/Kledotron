@@ -6,17 +6,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +42,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -53,7 +57,6 @@ import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
-import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
@@ -63,8 +66,12 @@ import io.github.cssho.kledotron.show.Picture
 import io.github.cssho.kledotron.show.Recording
 import io.github.cssho.kledotron.show.RecordingMessage
 import io.github.cssho.kledotron.show.Review
+import io.github.cssho.kledotron.show.ShowPicture
+import io.github.cssho.kledotron.show.ShowRenderer
 import io.github.cssho.kledotron.show.ShowScreen
+import io.github.cssho.kledotron.show.ShowSize
 import io.github.cssho.kledotron.show.SoundButton
+import io.github.cssho.kledotron.show.rememberShowRenderer
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
@@ -79,8 +86,12 @@ private const val METER_COLUMNS = 5
 private val NarrowestMeter = 60.dp
 private val SmallDial = 38.dp
 private val LargeDial = 64.dp
-/** 縦画面で、パッドに必ず残す高さの割合。 */
-private const val LEAST_PAD_RATIO = 0.27f
+/** 縦画面で、絵の中心を置く高さの割合。 */
+private const val PICTURE_CENTER = 0.34f
+/** 横長の画面で、右側の操作に使う幅の割合。 */
+private const val WIDE_SIGNALS = 0.36f
+/** 横長の画面での、画面の高さに対する絵の幅の割合。 */
+private const val WIDE_PICTURE = 0.875f
 /** ラインが横に渡る場所の高さ。 */
 private val BusHeight = 42.dp
 
@@ -112,6 +123,7 @@ fun MainScreen(
     var isShowing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isShowing) { onShowing(isShowing) }
     var picture by rememberSaveable { mutableStateOf(Picture.ORBIT) }
+    val renderer = rememberShowRenderer(sources, patchHolder, picture)
     val isPlaying = playback.isPlaying
     val onToggle = playback::toggle
     val recorded = sound.state
@@ -123,6 +135,7 @@ fun MainScreen(
     }
     if (isShowing) {
         ShowScreen(
+            renderer,
             sources,
             patchHolder,
             sound,
@@ -139,10 +152,11 @@ fun MainScreen(
     BackHandler(enabled = page != Page.PLAY) { page = Page.PLAY }
 
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().padding(16.dp),
+        Modifier.fillMaxSize().background(Color.Black),
     ) {
         val isWide = maxWidth > maxHeight
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (page == Page.PLAY) Backdrop(renderer, sources, isWide)
+        Column(Modifier.safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Column {
                 Header(
                     isPlaying,
@@ -161,24 +175,14 @@ fun MainScreen(
                     val signals = @Composable { signalsModifier: Modifier ->
                         Signals(sources, patchHolder, isPlaying, frame, animationFrame, onEnable, signalsModifier)
                     }
-                    if (isWide) {
-                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            signals(Modifier.weight(3f))
-                            PlayPad(sources, animationFrame, onShow = { isShowing = true }, Modifier.weight(2f).fillMaxHeight())
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (isWide) {
+                            signals(Modifier.align(Alignment.CenterEnd).fillMaxWidth(WIDE_SIGNALS))
+                        } else {
+                            signals(Modifier.align(Alignment.BottomCenter))
                         }
-                    } else {
-                        BoxWithConstraints(Modifier.weight(1f)) {
-                            val signalsHeight = maxHeight * (1f - LEAST_PAD_RATIO)
-                            // メーターが収まった残りは、全部パッドに使う。
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                signals(Modifier.heightIn(max = signalsHeight))
-                                PlayPad(
-                                    sources,
-                                    animationFrame,
-                                    onShow = { isShowing = true },
-                                    Modifier.fillMaxWidth().weight(1f),
-                                )
-                            }
+                        FrameButton({ isShowing = true }, Modifier.align(Alignment.TopStart), container = Color.Black) {
+                            Text(stringResource(R.string.show))
                         }
                     }
                 }
@@ -209,13 +213,31 @@ fun MainScreen(
     }
 }
 
-/** なぞって演奏するパッドと、その絵を全画面で見せるショーへの入口。 */
+/** 操作の後ろに敷く、ショーの絵。操作と重なる側は、文字が読めるように暗くする。 */
 @Composable
-private fun PlayPad(sources: SourceRegistry, animationFrame: LongState, onShow: () -> Unit, modifier: Modifier) {
-    Box(modifier) {
-        XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.fillMaxSize())
-        FrameButton(onShow, Modifier.align(Alignment.TopEnd).padding(8.dp), container = Color.Black) { Text(stringResource(R.string.show)) }
+private fun BoxWithConstraintsScope.Backdrop(renderer: ShowRenderer, sources: SourceRegistry, isWide: Boolean) {
+    val width = if (isWide) minOf(maxWidth * (1f - WIDE_SIGNALS), maxHeight * WIDE_PICTURE) else maxWidth
+    val height = width * ShowSize.height / ShowSize.width
+    val center = if (isWide) maxHeight / 2 else maxHeight * PICTURE_CENTER
+    val left = if (isWide) (maxWidth * (1f - WIDE_SIGNALS) - width) / 2 else 0.dp
+    // 絵は画面より縦に長いので、はみ出す大きさのまま置く。
+    Box(Modifier.matchParentSize().clipToBounds()) {
+        ShowPicture(
+            renderer,
+            sources,
+            Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).offset(left, center - height / 2).requiredSize(width, height),
+        )
     }
+    val shade = if (isWide) {
+        // 絵の左右の端が、切れて見えないようにする。
+        val from = left / maxWidth
+        val to = (left + width) / maxWidth
+        val soft = (to - from) * 0.14f
+        Brush.horizontalGradient(from to Color.Black, from + soft to Color.Transparent, to - soft to Color.Transparent, to to Color.Black)
+    } else {
+        Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.75f), 0.14f to Color.Transparent, 0.42f to Color.Transparent, 0.58f to Color.Black.copy(alpha = 0.84f), 0.76f to Color.Black)
+    }
+    Box(Modifier.matchParentSize().background(shade))
 }
 
 @Composable
@@ -284,7 +306,7 @@ private fun Signals(
         PlayLines(anchors, sources, holder, isPlaying, frame, animationFrame, Modifier.matchParentSize())
         Column {
             MacroKnobs(sources.macros, holder, anchors)
-            Meters(sources, frame, anchors, onEnable, Modifier.weight(1f, fill = false))
+            Meters(sources, holder, frame, anchors, onEnable, Modifier.weight(1f, fill = false))
             Spacer(Modifier.height(BusHeight))
             Ports(sources, holder, isPlaying, frame, anchors)
         }
@@ -350,11 +372,15 @@ private fun Ports(
 @Composable
 private fun Meters(
     sources: SourceRegistry,
+    holder: PatchHolder,
     frame: LongState,
     anchors: Anchors,
     onEnable: (Source) -> Unit,
     modifier: Modifier,
 ) {
+    // 使っていないものまで並べると、絵が隠れる。タッチは、絵をなぞることで見えている。
+    val used = holder.connections.keys.map { it.sourceId }.toSet()
+    val listed = sources.shown.filter { it.id in used && it != sources.touchX && it != sources.touchY }
     // 右の余白は、一番右の列のラインを通すため。
     BoxWithConstraints(modifier.anchor(anchors, Part.SourceArea).padding(end = 6.dp)) {
         val widest = NarrowestMeter * LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -363,7 +389,7 @@ private fun Meters(
         val columns = (maxWidth / widest).toInt().coerceIn(2, METER_COLUMNS)
         // 上の余白は、一番上の段の光がスクロールの境目で切れないようにするため。
         Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 14.dp), Arrangement.spacedBy(6.dp)) {
-            for (row in sources.shown.chunked(columns)) {
+            for (row in listed.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (source in row) SourceMeter(source, frame, diameter, anchors, { onEnable(source) }, Modifier.weight(1f))
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }

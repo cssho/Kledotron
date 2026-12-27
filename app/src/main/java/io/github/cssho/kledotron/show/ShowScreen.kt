@@ -68,6 +68,7 @@ private const val STEPS_PER_MINUTE_BEAT = 4f / 60f
 /** 見せるための全画面の絵。なぞると、XY パッドと同じように音が変わる。 */
 @Composable
 fun ShowScreen(
+    renderer: ShowRenderer,
     sources: SourceRegistry,
     holder: PatchHolder,
     sound: SoundRecording,
@@ -77,14 +78,11 @@ fun ShowScreen(
     onToggle: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val renderer = remember { ShowRenderer(context.applicationContext, sources) }
     val recording = renderer.recordings.state
     var choosesLength by remember { mutableStateOf(false) }
     var hasCaption by rememberSaveable { mutableStateOf(true) }
     /** 触るたびに増える。ボタンを明るくするきっかけにする。 */
     var touches by remember { mutableIntStateOf(0) }
-    DisposableEffect(renderer) { onDispose(renderer::release) }
     BackHandler {
         when {
             recording == Recording.Waiting || recording == Recording.Running -> renderer.stopRecording()
@@ -97,23 +95,8 @@ fun ShowScreen(
     val appName = stringResource(R.string.app_name)
     val name = holder.localPatchName(stringResource(R.string.language))
     LaunchedEffect(name, hasCaption) { renderer.setCaption(if (hasCaption) captionImage(appName, name) else null) }
-    LaunchedEffect(picture) { renderer.picture = picture }
-    val color = holder.patch.color
-    val root = holder.theory.root
-    LaunchedEffect(color, root) { renderer.colors = showColors(color, root) }
-    val timbre = holder.timbre
-    LaunchedEffect(timbre) {
-        renderer.delaySteps = timbre[TimbreItem.DELAY_STEPS]
-        renderer.delayFeedback = timbre[TimbreItem.DELAY_FEEDBACK]
-        renderer.delaySend = timbre[TimbreItem.ARP_DELAY]
-        renderer.texture = textureOf(timbre)
-    }
-    val connections = holder.patch.connections
-    LaunchedEffect(connections) { renderer.connections = connections }
-    LaunchedEffect(renderer) {
-        val motion = coroutineContext[MotionDurationScale]
-        snapshotFlow { motion?.scaleFactor != 0f }.collect { renderer.isMoving = it }
-    }
+    // プレイ画面の後ろの絵には、名前を重ねない。
+    DisposableEffect(renderer) { onDispose { renderer.setCaption(null) } }
 
     if (recording is Recording.Saved) {
         Review(recording, isPlaying, onToggle, onClose = renderer.recordings::dismiss)
@@ -129,7 +112,7 @@ fun ShowScreen(
         },
         Alignment.Center,
     ) {
-        Picture(renderer, sources)
+        ShowPicture(renderer, sources, Modifier.aspectRatio(ShowSize.width.toFloat() / ShowSize.height))
         val controls = @Composable {
             when {
                 recording == Recording.Waiting -> {
@@ -228,8 +211,35 @@ private fun ShowButton(label: String, modifier: Modifier = Modifier, onClick: ()
     container = Color.Black.copy(alpha = 0.6f),
 ) { Text(label, maxLines = 1) }
 
+/** 絵を描く役を用意し、今のパッチに合わせる。ショーとプレイ画面で、同じ絵を続けて使う。 */
 @Composable
-private fun Picture(renderer: ShowRenderer, sources: SourceRegistry) {
+fun rememberShowRenderer(sources: SourceRegistry, holder: PatchHolder, picture: Picture): ShowRenderer {
+    val context = LocalContext.current
+    val renderer = remember { ShowRenderer(context.applicationContext, sources) }
+    DisposableEffect(renderer) { onDispose(renderer::release) }
+    LaunchedEffect(picture) { renderer.picture = picture }
+    val color = holder.patch.color
+    val root = holder.theory.root
+    LaunchedEffect(color, root) { renderer.colors = showColors(color, root) }
+    val timbre = holder.timbre
+    LaunchedEffect(timbre) {
+        renderer.delaySteps = timbre[TimbreItem.DELAY_STEPS]
+        renderer.delayFeedback = timbre[TimbreItem.DELAY_FEEDBACK]
+        renderer.delaySend = timbre[TimbreItem.ARP_DELAY]
+        renderer.texture = textureOf(timbre)
+    }
+    val connections = holder.patch.connections
+    LaunchedEffect(connections) { renderer.connections = connections }
+    LaunchedEffect(renderer) {
+        val motion = coroutineContext[MotionDurationScale]
+        snapshotFlow { motion?.scaleFactor != 0f }.collect { renderer.isMoving = it }
+    }
+    return renderer
+}
+
+/** 音に合わせて動く絵。なぞると音が変わる。縦横の比は、呼ぶ側で 9:16 にする。 */
+@Composable
+fun ShowPicture(renderer: ShowRenderer, sources: SourceRegistry, modifier: Modifier) {
     val description = stringResource(R.string.show_picture)
     AndroidView(
         factory = { context ->
@@ -243,8 +253,7 @@ private fun Picture(renderer: ShowRenderer, sources: SourceRegistry) {
                 })
             }
         },
-        Modifier
-            .aspectRatio(ShowSize.width.toFloat() / ShowSize.height)
+        modifier
             .semantics { contentDescription = description }
             .pointerInput(sources) {
                 fun moveTo(position: Offset) {
