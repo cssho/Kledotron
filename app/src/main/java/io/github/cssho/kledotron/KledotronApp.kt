@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.cssho.kledotron.audio.NativeEngine
+import io.github.cssho.kledotron.cast.Caster
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.AndroidPatchFiles
 import io.github.cssho.kledotron.patch.LastState
@@ -36,6 +37,7 @@ class KledotronApp : Application() {
     private val worker = Executors.newSingleThreadExecutor()
     val samples by lazy { SampleStore(assets, File(filesDir, "samples"), worker) }
     val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder) }
+    val caster by lazy { Caster(this, settings, worker) }
     val patchHolder by lazy {
         val sourceIds = sources.all.map { it.id }
         PatchHolder(

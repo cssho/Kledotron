@@ -29,6 +29,9 @@ class Settings(private val preferences: SharedPreferences) {
     var unusedSources: Set<String> = preferences.getStringSet(UNUSED_SOURCES, null).orEmpty().toSet()
         private set
 
+    /** Cast で送る音を圧縮するか。実機で比べて、どちらかに決めたら消す。 */
+    val castsCompressed get() = preferences.getBoolean("cast_compressed", false)
+
     fun setSourceUsed(id: String, isUsed: Boolean) {
         unusedSources = if (isUsed) unusedSources - id else unusedSources + id
         preferences.edit { putStringSet(UNUSED_SOURCES, unusedSources) }

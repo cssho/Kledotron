@@ -196,9 +196,39 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeSam
         let Some((nanos, frames)) = output::take_samples(&mut samples) else {
             return Ok(0);
         };
-        let pcm = samples.map(|sample| (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16);
-        stereo.set_region(env, 0, &pcm[..frames * 2])?;
+        stereo.set_region(env, 0, &to_pcm(&samples)[..frames * 2])?;
         time.set_region(env, 0, &[nanos as i64])?;
+        Ok(frames as jint)
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+fn to_pcm(samples: &[f32; MAX_BLOCK * 2]) -> [i16; MAX_BLOCK * 2] {
+    samples.map(|sample| (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setCasting<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    is_casting: jboolean,
+) {
+    output::set_casting(is_casting);
+}
+
+/// Cast の機器へ送る次のひとまとまりを 16 ビットの左右交互で書き、フレーム数を返す。なければ 0。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeCastSamples<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    stereo: JShortArray<'local>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let mut samples = [0.0; MAX_BLOCK * 2];
+        let Some((_, frames)) = output::take_cast_samples(&mut samples) else {
+            return Ok(0);
+        };
+        stereo.set_region(env, 0, &to_pcm(&samples)[..frames * 2])?;
         Ok(frames as jint)
     })
     .resolve::<LogErrorAndDefault>()

@@ -67,6 +67,7 @@ fun DetailScreen(
         RhythmEditor(holder, songStep)
         PlaybackSection(settings.continuesAway, playback::setContinuesAway)
         MidiSection(midi)
+        CastSection()
     }
     var part by rememberSaveable { mutableStateOf(DetailPart.SONG) }
     Column(modifier, Arrangement.spacedBy(16.dp)) {

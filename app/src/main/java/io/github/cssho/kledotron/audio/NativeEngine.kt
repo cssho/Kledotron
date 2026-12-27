@@ -81,6 +81,12 @@ object NativeEngine {
     /** 前回読んでから、読むのが間に合わずに捨てたフレームの数。 */
     external fun takeLostSamples(): Int
 
+    /** Cast で送る間だけ、鳴らした音を [takeCastSamples] で読めるようにためておく。 */
+    external fun setCasting(isCasting: Boolean)
+
+    /** [takeSamples] と同じ形で、Cast の機器へ送る音を書く。1 つのスレッドだけから呼ぶ。 */
+    external fun takeCastSamples(stereo: ShortArray): Int
+
     /** 今の出力の、1 秒あたりのフレーム数。まだ開いていなければ 0。 */
     external fun sampleRate(): Int
 

@@ -27,6 +27,8 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.mediarouter)
+    implementation(libs.play.services.cast)
     testImplementation(libs.junit)
     // 単体テストでは Android の org.json が空の実装なので、本物を使う。
     testImplementation(libs.json)

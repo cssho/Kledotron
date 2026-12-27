@@ -1,6 +1,9 @@
 //! 演奏の本体。出力先が切れても捨てずに、開き直すまでの間も続きを作る。
 
-use crate::output::{CONTROLS, IS_RECORDING, NOTES, SAMPLES, SENDS_NOTES, SHOWS_NOTES, SHOW_NOTES};
+use crate::output::{
+    CAST_SAMPLES, CONTROLS, IS_CASTING, IS_RECORDING, NOTES, SAMPLES, SENDS_NOTES, SHOWS_NOTES,
+    SHOW_NOTES,
+};
 use engine_core::{bar_message, Engine, PlaybackClock, RELEASE_ALL};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
@@ -80,6 +83,9 @@ impl Player {
         }
         if IS_RECORDING.load(Ordering::Relaxed) {
             SAMPLES.push(start, self.sample_rate, output);
+        }
+        if IS_CASTING.load(Ordering::Relaxed) {
+            CAST_SAMPLES.push(start, self.sample_rate, output);
         }
         self.is_first = false;
     }

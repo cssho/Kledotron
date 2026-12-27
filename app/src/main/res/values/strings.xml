@@ -133,6 +133,11 @@
     <string name="playback_title">再生</string>
     <string name="playback_away">画面を離れても続ける</string>
     <string name="playback_away_hint">ホームに戻っても、画面を消しても鳴り続けます。通知から止められます。</string>
+    <string name="cast_title">テレビやスピーカーで聴く(試作)</string>
+    <string name="cast_searching">同じ WiFi の Cast 機器を探しています。</string>
+    <string name="cast_unavailable">この端末では、Cast を使えません。</string>
+    <string name="cast_delay">BGM 用です。操作した音が届くまで、時間がかかります。</string>
+    <string name="cast_failed">つなげませんでした。WiFi を確かめて、もう一度選んでください。</string>
     <string name="midi_title">MIDI の送り先</string>
     <string name="midi_no_device">USB で MIDI 機器をつなぐと、ここに出ます。</string>
     <string name="midi_failed">つなげませんでした。切ってから入れ直してください。</string>
