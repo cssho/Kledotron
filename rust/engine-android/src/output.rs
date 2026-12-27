@@ -64,6 +64,8 @@ pub(crate) static IS_RECORDING: AtomicBool = AtomicBool::new(false);
 /// Cast の機器へ送る音。録音と同時に使えるように、列を分ける。
 pub(crate) static CAST_SAMPLES: SampleRing = SampleRing::new();
 pub(crate) static IS_CASTING: AtomicBool = AtomicBool::new(false);
+/// 端末からは音を出さない。録音と Cast には、そのまま届く。
+pub(crate) static IS_MUTED: AtomicBool = AtomicBool::new(false);
 static SAMPLE_RATE: AtomicU32 = AtomicU32::new(0);
 
 static COMMANDS: OnceLock<Sender<Command>> = OnceLock::new();
@@ -134,6 +136,10 @@ pub fn take_lost_samples() -> u32 {
 
 pub fn set_casting(is_casting: bool) {
     IS_CASTING.store(is_casting, Ordering::Relaxed);
+}
+
+pub fn set_muted(is_muted: bool) {
+    IS_MUTED.store(is_muted, Ordering::Relaxed);
 }
 
 /// [`take_samples`] と同じ形で、Cast の機器へ送る音を返す。

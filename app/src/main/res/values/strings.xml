@@ -146,7 +146,9 @@
     <string name="cast_look_hint">Looks for Cast devices on the same Wi-Fi. While in use, the Google Cast library sends usage data to Google.</string>
     <string name="cast_searching">Looking for Cast devices on the same Wi-Fi.</string>
     <string name="cast_unavailable">Cast is not available on this device.</string>
-    <string name="cast_delay">For background listening. Changes you make take a while to be heard.</string>
+    <string name="cast_delay">This device is silent while connected. Changes you make are heard after a short delay.</string>
+    <string name="cast_playing_on">Playing on %1$s</string>
+    <string name="cast_volume">Volume</string>
     <string name="cast_failed">Could not connect. Check the Wi-Fi and choose the device again.</string>
     <string name="midi_title">MIDI output</string>
     <string name="midi_no_device">Connect a MIDI device by USB and it appears here.</string>

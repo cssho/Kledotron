@@ -4,6 +4,7 @@ import android.graphics.Color.TRANSPARENT
 import android.media.AudioManager
 import android.os.Bundle
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
     private val midi get() = (application as KledotronApp).midi
     private val sound get() = (application as KledotronApp).sound
     private val playback get() = (application as KledotronApp).playback
+    private val caster get() = (application as KledotronApp).caster
     private val studio get() = (application as KledotronApp).studio
     private val samples get() = (application as KledotronApp).samples
     private val patchHolder get() = (application as KledotronApp).patchHolder
@@ -64,6 +66,18 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** Android 12 には、機器の音量をボタンで変えられない端末があるので、開いている間は自分で渡す。 */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> 1
+            KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+            else -> 0
+        }
+        if (direction == 0 || !caster.isOn) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) caster.stepVolume(direction)
+        return true
     }
 
     override fun onStart() {

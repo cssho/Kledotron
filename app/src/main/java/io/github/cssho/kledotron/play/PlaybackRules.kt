@@ -48,9 +48,13 @@ class PlaybackRules(private val continuesAway: () -> Boolean) {
         isInterrupted = false
     }
 
-    /** ほかのアプリが音楽などを鳴らし始めた。そのアプリへ MIDI を送っているかもしれない間は、続ける。 */
-    fun yieldToOther(sendsToApp: Boolean) {
-        if (sendsToApp) isInterrupted = false else stop()
+    /**
+     * ほかのアプリが音楽などを鳴らし始めた。
+     *
+     * @param plays 続けるか。そのアプリへ MIDI を送っているかもしれない間と、別の機器で鳴らしている間。
+     */
+    fun yieldToOther(plays: Boolean) {
+        if (plays) isInterrupted = false else stop()
     }
 
     /** イヤホンが外れた。見ていない間に、急にスピーカーから鳴らさない。 */

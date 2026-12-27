@@ -39,7 +39,7 @@ class KledotronApp : Application() {
     }
     val sound by lazy { SoundRecording(this) }
     val midi by lazy { MidiOutput(this, settings) }
-    val playback by lazy { Playback(this, settings, sources, midi, sound) }
+    val playback by lazy { Playback(this, settings, sources, midi, sound, caster) }
     private val worker = Executors.newSingleThreadExecutor()
     val samples by lazy { SampleStore(assets, File(filesDir, "samples"), worker) }
     val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder) }

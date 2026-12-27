@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.EngineStatus
 import io.github.cssho.kledotron.audio.NativeEngine
+import io.github.cssho.kledotron.cast.Caster
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.show.Recording
@@ -31,7 +32,12 @@ class Playback(
     private val sources: SourceRegistry,
     private val midi: MidiOutput,
     private val sound: SoundRecording,
+    private val caster: Caster,
 ) {
+    init {
+        caster.onStopped = ::stop
+    }
+
     private val rules = PlaybackRules(settings::continuesAway)
     private val focus = AudioFocus(context, ::focusChanged)
     private val main = Handler(Looper.getMainLooper())
@@ -69,6 +75,8 @@ class Playback(
                 return
             }
             isServing = false
+            // この後はアプリごと片付けられることがあるので、機器を放したままにしない。
+            if (!rules.isVisible) caster.disconnect()
             service?.finish()
             service = null
         }
@@ -110,6 +118,8 @@ class Playback(
     }
 
     fun losePhones() {
+        // 端末からは鳴っていないので、イヤホンは関係ない。
+        if (caster.isOn) return
         rules.losePhones()
         apply()
     }
@@ -137,7 +147,7 @@ class Playback(
         when (change) {
             AudioFocus.Change.INTERRUPTED -> rules.interrupt()
             AudioFocus.Change.RETURNED -> rules.endInterruption()
-            AudioFocus.Change.LOST -> rules.yieldToOther(midi.isUsedByApp)
+            AudioFocus.Change.LOST -> rules.yieldToOther(midi.isUsedByApp || caster.isOn)
         }
         apply()
     }
@@ -175,6 +185,7 @@ class Playback(
             midi.stop()
         }
         isSounding = plays
+        caster.follow(plays)
         isReading = reads
         serve()
     }

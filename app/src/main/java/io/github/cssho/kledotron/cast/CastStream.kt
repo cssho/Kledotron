@@ -9,6 +9,9 @@ import kotlin.concurrent.thread
 
 /** 圧縮しない。AAC では、鳴るまでの遅れが 2 倍近くになった(Nest Hub Max で 3.7 秒と 7 秒)。 */
 const val CONTENT_TYPE = "audio/wav"
+/** 最初にまとめて渡す無音の長さ。機器がためる分を先に埋めて、鳴り始めてすぐ途切れるのを防ぐ。 */
+private const val LEAD_SECONDS = 2.0
+private const val FRAME_BYTES = 4
 private const val IDLE_SLEEP_MILLIS = 5L
 /** 演奏が止まっても配信が切れないように、これだけ途切れたら無音で埋める。 */
 private const val SILENCE_AFTER_NANOS = 300_000_000L
@@ -16,7 +19,7 @@ private const val NANOS_PER_SECOND = 1_000_000_000L
 
 /** エンジンが鳴らした音を、[StreamServer] で配り続ける。 */
 class CastStream(address: InetAddress, private val rate: Int) : Closeable {
-    private val server = StreamServer(address, CONTENT_TYPE, "wav", wavOpening(rate))
+    private val server = StreamServer(address, CONTENT_TYPE, "wav", wavOpening(rate) + ByteArray((LEAD_SECONDS * rate).toInt() * FRAME_BYTES))
     val url get() = server.url
     val listenerCount get() = server.listenerCount
 
@@ -25,7 +28,7 @@ class CastStream(address: InetAddress, private val rate: Int) : Closeable {
 
     /** 最初に受け取り始めた時から、送った長さ。テレビ側の位置との差が、遅れになる。 */
     @Volatile
-    var sentSeconds = 0.0
+    var sentSeconds = LEAD_SECONDS
         private set
 
     private val worker = thread(name = "cast-stream") {

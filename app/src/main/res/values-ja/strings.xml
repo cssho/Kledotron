@@ -142,7 +142,9 @@
     <string name="cast_look_hint">同じ WiFi の Cast 機器を探します。使うと、Google の Cast ライブラリが利用状況を Google へ送ります。</string>
     <string name="cast_searching">同じ WiFi の Cast 機器を探しています。</string>
     <string name="cast_unavailable">この端末では、Cast を使えません。</string>
-    <string name="cast_delay">BGM 用です。操作した音が届くまで、時間がかかります。</string>
+    <string name="cast_delay">つないでいる間、この端末からは音が出ません。操作した音は、少し遅れて届きます。</string>
+    <string name="cast_playing_on">「%1$s」で再生中</string>
+    <string name="cast_volume">音量</string>
     <string name="cast_failed">つなげませんでした。WiFi を確かめて、もう一度選んでください。</string>
     <string name="midi_title">MIDI の送り先</string>
     <string name="midi_no_device">USB で MIDI 機器をつなぐと、ここに出ます。</string>

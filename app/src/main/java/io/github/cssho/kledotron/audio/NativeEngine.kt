@@ -84,6 +84,9 @@ object NativeEngine {
     /** Cast で送る間だけ、鳴らした音を [takeCastSamples] で読めるようにためておく。 */
     external fun setCasting(isCasting: Boolean)
 
+    /** 端末からだけ、音を出さない。録音と Cast には、そのまま届く。 */
+    external fun setMuted(isMuted: Boolean)
+
     /** [takeSamples] と同じ形で、Cast の機器へ送る音を書く。1 つのスレッドだけから呼ぶ。 */
     external fun takeCastSamples(stereo: ShortArray): Int
 

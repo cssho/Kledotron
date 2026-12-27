@@ -7,24 +7,34 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.mediarouter.media.MediaRouter
+import com.google.android.gms.cast.Cast
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
+import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
+import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import io.github.cssho.kledotron.audio.NativeEngine
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.Executor
+import kotlin.math.roundToInt
 
 private const val DEFAULT_RATE = 48_000
 private const val REPORT_MILLIS = 5_000L
+
+/** 音量ボタンで動かす刻み。 */
+const val VOLUME_STEPS = 20
+
+fun volumeStep(volume: Float) = (volume * VOLUME_STEPS).roundToInt()
 
 data class CastDevice(val id: String, val name: String, val isOn: Boolean)
 
@@ -36,8 +46,27 @@ class Caster(private val context: Context, private val worker: Executor) {
     var hasFailed by mutableStateOf(false)
         private set
 
+    /** つないでいる機器の名前。つないでいなければ null。 */
+    var deviceName by mutableStateOf<String?>(null)
+        private set
+    val isOn get() = deviceName != null
+
+    /** つないでいる機器の音量(0〜1)。 */
+    var volume by mutableFloatStateOf(0f)
+        private set
+
+    /** 機器の側で止められた時と、つながりが切れた時に呼ばれる。 */
+    var onStopped: () -> Unit = {}
+
+    private var isSounding = false
+    /** 音が端末から機器へ移ったか。移るまでは、端末で鳴らし続ける。 */
+    private var hasMoved = false
+    private var session: CastSession? = null
+    private var client: RemoteMediaClient? = null
     private var cast: CastContext? = null
     private var stream: CastStream? = null
+    /** 今の [stream] を、機器が鳴らし始めたか。 */
+    private var hasPlayed = false
     private var isLooking = false
     private val main = Handler(Looper.getMainLooper())
     private val router by lazy { MediaRouter.getInstance(context) }
@@ -51,21 +80,38 @@ class Caster(private val context: Context, private val worker: Executor) {
     }
 
     private val sessions = object : SessionManagerListener<CastSession> {
-        override fun onSessionStarted(session: CastSession, sessionId: String) = load(session)
+        override fun onSessionStarted(session: CastSession, sessionId: String) = connect(session)
         override fun onSessionStartFailed(session: CastSession, error: Int) = fail("session failed: $error")
-        override fun onSessionEnded(session: CastSession, error: Int) = closeStream()
+        override fun onSessionEnded(session: CastSession, error: Int) = release()
         override fun onSessionStarting(session: CastSession) = Unit
         override fun onSessionEnding(session: CastSession) = Unit
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = Unit
         override fun onSessionResumeFailed(session: CastSession, error: Int) = Unit
-        override fun onSessionSuspended(session: CastSession, reason: Int) = Unit
+        override fun onSessionSuspended(session: CastSession, reason: Int) = disconnect()
+    }
+
+    private val volumes = object : Cast.Listener() {
+        override fun onVolumeChanged() = readVolume()
+    }
+
+    private val playerChanges = object : RemoteMediaClient.Callback() {
+        override fun onStatusUpdated() {
+            val state = client?.playerState ?: return
+            if (stream == null) return
+            if (state == MediaStatus.PLAYER_STATE_PLAYING) {
+                hasPlayed = true
+                move()
+            } else if (hasPlayed && (state == MediaStatus.PLAYER_STATE_PAUSED || state == MediaStatus.PLAYER_STATE_IDLE)) {
+                // 機器の画面や声で止められた。生の音なので、続きからは鳴らせない。
+                onStopped()
+            }
+        }
     }
 
     private val report = object : Runnable {
         override fun run() {
             val stream = stream ?: return
-            val client = cast?.sessionManager?.currentCastSession?.remoteMediaClient
             val position = (client?.approximateStreamPosition ?: 0L) / 1000.0
             Log.i(
                 "Kledotron",
@@ -116,8 +162,84 @@ class Caster(private val context: Context, private val worker: Executor) {
         if (isOn) {
             router.routes.firstOrNull { it.id == id }?.select()
         } else {
-            cast?.sessionManager?.endCurrentSession(true)
+            disconnect()
         }
+    }
+
+    fun disconnect() {
+        cast?.sessionManager?.endCurrentSession(true)
+    }
+
+    /** 演奏の開始と停止を、機器に伝える。 */
+    fun follow(sounds: Boolean) {
+        if (isSounding == sounds) return
+        isSounding = sounds
+        if (!isOn) {
+            // 切れて止まった後は、次に鳴らす時に、端末の音へ戻す。
+            if (sounds) NativeEngine.setMuted(false)
+            return
+        }
+        if (sounds) {
+            move()
+            load()
+        } else {
+            closeStream()
+            client?.stop()
+        }
+    }
+
+    /** 音量ボタンの 1 回分だけ動かす。 */
+    fun stepVolume(direction: Int) = changeVolume(volumeStep(volume) + direction)
+
+    fun changeVolume(step: Int) = changeVolume(step.toFloat() / VOLUME_STEPS)
+
+    fun changeVolume(wanted: Float) {
+        val volume = wanted.coerceIn(0f, 1f)
+        try {
+            session?.volume = volume.toDouble()
+            this.volume = volume
+        } catch (error: IOException) {
+            Log.w("Kledotron", "cast volume failed", error)
+        } catch (error: IllegalStateException) {
+            Log.w("Kledotron", "cast volume failed", error)
+        }
+    }
+
+    private fun readVolume() {
+        volume = try {
+            session?.volume?.toFloat() ?: return
+        } catch (_: IllegalStateException) {
+            return
+        }
+    }
+
+    private fun connect(started: CastSession) {
+        session = started
+        client = started.remoteMediaClient?.also { it.registerCallback(playerChanges) }
+        started.addCastListener(volumes)
+        deviceName = started.castDevice?.friendlyName.orEmpty()
+        readVolume()
+        if (isSounding) load() else move()
+    }
+
+    /** 端末の音を消し、機器だけで鳴らす。 */
+    private fun move() {
+        hasMoved = true
+        NativeEngine.setMuted(true)
+    }
+
+    private fun release() {
+        closeStream()
+        client?.unregisterCallback(playerChanges)
+        session?.removeCastListener(volumes)
+        client = null
+        session = null
+        deviceName = null
+        // 急に端末から鳴り出さないように、演奏ごと止める。まだ端末で鳴っていたなら、そのまま続ける。
+        if (hasMoved && isSounding) onStopped()
+        hasMoved = false
+        if (!isSounding) return
+        NativeEngine.setMuted(false)
     }
 
     private fun listen(cast: CastContext) {
@@ -135,9 +257,9 @@ class Caster(private val context: Context, private val worker: Executor) {
             .mapTo(devices) { CastDevice(it.id, it.name, it.isSelected) }
     }
 
-    private fun load(session: CastSession) {
+    private fun load() {
         closeStream()
-        val client = session.remoteMediaClient ?: return fail("no media client")
+        val client = client ?: return fail("no media client")
         val address = localAddress() ?: return fail("no local network")
         val opened = try {
             CastStream(address, NativeEngine.sampleRate().takeIf { it > 0 } ?: DEFAULT_RATE)
@@ -154,7 +276,8 @@ class Caster(private val context: Context, private val worker: Executor) {
             .build()
         client.load(MediaLoadRequestData.Builder().setMediaInfo(media).setAutoplay(true).build())
             .setResultCallback { result ->
-                if (!result.status.isSuccess) fail("load failed: ${result.status.statusCode}")
+                // 待っている間に止めたり鳴らし直したりした分は、失敗ではない。
+                if (!result.status.isSuccess && stream === opened) fail("load failed: ${result.status.statusCode}")
             }
         main.postDelayed(report, REPORT_MILLIS)
     }
@@ -162,14 +285,15 @@ class Caster(private val context: Context, private val worker: Executor) {
     private fun fail(reason: String) {
         Log.w("Kledotron", "cast: $reason")
         hasFailed = true
-        cast?.sessionManager?.endCurrentSession(true)
         closeStream()
+        disconnect()
     }
 
     private fun closeStream() {
         main.removeCallbacks(report)
         stream?.close()
         stream = null
+        hasPlayed = false
     }
 
     /** 端末の、WiFi か有線でのアドレス。VPN や携帯回線の側では、機器から届かない。 */

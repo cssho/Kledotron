@@ -65,9 +65,9 @@ class PlaybackRulesTest {
 
     @Test
     fun otherMusicStopsUnlessItMayBeOurMidiTarget() {
-        rules.yieldToOther(sendsToApp = true)
+        rules.yieldToOther(plays = true)
         assertTrue(rules.plays)
-        rules.yieldToOther(sendsToApp = false)
+        rules.yieldToOther(plays = false)
         assertFalse(rules.plays || rules.wantsSound)
     }
 

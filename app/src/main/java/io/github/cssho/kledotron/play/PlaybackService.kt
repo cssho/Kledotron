@@ -13,8 +13,10 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.IBinder
@@ -24,6 +26,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import io.github.cssho.kledotron.KledotronApp
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.cast.VOLUME_STEPS
+import io.github.cssho.kledotron.cast.volumeStep
 import io.github.cssho.kledotron.patch.localPatchName
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -40,9 +44,11 @@ class PlaybackService : Service() {
     private val patches get() = (application as KledotronApp).patchHolder
     private val title get() = patches.localPatchName(getString(R.string.language))
     private val sources get() = (application as KledotronApp).sources
+    private val caster get() = (application as KledotronApp).caster
     private val scope = MainScope()
     private var isForeground = false
     private lateinit var session: MediaSession
+    private var remote: VolumeProvider? = null
     private lateinit var wakeLock: PowerManager.WakeLock
 
     private val phones = object : BroadcastReceiver() {
@@ -73,7 +79,27 @@ class PlaybackService : Service() {
         )
         update()
         playback.onServiceStarted(this)
-        scope.launch { snapshotFlow { patches.patch.name to sources.isListening }.collect { update() } }
+        scope.launch { snapshotFlow { Triple(patches.patch.name, sources.isListening, caster.deviceName) }.collect { update() } }
+        scope.launch { snapshotFlow { caster.isOn }.collect(::routeVolume) }
+        scope.launch { snapshotFlow { caster.volume }.collect { remote?.currentVolume = volumeStep(it) } }
+    }
+
+    /** つないでいる間は、音量ボタンで機器の音量を変える。 */
+    private fun routeVolume(isRemote: Boolean) {
+        val provider = if (isRemote) CastVolume() else null
+        remote = provider
+        if (provider != null) {
+            session.setPlaybackToRemote(provider)
+        } else {
+            session.setPlaybackToLocal(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+        }
+    }
+
+    private inner class CastVolume :
+        VolumeProvider(VOLUME_CONTROL_ABSOLUTE, VOLUME_STEPS, volumeStep(caster.volume)) {
+        override fun onSetVolumeTo(volume: Int) = caster.changeVolume(volume)
+
+        override fun onAdjustVolume(direction: Int) = caster.stepVolume(direction)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -157,7 +183,7 @@ class PlaybackService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(getString(R.string.app_name))
+            .setContentText(caster.deviceName?.let { getString(R.string.cast_playing_on, it) } ?: getString(R.string.app_name))
             .setContentIntent(
                 PendingIntent.getActivity(
                     this,

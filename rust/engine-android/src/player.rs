@@ -1,8 +1,8 @@
 //! 演奏の本体。出力先が切れても捨てずに、開き直すまでの間も続きを作る。
 
 use crate::output::{
-    CAST_SAMPLES, CONTROLS, IS_CASTING, IS_RECORDING, NOTES, SAMPLES, SENDS_NOTES, SHOWS_NOTES,
-    SHOW_NOTES,
+    CAST_SAMPLES, CONTROLS, IS_CASTING, IS_MUTED, IS_RECORDING, NOTES, SAMPLES, SENDS_NOTES,
+    SHOWS_NOTES, SHOW_NOTES,
 };
 use engine_core::{bar_message, Engine, PlaybackClock, RELEASE_ALL};
 use std::ptr;
@@ -17,6 +17,8 @@ const NANOS_PER_SECOND: u64 = 1_000_000_000;
 const LEAD_NANOS: u64 = 30_000_000;
 /// 受け渡しの間に過ぎる分として、余分に作っておく長さ。余れば、受け取った側が待つ。
 const HANDOVER_NANOS: u64 = 80_000_000;
+/// 端末の音を消す、戻す時に、雑音にならないようにかける長さ(秒)。
+const MUTE_SECONDS: f32 = 0.05;
 const BRIDGE_FRAMES: usize = 256;
 const BRIDGE_INTERVAL: Duration = Duration::from_millis(3);
 /// 続きの時刻がこれより先なら、時計が信用できないとみなして待たない。
@@ -30,6 +32,8 @@ pub struct Player {
     pub sample_rate: u32,
     did_show: bool,
     is_first: bool,
+    /// 端末から出す音の大きさ。消す時と戻す時に、なめらかに動く。
+    level: f32,
     /// 作り終えた音の終わりが、耳に届く時刻。
     end_nanos: u64,
     /// 出力先がなくなっても時刻が分かるように、最後に音を求められた時を覚えておく。
@@ -44,6 +48,11 @@ impl Player {
             sample_rate,
             did_show: false,
             is_first: true,
+            level: if IS_MUTED.load(Ordering::Relaxed) {
+                0.0
+            } else {
+                1.0
+            },
             end_nanos: 0,
             called_at: (Instant::now(), 0),
         }
@@ -87,7 +96,25 @@ impl Player {
         if IS_CASTING.load(Ordering::Relaxed) {
             CAST_SAMPLES.push(start, self.sample_rate, output);
         }
+        self.mute(output);
         self.is_first = false;
+    }
+
+    /// 録音や Cast に渡した後の、端末から出る音だけを小さくする。
+    fn mute(&mut self, output: &mut [f32]) {
+        let target = if IS_MUTED.load(Ordering::Relaxed) {
+            0.0
+        } else {
+            1.0
+        };
+        if self.level == 1.0 && target == 1.0 {
+            return;
+        }
+        let step = 1.0 / (MUTE_SECONDS * self.sample_rate as f32);
+        for frame in output.chunks_mut(CHANNELS) {
+            self.level += (target - self.level).clamp(-step, step);
+            frame.iter_mut().for_each(|sample| *sample *= self.level);
+        }
     }
 
     pub fn mark_call(&mut self, now: u64) {

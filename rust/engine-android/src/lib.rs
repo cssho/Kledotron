@@ -216,6 +216,15 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setCast
     output::set_casting(is_casting);
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setMuted<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    is_muted: jboolean,
+) {
+    output::set_muted(is_muted);
+}
+
 /// Cast の機器へ送る次のひとまとまりを 16 ビットの左右交互で書き、フレーム数を返す。なければ 0。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeCastSamples<'local>(
