@@ -38,6 +38,13 @@ enum class Melody(val id: String) {
     MIYAKO("miyako"),
 }
 
+/** 流し続けた時に、時間とともに変わる大きさ。[id] は JSON での名前。 */
+enum class Variation(val id: String) {
+    OFF("off"),
+    SLIGHT("slight"),
+    WIDE("wide"),
+}
+
 /** スケールに関係なく選べるコードの種類。[id] は JSON での名前。 */
 enum class Quality(val id: String, val intervals: List<Int>) {
     MAJOR("maj", listOf(0, 4, 7)),
@@ -118,6 +125,7 @@ data class Theory(
     val root: Int,
     val scale: ScaleType,
     val melody: Melody,
+    val variation: Variation,
     val chords: List<ChordStep>,
     val rows: Map<Track, List<Step>>,
 ) {
@@ -160,6 +168,9 @@ data class Theory(
         if (melody != before.melody) {
             if (melody == Melody.SAFE) json.remove("melody") else json.put("melody", melody.id)
         }
+        if (variation != before.variation) {
+            if (variation == Variation.OFF) json.remove("variation") else json.put("variation", variation.id)
+        }
         if (chords != before.chords) json.put("chords", JSONArray(chords.map { it.toJson() }))
         for ((track, row) in rows) {
             if (row == before.row(track)) continue
@@ -185,6 +196,7 @@ data class Theory(
                 root = ROOT_IDS.indexOf(json.optString("root", "A")).coerceAtLeast(0),
                 scale = json.optString("mode").let { id -> ScaleType.entries.find { it.id == id } } ?: ScaleType.AEOLIAN,
                 melody = Melody.entries.find { it.id == json.optString("melody") } ?: Melody.SAFE,
+                variation = Variation.entries.find { it.id == json.optString("variation") } ?: Variation.OFF,
                 chords = if (chords == null) {
                     listOf(ChordStep(degree = 1))
                 } else {

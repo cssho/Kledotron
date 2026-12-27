@@ -14,6 +14,7 @@ use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
 use crate::reverb::Reverb;
+use crate::variation::{lap_beats, Variation};
 use crate::{Controls, Destination, ModMatrix, Part, Patch};
 
 const STEPS_PER_BEAT: u64 = 4;
@@ -69,6 +70,11 @@ const TEMPO_SMOOTHING_SECONDS: f32 = 0.4;
 /// くり返す録音を途中でやめた時に、センサーの効きが戻る長さ。
 const SHARE_SECONDS: f32 = 0.2;
 
+/// 楽器の出入りが、いっぱいまで動く長さ。録画の頭の前の 1 小節で戻し終える。
+const SECTION_SECONDS: f32 = 1.2;
+/// これより長く伸びるキックは低音を兼ねるので、キーと一緒に動かす。
+const TUNED_KICK_SECONDS: f32 = 0.4;
+
 /// 最初の音の立ち上がりを鈍らせないように、鳴り始めは短くする。
 const FADE_IN_SECONDS: f32 = 0.01;
 /// 音がぶつ切りに聞こえないように、停止は余韻を残して消す。
@@ -91,6 +97,12 @@ pub struct Engine {
     is_chord_edited: bool,
     /// 鳴らし直さないと聞こえないパッドの音色が変わり、まだ鳴らし直していない。
     is_pad_edited: bool,
+    /// 今のひと回りの、パッチからの違い。
+    variation: Variation,
+    /// 時間変化を始めたのが、何回り目か。
+    varies_from: Option<u64>,
+    /// 楽器の出入りで変調へ足している量。`variation` の値へ滑らかに近づく。
+    section: [f32; Destination::ALL.len()],
     /// 今のパッチが始まったステップ。
     song_start: u64,
     last_arp_index: i32,
@@ -125,7 +137,7 @@ impl Engine {
     /// 停止した状態で作る。
     pub fn new(sample_rate: f32) -> Self {
         let patch = Patch::default();
-        let (key, chord) = harmony_at(&patch, 0);
+        let (key, chord) = harmony_at(&patch, &Variation::NONE, 0);
         Self {
             clock: Clock::new(sample_rate, patch.tempo),
             patch,
@@ -138,6 +150,9 @@ impl Engine {
             chord,
             is_chord_edited: false,
             is_pad_edited: false,
+            variation: Variation::NONE,
+            varies_from: None,
+            section: [0.0; Destination::ALL.len()],
             song_start: 0,
             last_arp_index: 0,
             share: 1.0,
@@ -215,11 +230,13 @@ impl Engine {
             self.notes.release_all();
         }
         self.follow_loop(controls.current_loop(), output.len() / channels.max(1));
-        let targets = Targets::read(
+        self.follow_section(output.len() / channels.max(1));
+        let mut targets = Targets::read(
             controls,
             self.share,
             self.current_loop.map_or(0, |l| l.kept),
         );
+        targets.add(&self.section);
         if self.fade == 0.0 {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
             if let Some(patch) = self.next_patch.take() {
@@ -263,6 +280,37 @@ impl Engine {
         self.share += (target - self.share).clamp(-most, most);
         if (self.share - target).abs() < 1e-6 {
             self.share = target;
+        }
+    }
+
+    fn follow_section(&mut self, frames: usize) {
+        let most = frames as f32 / (SECTION_SECONDS * self.sample_rate);
+        for (now, target) in self.section.iter_mut().zip(self.variation.offsets) {
+            *now += (target - *now).clamp(-most, most);
+        }
+    }
+
+    /// 拍ごとに、時間変化を進める。変わるのはひと回りの頭だけで、戻す時はすぐに戻す。
+    fn vary(&mut self, position: u64) {
+        let beat = position / STEPS_PER_BEAT;
+        if self.patch.variation == 0 {
+            self.varies_from = None;
+        }
+        // くり返す録音は、パッチのとおりに録る。
+        if self.patch.variation == 0 || self.current_loop.is_some() {
+            if self.variation != Variation::NONE {
+                self.variation = Variation::NONE;
+                let before = self.chord;
+                (self.key, self.chord) = harmony_at(&self.patch, &self.variation, beat);
+                self.is_chord_edited |= self.chord != before;
+            }
+            return;
+        }
+        let length = lap_beats(&self.patch);
+        let lap = beat / length;
+        let from = *self.varies_from.get_or_insert(lap);
+        if beat.is_multiple_of(length) {
+            self.variation = Variation::plan(&self.patch, lap, lap.saturating_sub(from));
         }
     }
 
@@ -429,11 +477,18 @@ impl Engine {
         }
         // 音色は `follow_timbre` が動かしている途中なので、そのまま続ける。
         let timbre = self.patch.timbre();
+        if patch.chords != self.patch.chords || patch.mode != self.patch.mode {
+            self.variation.forget_swaps();
+        }
         self.patch = patch;
         self.patch.set_timbre(&timbre);
         self.clock.set_swing(patch.swing, self.song_start);
         let before = self.chord;
-        (self.key, self.chord) = harmony_at(&patch, (step - self.song_start) / STEPS_PER_BEAT);
+        (self.key, self.chord) = harmony_at(
+            &patch,
+            &self.variation,
+            (step - self.song_start) / STEPS_PER_BEAT,
+        );
         self.is_chord_edited |= self.chord != before;
     }
 
@@ -442,6 +497,8 @@ impl Engine {
         self.is_pad_edited = false;
         self.timbre = patch.timbre();
         self.patch = patch;
+        self.variation = Variation::NONE;
+        self.varies_from = None;
         self.song_start = step;
         self.clock.set_swing(self.patch.swing, step);
         self.clock
@@ -458,6 +515,7 @@ impl Engine {
         let position = step - self.song_start;
         self.repeat_loop_end(position);
         if position.is_multiple_of(STEPS_PER_BEAT) {
+            self.vary(position);
             self.play_pad(position, targets);
         }
         self.play_arpeggio(position, targets);
@@ -486,10 +544,11 @@ impl Engine {
             return;
         }
         let sound = &self.patch.bass_sound;
-        let (chord, _) = self.patch.chord_at(position / STEPS_PER_BEAT);
+        let beat = position / STEPS_PER_BEAT;
+        let (chord, _) = self.variation.chord_at(&self.patch, beat);
         let note = self
             .key
-            .bass_note(chord, sound.register as i32, written.degree)
+            .bass_note(&chord, sound.register as i32, written.degree)
             + written.shift;
         let velocity = if is_rest { BASS_FILL.1 } else { 1.0 };
         let slides = written.kind == BassStep::SLIDE;
@@ -503,7 +562,7 @@ impl Engine {
         let beat = position / STEPS_PER_BEAT;
         let is_new = position.is_multiple_of(STEPS_PER_BEAT) && self.patch.chord_at(beat).1 == 0;
         if is_new {
-            (self.key, self.chord) = harmony_at(&self.patch, beat);
+            (self.key, self.chord) = harmony_at(&self.patch, &self.variation, beat);
             if chance < -density * MAX_DROP_PROBABILITY {
                 self.pad.rest();
                 self.notes.rest_pad();
@@ -567,6 +626,10 @@ impl Engine {
 
     fn play_drums(&mut self, position: u64, targets: &Targets) {
         let density = targets.get(Destination::DrumDensity);
+        let mut sound = self.patch.drum_sound;
+        if self.variation.transpose != 0 && sound.kick_decay >= TUNED_KICK_SECONDS {
+            sound.kick_tone *= (self.variation.transpose as f32 / 12.0).exp2();
+        }
         for drum in 0..self.patch.drums.len() {
             let index = (position % u64::from(self.patch.drum_len[drum])) as usize;
             // 後から足した楽器は、前からある曲の乱数の列を進めない。
@@ -587,17 +650,17 @@ impl Engine {
                 (is_used && fits && chance < density * probability).then_some(velocity)
             };
             if let Some(velocity) = hit {
-                self.percussion.hit(drum, velocity, &self.patch.drum_sound);
+                self.percussion.hit(drum, velocity, &sound);
                 self.notes.drum(drum, velocity);
             }
         }
     }
 }
 
-fn harmony_at(patch: &Patch, beat: u64) -> (Key, Chord) {
-    let key = Key::new(patch.root, patch.mode as usize, patch.melody);
-    let (step, _) = patch.chord_at(beat);
-    (key, key.chord_for(step))
+fn harmony_at(patch: &Patch, variation: &Variation, beat: u64) -> (Key, Chord) {
+    let key = variation.key(patch);
+    let (step, _) = variation.chord_at(patch, beat);
+    (key, key.chord_for(&step))
 }
 
 /// ブロックごとの音量、明るさ、送り量。どれも滑らかに変わる。
@@ -799,6 +862,15 @@ impl Targets {
             modulation: Destination::ALL.map(|d| matrix.faded(d, share, kept)),
             pad_voices: balance_voices(fade_voices(controls.pad_voices(), share)),
             solo: controls.solo(),
+        }
+    }
+
+    /// 0 の所は、値を 1 ビットも変えない。
+    fn add(&mut self, offsets: &[f32; Destination::ALL.len()]) {
+        for (value, offset) in self.modulation.iter_mut().zip(offsets) {
+            if *offset != 0.0 {
+                *value = (*value + offset).clamp(-1.0, 1.0);
+            }
         }
     }
 

@@ -80,6 +80,10 @@
     <string name="key_scale">スケール</string>
     <string name="key_tempo">テンポ</string>
     <string name="key_melody">メロディの音</string>
+    <string name="key_variation">時間変化</string>
+    <string name="variation_off">なし</string>
+    <string name="variation_slight">少し</string>
+    <string name="variation_wide">大きく</string>
     <string name="melody_safe">合いやすい 5 音</string>
     <string name="melody_scale">スケール全部</string>
     <string name="melody_miyako">都節(和風の 5 音)</string>

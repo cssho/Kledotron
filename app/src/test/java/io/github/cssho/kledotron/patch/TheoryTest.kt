@@ -8,13 +8,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private fun theoryOf(root: Int, scale: ScaleType) =
-    Theory(100f, 0f, root, scale, Melody.SAFE, listOf(ChordStep(1)), Track.entries.associateWith { List(16) { REST } })
+    Theory(100f, 0f, root, scale, Melody.SAFE, Variation.OFF, listOf(ChordStep(1)), Track.entries.associateWith { List(16) { REST } })
 
 private fun rowOf(text: String) = text.map { it.toString() }
 
 class TheoryTest {
     private val presets = PatchLibrary.PRESETS.map {
         JSONObject(File("src/main/assets/presets/$it.json").readText()).getJSONObject("sound").toString()
+    }
+
+    @Test
+    fun variationIsLeftOutOfThePatchWhileItIsOff() {
+        val theory = Theory.from("{}")
+        assertEquals(Variation.OFF, theory.variation)
+        val slight = theory.copy(variation = Variation.SLIGHT).applyTo("{}")
+        assertEquals(Variation.SLIGHT, Theory.from(slight).variation)
+        assertEquals("{}", Theory.from(slight).copy(variation = Variation.OFF).applyTo(slight))
     }
 
     @Test
@@ -46,6 +55,7 @@ class TheoryTest {
                 root = 6,
                 scale = ScaleType.HARMONIC_MINOR,
                 melody = Melody.SCALE,
+                variation = Variation.WIDE,
                 chords = listOf(ChordStep(2, 5, 3), ChordStep(5, 4, 1, -1, Quality.HALF_DIMINISHED)),
                 rows = mapOf(
                     Track.ARPEGGIO to listOf("0", REST, "3+", "-2", "2b"),
@@ -65,7 +75,7 @@ class TheoryTest {
                 assertEquals(before.getJSONObject(key).toString(), after.getJSONObject(key).toString())
             }
             // 元に戻せば、中身も元と同じになる。
-            assertEquals(sound, Theory.from(sound).applyTo(written))
+            assertEquals(sorted(before), sorted(JSONObject(Theory.from(sound).applyTo(written))))
         }
     }
 
@@ -152,4 +162,11 @@ class TheoryTest {
         // そろうまでが長すぎる時は、進行だけに合わせる。
         assertEquals(32, song.with(Track.HAT, List(31) { "x" }).loopSteps)
     }
+
+    /** 項目の並び順によらずに比べるための形。 */
+    private fun sorted(json: JSONObject): String =
+        json.keys().asSequence().sorted().joinToString(",", "{", "}") { key ->
+            val value = json.get(key)
+            "$key:" + if (value is JSONObject) sorted(value) else value.toString()
+        }
 }

@@ -80,6 +80,10 @@ impl Key {
         }
     }
 
+    pub fn allows_clash(&self) -> bool {
+        self.allows_clash
+    }
+
     /// スケールの `degree` 番目(0 始まり)から、1 つおきに `tones` 個重ねたコード。
     pub fn chord(&self, degree: i32, tones: usize) -> Chord {
         let mut classes = [0; MAX_CHORD_TONES];
@@ -164,6 +168,20 @@ pub struct Chord {
 impl Chord {
     pub fn contains(&self, note: i32) -> bool {
         self.classes[..self.len].contains(&note.rem_euclid(12))
+    }
+
+    pub fn root(&self) -> i32 {
+        self.classes[0]
+    }
+
+    /// `other` にもある音の数。
+    pub fn shared_with(&self, other: &Self) -> usize {
+        let own = &self.classes[..self.len];
+        own.iter().filter(|class| other.contains(**class)).count()
+    }
+
+    pub fn is_diminished(&self) -> bool {
+        (self.classes[2] - self.classes[0]).rem_euclid(12) == 6
     }
 
     fn clashes_with(&self, note: i32) -> bool {

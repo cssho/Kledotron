@@ -28,6 +28,7 @@ import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.SWINGS
 import io.github.cssho.kledotron.patch.ScaleType
 import io.github.cssho.kledotron.patch.TEMPOS
+import io.github.cssho.kledotron.patch.Variation
 import io.github.cssho.kledotron.patch.rootName
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.source.SourceRegistry
@@ -151,6 +152,14 @@ private fun KeyEditor(holder: PatchHolder) {
                 { melody -> holder.editTheory { it.copy(melody = melody) } },
                 Modifier.weight(1f),
             )
+            Picker(
+                stringResource(R.string.key_variation),
+                theory.variation,
+                Variation.entries,
+                { stringResource(it.label) },
+                { variation -> holder.editTheory { it.copy(variation = variation) } },
+                Modifier.weight(1f),
+            )
         }
     }
 }
@@ -174,4 +183,12 @@ private val Melody.label
         Melody.SAFE -> R.string.melody_safe
         Melody.SCALE -> R.string.melody_scale
         Melody.MIYAKO -> R.string.melody_miyako
+    }
+
+@get:StringRes
+private val Variation.label
+    get() = when (this) {
+        Variation.OFF -> R.string.variation_off
+        Variation.SLIGHT -> R.string.variation_slight
+        Variation.WIDE -> R.string.variation_wide
     }

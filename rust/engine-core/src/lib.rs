@@ -21,6 +21,7 @@ mod rain;
 mod reverb;
 mod sample_ring;
 mod string;
+mod variation;
 mod voice;
 
 pub use controls::{Controls, Part};

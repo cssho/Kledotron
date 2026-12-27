@@ -1,6 +1,7 @@
 //! 1 曲分の音の設定。JSON から読み、音声側へは固定長の数値の並びとして渡す。
 
 use crate::harmony::{MODE_NAMES, QUALITY_NAMES};
+use crate::variation::VARIATION_NAMES;
 use bytemuck::{Pod, Zeroable};
 use serde::Deserialize;
 
@@ -23,6 +24,8 @@ pub struct Patch {
     pub mode: u32,
     /// メロディの経過音に使う音。0 なら安全な 5 音、1 ならスケールの全部、2 なら都節音階。
     pub melody: u32,
+    /// 時間とともに変わる大きさ。[`VARIATION_NAMES`] の番号で、0 なら変えない。
+    pub variation: u32,
     pub chord_count: u32,
     pub chords: [ChordStep; MAX_CHORDS],
     pub arp_len: u32,
@@ -347,6 +350,7 @@ struct SoundJson {
     root: String,
     mode: String,
     melody: String,
+    variation: String,
     chords: Vec<ChordJson>,
     patterns: PatternsJson,
     pad: PadSound,
@@ -405,6 +409,7 @@ impl Default for SoundJson {
             root: "A".into(),
             mode: "aeolian".into(),
             melody: MELODY_NAMES[0].into(),
+            variation: VARIATION_NAMES[0].into(),
             chords: vec![ChordJson {
                 degree: 1,
                 tones: 3,
@@ -434,6 +439,7 @@ impl SoundJson {
         patch.root = position(&NOTE_NAMES, &self.root)? as i32;
         patch.mode = position(&MODE_NAMES, &self.mode)? as u32;
         patch.melody = position(&MELODY_NAMES, &self.melody)? as u32;
+        patch.variation = position(&VARIATION_NAMES, &self.variation)? as u32;
 
         if !(1..=MAX_CHORDS).contains(&self.chords.len()) {
             return Err(format!("{} chords", self.chords.len()));
@@ -613,6 +619,7 @@ mod tests {
             r#"{"chords":[{"degree":1,"tones":3,"bars":1,"shift":2}]}"#,
             r#"{"chords":[{"degree":1,"tones":3,"bars":1,"quality":"m9"}]}"#,
             r#"{"melody":"all"}"#,
+            r#"{"variation":"huge"}"#,
             r#"{"patterns":{"kick":"................................."}}"#,
             r#"{"patterns":{"arp":"a . . . . . . . . . . . . . . ."}}"#,
         ] {
