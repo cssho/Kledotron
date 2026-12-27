@@ -16,6 +16,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.view.Display
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.audio.NativeEngine
 import kotlin.math.ln
 
 private const val TICK_MILLIS = 20L
@@ -61,6 +62,32 @@ class SourceRegistry(
         context.getSystemService(LocationManager::class.java),
         ::passWifiLevels,
     )
+
+    private val microphone = Microphone(context)
+
+    /** 大きさ、明るさの順。 */
+    val microphones = listOf(
+        MicrophoneSource(
+            "mic_level",
+            R.string.source_mic_level,
+            Normalizer(minSpan = 24f, shrinkSeconds = 20f, slewSeconds = 0.02f, bounds = -90f..0f, restsAtLow = true),
+            microphone,
+            read = NativeEngine::heardLevel,
+        ),
+        // 音がやむと、しばらくして真ん中に落ち着く。
+        MicrophoneSource(
+            "mic_tone",
+            R.string.source_mic_tone,
+            Normalizer(minSpan = 3f, shrinkSeconds = 8f, slewSeconds = 0.05f, bounds = 6f..14f),
+            microphone,
+            restsAtCenter = true,
+            whileUnknown = 10f,
+            read = NativeEngine::heardTone,
+        ),
+    )
+
+    /** マイクの音で演奏が動いているか。画面のスナップショットとして読める。 */
+    val isListening get() = microphones.any { it.isUsed && it.availability == Availability.ACTIVE }
 
     private val loads = listOf(
         load("cpu", R.string.source_cpu, minSpan = 0.2f, read = CpuFrequencyReader()),
@@ -109,7 +136,7 @@ class SourceRegistry(
             context.getSystemService(ConnectivityManager::class.java),
         ),
         wifiScan,
-    ) + loads + PollingSource(
+    ) + microphones + loads + PollingSource(
         "load",
         R.string.source_load,
         Normalizer(minSpan = 0.3f, shrinkSeconds = 300f, slewSeconds = 0.5f, bounds = 0f..1f),
@@ -122,7 +149,11 @@ class SourceRegistry(
     val switchable: List<Source> = metered - setOf(touchX, touchY)
 
     /** 画面に出すソース。 */
-    val shown get() = metered.filter { it.isUsed }
+    val shown
+        get() = metered.filter { source ->
+            // 許可は 1 度で済むので、求める場所も 1 つにする。
+            source.isUsed && !(source === microphones[1] && source.availability == Availability.NEEDS_PERMISSION)
+        }
 
     init {
         for (source in switchable) source.isUsed = source.id !in unusedIds

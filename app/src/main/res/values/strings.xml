@@ -181,9 +181,15 @@
     <string name="source_enable">有効にする</string>
     <string name="xy_pad">XY パッド</string>
 
+    <string name="source_mic_level">まわりの音</string>
+    <string name="source_mic_tone">音の明るさ</string>
+    <string name="mic_explain_title">まわりの音を使う</string>
+    <string name="mic_explain">まわりの音の大きさと明るさで、演奏が変わります。声、拍手、口笛のほか、この端末から出ている演奏にも反応します。Android では、マイクの許可が必要です。\n\n画面を離れて演奏を続けている間も、聞き続けます。やめる時は、詳細の「センサー」で切れます。</string>
+    <string name="mic_denied_title">まわりの音は使えません</string>
+    <string name="mic_denied">マイクが許可されていません。ほかのソースはそのまま使えます。使う場合は、設定で許可してください。</string>
     <string name="wifi_scan_explain_title">周辺 WiFi を使う</string>
     <string name="wifi_scan_explain">まわりにある WiFi の数と電波の強さで、その場所の和音を作ります。Android では、WiFi を探すために「正確な位置情報」の許可が必要です。\n\n位置やネットワーク名は、保存も送信もしません。</string>
-    <string name="wifi_scan_continue">次へ</string>
+    <string name="permission_continue">次へ</string>
     <string name="wifi_scan_denied_title">周辺 WiFi は使えません</string>
     <string name="wifi_scan_denied">「正確な位置情報」が許可されていません。ほかのソースはそのまま使えます。使う場合は、設定で許可してください。</string>
     <string name="open_settings">設定を開く</string>
@@ -207,6 +213,8 @@
     <string name="sensor_not_yet">まだ反応なし</string>
     <string name="hint_tilt_side">左右に傾ける</string>
     <string name="hint_tilt_forward">前後に傾ける</string>
+    <string name="hint_mic_level">手をたたくか、声を出す</string>
+    <string name="hint_mic_tone">高い口笛と、低い声を出す</string>
     <string name="hint_shake">端末を振る</string>
     <string name="hint_spin">端末をひねるように回す</string>
     <string name="hint_light">画面の上側を手で覆う</string>

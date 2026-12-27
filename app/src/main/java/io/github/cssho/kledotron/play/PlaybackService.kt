@@ -10,7 +10,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo
+import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
 import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.media.MediaMetadata
@@ -36,7 +37,9 @@ private const val ACTION_DISMISS = "dismiss"
 class PlaybackService : Service() {
     private val playback get() = (application as KledotronApp).playback
     private val patches get() = (application as KledotronApp).patchHolder
+    private val sources get() = (application as KledotronApp).sources
     private val scope = MainScope()
+    private var isForeground = false
     private lateinit var session: MediaSession
     private lateinit var wakeLock: PowerManager.WakeLock
 
@@ -68,7 +71,7 @@ class PlaybackService : Service() {
         )
         update()
         playback.onServiceStarted(this)
-        scope.launch { snapshotFlow { patches.patch.name }.collect { update() } }
+        scope.launch { snapshotFlow { patches.patch.name to sources.isListening }.collect { update() } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -86,11 +89,23 @@ class PlaybackService : Service() {
     fun update() {
         refresh()
         try {
-            startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            startForeground(NOTIFICATION, notification(), types())
+            isForeground = true
+        } catch (error: SecurityException) {
+            // 画面を離れた後は、マイクを足せない。すでに出ているものは、そのまま続く。
+            Log.w("Kledotron", "playback service could not use the microphone", error)
+            if (!isForeground) startForeground(NOTIFICATION, notification(), FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } catch (error: IllegalStateException) {
             // 始まる前に、画面を離れた。
             Log.w("Kledotron", "playback service could not come to the foreground", error)
         }
+    }
+
+    /** 画面を離れても、演奏と一緒にマイクを聞き続ける。 */
+    private fun types() = if (sources.isListening) {
+        FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or FOREGROUND_SERVICE_TYPE_MICROPHONE
+    } else {
+        FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
     }
 
     fun finish() {

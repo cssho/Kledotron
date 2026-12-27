@@ -57,6 +57,15 @@ object NativeEngine {
      */
     external fun setLoop(start: Int, length: Int, keptSources: Int)
 
+    /** マイクを聞き始める、またはやめる。マイクの許可がある時だけ呼ぶ。 */
+    external fun listen(listens: Boolean)
+
+    /** マイクの音の大きさ(dB)。聞いていない間は NaN。 */
+    external fun heardLevel(): Float
+
+    /** マイクの音の明るさ(Hz の対数、底は 2)。聞いていない間と、まだ音がない間は NaN。 */
+    external fun heardTone(): Float
+
     /** 録音する間だけ、鳴らした音を [takeSamples] で読めるようにためておく。 */
     external fun setRecording(isRecording: Boolean)
 
@@ -80,7 +89,7 @@ object NativeEngine {
     /** 前回読んでからの音の途切れと負荷。負荷は、音を作るのに使える時間に対する割合。 */
     fun takeReport(): String {
         val load = takeLoad()
-        return "xrunCount=${xrunCount()} averageLoad=${load shr 16}% peakLoad=${load and 0xFFFF}%"
+        return "xrunCount=${xrunCount()} averageLoad=${load shr 16}% peakLoad=${load and 0xFFFF}% heard=${heardLevel()}dB"
     }
 
     /**

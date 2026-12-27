@@ -35,7 +35,7 @@ fun SensorSection(
     settings: Settings,
     frame: LongState,
     isWide: Boolean,
-    onEnableWifiScan: () -> Unit,
+    onEnable: (Source) -> Unit,
 ) {
     DisposableEffect(sources) {
         sources.startCheck()
@@ -44,7 +44,7 @@ fun SensorSection(
     EditorSection(stringResource(R.string.sensor_title)) {
         Text(stringResource(R.string.sensor_about), color = QuietText, style = MaterialTheme.typography.bodySmall)
         EvenRows(sources.switchable, if (isWide) 2 else 1) { _, source ->
-            SensorRow(source, frame, onEnableWifiScan, Modifier.weight(1f)) { isUsed ->
+            SensorRow(source, frame, { onEnable(source) }, Modifier.weight(1f)) { isUsed ->
                 settings.setSourceUsed(source.id, isUsed)
                 sources.setUsed(source, isUsed)
             }
@@ -110,5 +110,7 @@ private fun hintOf(id: String) = when (id) {
     "magnetic" -> R.string.hint_magnetic
     "wifi_signal" -> R.string.hint_wifi_signal
     "traffic" -> R.string.hint_traffic
+    "mic_level" -> R.string.hint_mic_level
+    "mic_tone" -> R.string.hint_mic_tone
     else -> R.string.hint_wait
 }

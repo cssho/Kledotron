@@ -1,6 +1,7 @@
 //! Android 向けの音声出力と JNI。音楽ロジックは engine-core に置く。
 #![cfg(target_os = "android")]
 
+mod input;
 mod log;
 mod output;
 mod player;
@@ -322,4 +323,30 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setAmou
             .matrix
             .set_amount(source, destination, amount);
     }
+}
+
+/// マイクを聞き始める、またはやめる。RECORD_AUDIO の許可がある時だけ呼ぶ。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_listen<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    listens: jboolean,
+) {
+    input::listen(listens);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_heardLevel<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jfloat {
+    input::heard()[0]
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_heardTone<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jfloat {
+    input::heard()[1]
 }

@@ -21,35 +21,58 @@ import io.github.cssho.kledotron.R
 
 private enum class Step { NONE, EXPLAIN, DENIED }
 
+/** 許可が要るソースごとの、求める許可と説明。 */
+enum class PermissionRequest(
+    /** 先頭の許可があれば使える。 */
+    val permissions: List<String>,
+    @param:StringRes val explainTitle: Int,
+    @param:StringRes val explain: Int,
+    @param:StringRes val deniedTitle: Int,
+    @param:StringRes val denied: Int,
+) {
+    // Android 12 以降は、正確な位置とおおよその位置を一緒に求める必要がある。
+    WIFI_SCAN(
+        listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+        R.string.wifi_scan_explain_title,
+        R.string.wifi_scan_explain,
+        R.string.wifi_scan_denied_title,
+        R.string.wifi_scan_denied,
+    ),
+    MICROPHONE(
+        listOf(Manifest.permission.RECORD_AUDIO),
+        R.string.mic_explain_title,
+        R.string.mic_explain,
+        R.string.mic_denied_title,
+        R.string.mic_denied,
+    ),
+}
+
 /**
- * 周辺 WiFi を有効にする流れ。理由を説明してから位置情報の許可を求める。
+ * ソースを有効にする流れ。理由を説明してから許可を求める。
  *
  * @return 流れを始める関数。
  */
 @Composable
-fun rememberWifiScanPermissionFlow(onGranted: () -> Unit): () -> Unit {
+fun rememberPermissionFlow(request: PermissionRequest, onGranted: () -> Unit): () -> Unit {
     var step by rememberSaveable { mutableStateOf(Step.NONE) }
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) { granted ->
-        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) onGranted() else step = Step.DENIED
+        if (granted[request.permissions.first()] == true) onGranted() else step = Step.DENIED
     }
 
     when (step) {
         Step.NONE -> Unit
         Step.EXPLAIN -> PermissionDialog(
-            title = R.string.wifi_scan_explain_title,
-            message = R.string.wifi_scan_explain,
-            confirm = R.string.wifi_scan_continue,
+            title = request.explainTitle,
+            message = request.explain,
+            confirm = R.string.permission_continue,
             onDismiss = { step = Step.NONE },
         ) {
-            // Android 12 以降は、正確な位置とおおよその位置を一緒に求める必要がある。
-            launcher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-            )
+            launcher.launch(request.permissions.toTypedArray())
         }
         Step.DENIED -> PermissionDialog(
-            title = R.string.wifi_scan_denied_title,
-            message = R.string.wifi_scan_denied,
+            title = request.deniedTitle,
+            message = request.denied,
             confirm = R.string.open_settings,
             onDismiss = { step = Step.NONE },
         ) {

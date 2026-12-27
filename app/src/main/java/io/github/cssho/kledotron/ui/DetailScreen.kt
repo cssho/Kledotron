@@ -31,6 +31,7 @@ import io.github.cssho.kledotron.patch.TEMPOS
 import io.github.cssho.kledotron.patch.Variation
 import io.github.cssho.kledotron.patch.rootName
 import io.github.cssho.kledotron.play.Playback
+import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
 
@@ -44,7 +45,7 @@ fun DetailScreen(
     playback: Playback,
     frame: LongState,
     isWide: Boolean,
-    onEnableWifiScan: () -> Unit,
+    onEnable: (Source) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isPlaying = playback.isPlaying
@@ -73,7 +74,7 @@ fun DetailScreen(
             DetailPart.SONG -> Song(isWide, harmony, rhythm, rest)
             DetailPart.TIMBRE -> ScrollingColumn(rest) { TimbreEditor(holder, isWide) }
             DetailPart.SENSORS -> ScrollingColumn(rest) {
-                SensorSection(sources, settings, frame, isWide, onEnableWifiScan)
+                SensorSection(sources, settings, frame, isWide, onEnable)
             }
         }
     }

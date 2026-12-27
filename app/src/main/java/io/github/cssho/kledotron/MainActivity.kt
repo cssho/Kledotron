@@ -15,7 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.ui.KledotronTheme
 import io.github.cssho.kledotron.ui.MainScreen
-import io.github.cssho.kledotron.ui.rememberWifiScanPermissionFlow
+import io.github.cssho.kledotron.ui.PermissionRequest
+import io.github.cssho.kledotron.ui.rememberPermissionFlow
 
 private const val KEY_WANTS_SOUND = "wantsSound"
 
@@ -42,6 +43,10 @@ class MainActivity : ComponentActivity() {
                 if (keepsScreen) window.addFlags(FLAG_KEEP_SCREEN_ON) else window.clearFlags(FLAG_KEEP_SCREEN_ON)
             }
             KledotronTheme {
+                val enableWifiScan = rememberPermissionFlow(PermissionRequest.WIFI_SCAN) { sources.restart(sources.wifiScan) }
+                val enableMicrophone = rememberPermissionFlow(PermissionRequest.MICROPHONE) {
+                    sources.microphones.forEach(sources::restart)
+                }
                 MainScreen(
                     playback = playback,
                     sources = sources,
@@ -50,7 +55,7 @@ class MainActivity : ComponentActivity() {
                     midi = midi,
                     sound = sound,
                     onShowing = { isShowing = it },
-                    onEnableWifiScan = rememberWifiScanPermissionFlow { sources.restart(sources.wifiScan) },
+                    onEnable = { if (it in sources.microphones) enableMicrophone() else enableWifiScan() },
                 )
             }
         }

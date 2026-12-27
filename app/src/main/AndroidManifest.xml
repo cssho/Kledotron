@@ -15,6 +15,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- まわりの音で演奏を動かす。マイクのソースを有効にした時だけ求める。 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- 権限から自動で「必須」とみなされ、非対応の端末に配布されなくなるのを防ぐ。 -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -42,7 +47,7 @@
         <service
             android:name=".play.PlaybackService"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="mediaPlayback|microphone" />
 
         <!-- ほかのアプリから MIDI 機器として見えるようにする。つなげるのは Android の MIDI の仕組みだけ。 -->
         <service

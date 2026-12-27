@@ -61,6 +61,7 @@ import io.github.cssho.kledotron.show.RecordingMessage
 import io.github.cssho.kledotron.show.Review
 import io.github.cssho.kledotron.show.ShowScreen
 import io.github.cssho.kledotron.show.SoundButton
+import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -99,7 +100,7 @@ fun MainScreen(
     midi: MidiOutput,
     sound: SoundRecording,
     onShowing: (Boolean) -> Unit,
-    onEnableWifiScan: () -> Unit,
+    onEnable: (Source) -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.PLAY) }
     var isShowing by rememberSaveable { mutableStateOf(false) }
@@ -150,7 +151,7 @@ fun MainScreen(
             when (page) {
                 Page.PLAY -> {
                     val signals = @Composable { signalsModifier: Modifier ->
-                        Signals(sources, patchHolder, isPlaying, frame, animationFrame, onEnableWifiScan, signalsModifier)
+                        Signals(sources, patchHolder, isPlaying, frame, animationFrame, onEnable, signalsModifier)
                     }
                     if (isWide) {
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -190,7 +191,7 @@ fun MainScreen(
                     playback,
                     frame,
                     isWide,
-                    onEnableWifiScan,
+                    onEnable,
                     Modifier.weight(1f),
                 )
             }
@@ -264,7 +265,7 @@ private fun Signals(
     isPlaying: Boolean,
     frame: LongState,
     animationFrame: LongState,
-    onEnableWifiScan: () -> Unit,
+    onEnable: (Source) -> Unit,
     modifier: Modifier,
 ) {
     val anchors = remember { Anchors() }
@@ -273,7 +274,7 @@ private fun Signals(
         PlayLines(anchors, sources, holder, isPlaying, frame, animationFrame, Modifier.matchParentSize())
         Column {
             MacroKnobs(sources.macros, holder, anchors)
-            Meters(sources, frame, anchors, onEnableWifiScan, Modifier.weight(1f, fill = false))
+            Meters(sources, frame, anchors, onEnable, Modifier.weight(1f, fill = false))
             Spacer(Modifier.height(BusHeight))
             Ports(sources, holder, isPlaying, frame, anchors)
         }
@@ -324,7 +325,7 @@ private fun Meters(
     sources: SourceRegistry,
     frame: LongState,
     anchors: Anchors,
-    onEnableWifiScan: () -> Unit,
+    onEnable: (Source) -> Unit,
     modifier: Modifier,
 ) {
     // 右の余白は、一番右の列のラインを通すため。
@@ -337,7 +338,7 @@ private fun Meters(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 14.dp), Arrangement.spacedBy(6.dp)) {
             for (row in sources.shown.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (source in row) SourceMeter(source, frame, diameter, anchors, onEnableWifiScan, Modifier.weight(1f))
+                    for (source in row) SourceMeter(source, frame, diameter, anchors, { onEnable(source) }, Modifier.weight(1f))
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
