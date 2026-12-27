@@ -1,0 +1,30 @@
+package io.github.cssho.kledotron.patch
+
+/**
+ * 内蔵の曲、つまみ、サンプルの英語名。
+ *
+ * パッチには日本語の名前だけを入れ、見せる時に置き換える。表にない名前は、使う人が付けたものなので変えない。
+ */
+val ENGLISH_NAMES = mapOf(
+    "ネオン" to "Neon", "きらめき" to "Sparkle", "にぎやかさ" to "Bustle", "奥行き" to "Depth",
+    "夜明け" to "Dawn", "光" to "Light", "ささやき" to "Whisper",
+    "雨の部屋" to "Rain Room", "窓あかり" to "Window Light", "雨足" to "Rainfall", "部屋の広さ" to "Room Size",
+    "回路" to "Circuit", "電圧" to "Voltage", "負荷" to "Load", "反響" to "Echoes",
+    "漂流" to "Drift", "潮位" to "Tide", "ざわめき" to "Murmur", "深さ" to "Depths",
+    "王冠" to "Crown", "玉座" to "Throne", "重さ" to "Weight", "残響" to "Reverb",
+    "停電" to "Blackout", "電流" to "Current", "破片" to "Shards", "暗闇" to "Darkness",
+    "街角" to "Street Corner", "人だかり" to "Crowd", "夜更け" to "Late Night", "反射" to "Reflections",
+    "窓辺" to "Window Seat", "夕暮れ" to "Dusk", "足どり" to "Footsteps", "余韻" to "Afterglow",
+    "行進" to "Procession", "歩み" to "Steps", "広間" to "Hall",
+    "咆哮" to "Roar", "牙" to "Fangs", "群れ" to "Pack", "洞窟" to "Cavern",
+    "石庭" to "Stone Garden", "風" to "Wind", "波紋" to "Ripples", "静けさ" to "Stillness",
+    "潮騒" to "Sea Murmur", "波" to "Waves", "歌声" to "Voices", "沖" to "Offshore", "声" to "Voice",
+)
+
+/** @param language 今の画面の言語。`R.string.language` の値。 */
+fun localName(name: String, language: String): String =
+    if (language == "ja") name else ENGLISH_NAMES[name] ?: name
+
+/** 自分で保存したパッチの名前は、内蔵の曲と同じでも変えない。 */
+fun PatchHolder.localPatchName(language: String): String =
+    if (canOverwrite) patch.name else localName(patch.name, language)

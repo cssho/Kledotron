@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchEntry
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.localName
+import io.github.cssho.kledotron.patch.localPatchName
 
 private const val MAX_NAME_LENGTH = 30
 
@@ -67,7 +69,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(holder.patch.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(holder.localPatchName(stringResource(R.string.language)), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (holder.isModified) {
                 Text(
                     stringResource(R.string.patch_modified),
@@ -98,7 +100,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
         )
         is PickerDialog.SaveAs -> NameDialog(
             title = R.string.patch_save_as,
-            initial = holder.patch.name,
+            initial = holder.localPatchName(stringResource(R.string.language)),
             onDone = { finishSaving(holder.saveAs(it), current.then) },
             onCancel = close,
         )
@@ -124,7 +126,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
             onDismissRequest = close,
             modifier = DialogFrame,
             title = { Text(stringResource(R.string.patch_unsaved_title)) },
-            text = { Text(stringResource(R.string.patch_unsaved, holder.patch.name)) },
+            text = { Text(stringResource(R.string.patch_unsaved, holder.localPatchName(stringResource(R.string.language)))) },
             confirmButton = {
                 DialogButton(R.string.patch_save) {
                     if (holder.canOverwrite) {
@@ -205,7 +207,7 @@ private fun PatchName(entry: PatchEntry, currentId: String?, modifier: Modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            entry.name,
+            if (entry.isPreset) localName(entry.name, stringResource(R.string.language)) else entry.name,
             color = if (entry.id == currentId) UserColor else Color.White,
             style = MaterialTheme.typography.bodyLarge,
         )

@@ -8,6 +8,7 @@ import androidx.core.content.edit
 
 private const val OUTSIDE_CHORDS = "outside_chords"
 private const val CONTINUES_AWAY = "continues_away"
+private const val HEARS_ROOM = "hears_room"
 private const val MIDI_DESTINATIONS = "midi_destinations"
 private const val UNUSED_SOURCES = "unused_sources"
 
@@ -31,6 +32,16 @@ class Settings(private val preferences: SharedPreferences) {
 
     /** Cast で送る音を圧縮するか。実機で比べて、どちらかに決めたら消す。 */
     val castsCompressed get() = preferences.getBoolean("cast_compressed", false)
+
+    /** 「まわりの音」を有効にしたか。ソース用のスレッドからも読む。 */
+    @Volatile
+    var hearsRoom = preferences.getBoolean(HEARS_ROOM, false)
+        private set
+
+    fun hearRoom() {
+        hearsRoom = true
+        preferences.edit { putBoolean(HEARS_ROOM, true) }
+    }
 
     fun setSourceUsed(id: String, isUsed: Boolean) {
         unusedSources = if (isUsed) unusedSources - id else unusedSources + id

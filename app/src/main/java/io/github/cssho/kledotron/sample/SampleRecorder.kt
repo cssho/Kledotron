@@ -6,7 +6,6 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import java.io.IOException
 import kotlin.concurrent.thread
-import kotlin.math.abs
 
 private const val RATE = 48_000
 private const val BLOCK = 960
@@ -16,8 +15,8 @@ private const val QUIET_MILLIS = 600L
 
 /** マイクから 1 回録る。[onStep] と [onDone] は、録音用のスレッドから呼ぶ。 */
 class SampleRecorder(
-    /** 録った長さ(秒)と、今の大きさ(0〜1)。 */
-    private val onStep: (seconds: Float, level: Float) -> Unit,
+    /** 録った長さ(秒)。 */
+    private val onStep: (seconds: Float) -> Unit,
     /** 録れなければ null。 */
     private val onDone: (Pcm?) -> Unit,
 ) {
@@ -63,10 +62,8 @@ class SampleRecorder(
         while (!isStopped && length < samples.size) {
             val count = recorder.read(samples, length, minOf(BLOCK, samples.size - length))
             if (count <= 0) throw IOException("microphone error $count")
-            var most = 0
-            for (i in length until length + count) most = maxOf(most, abs(samples[i].toInt()))
             length += count
-            onStep(length / RATE.toFloat(), most / 32_768f)
+            onStep(length / RATE.toFloat())
         }
         return Pcm(samples.copyOf(length), RATE)
     }

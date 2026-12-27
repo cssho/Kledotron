@@ -77,8 +77,19 @@ class Caster(private val context: Context, private val settings: Settings, priva
         }
     }
 
+    /** 機器を探したか。ライブラリは利用状況を Google へ送るので、使う人が選ぶまで動かさない。 */
+    var hasAsked by mutableStateOf(false)
+        private set
+
+    /** 機器を探し始める。 */
+    fun ask() {
+        hasAsked = true
+        look()
+    }
+
     /** 機器の一覧が見えている間だけ探す。電池を使うので、見えなくなったらやめる。 */
     fun look() {
+        if (!hasAsked) return
         isLooking = true
         val ready = cast
         if (ready != null) return listen(ready)

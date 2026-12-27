@@ -55,6 +55,7 @@ import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.TimbreItem
+import io.github.cssho.kledotron.patch.localPatchName
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.coroutines.coroutineContext
@@ -96,7 +97,7 @@ fun ShowScreen(
     HideSystemBars()
 
     val appName = stringResource(R.string.app_name)
-    val name = holder.patch.name
+    val name = holder.localPatchName(stringResource(R.string.language))
     LaunchedEffect(name, hasCaption) { renderer.setCaption(if (hasCaption) captionImage(appName, name) else null) }
     LaunchedEffect(picture) { renderer.picture = picture }
     val color = holder.patch.color

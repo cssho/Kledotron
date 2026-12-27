@@ -47,8 +47,6 @@ class SampleStudio(
         private set
     var recordedSeconds by mutableFloatStateOf(0f)
         private set
-    var level by mutableFloatStateOf(0f)
-        private set
 
     /** うまくいかなかった理由。 */
     @get:StringRes
@@ -66,14 +64,10 @@ class SampleStudio(
         if (stage != Stage.Idle) return
         begin(Stage.Recording)
         recordedSeconds = 0f
-        level = 0f
         quiet()
         lateinit var own: SampleRecorder
         own = SampleRecorder(
-            onStep = { seconds, now ->
-                recordedSeconds = seconds
-                level = now
-            },
+            onStep = { recordedSeconds = it },
             onDone = { pcm ->
                 main.post {
                     // やめた録音の後から届いた分は捨てる。

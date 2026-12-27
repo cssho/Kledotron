@@ -46,7 +46,10 @@ class MainActivity : ComponentActivity() {
             }
             KledotronTheme {
                 val enableWifiScan = rememberPermissionFlow(PermissionRequest.WIFI_SCAN) { sources.restart(sources.wifiScan) }
-                val enableMicrophone = rememberPermissionFlow(PermissionRequest.MICROPHONE, sources::restartMicrophone)
+                val enableMicrophone = rememberPermissionFlow(PermissionRequest.MICROPHONE) {
+                    settings.hearRoom()
+                    sources.microphones.forEach(sources::restart)
+                }
                 MainScreen(
                     playback = playback,
                     sources = sources,

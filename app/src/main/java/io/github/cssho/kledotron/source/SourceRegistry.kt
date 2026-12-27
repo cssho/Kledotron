@@ -34,12 +34,14 @@ private const val THERMAL_PERIOD_MILLIS = 10_000L
  * @param onContributions 全ソースの寄与を、[all] の並び順で受け取る。配列は使い回す。
  * @param onWifiLevels 周辺 WiFi の電波の強さを、強い順に受け取る。
  * @param unusedIds 使わないソースの ID。
+ * @param hearsRoom 「まわりの音」を有効にしてあるか。サンプルの録音などで許可をもらっただけでは、聞かない。
  */
 class SourceRegistry(
     context: Context,
     private val onContributions: (FloatArray) -> Unit,
     private val onWifiLevels: (FloatArray) -> Unit,
     unusedIds: Set<String>,
+    private val hearsRoom: () -> Boolean,
 ) {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -74,6 +76,7 @@ class SourceRegistry(
             R.string.source_mic_level,
             Normalizer(minSpan = 24f, shrinkSeconds = 20f, slewSeconds = 0.02f, bounds = -90f..0f, restsAtLow = true),
             microphone,
+            isEnabled = hearsRoom,
             read = NativeEngine::heardLevel,
         ),
         // 音がやむと、しばらくして真ん中に落ち着く。
@@ -84,6 +87,7 @@ class SourceRegistry(
             microphone,
             restsAtCenter = true,
             whileUnknown = 10f,
+            isEnabled = hearsRoom,
             read = NativeEngine::heardTone,
         ),
     )
@@ -218,9 +222,8 @@ class SourceRegistry(
         handler.post { singing.want(isUsed) }
     }
 
-    /** マイクの許可をもらった後に呼ぶ。 */
-    fun restartMicrophone() {
-        microphones.forEach(::restart)
+    /** ボコーダーのために、マイクの許可をもらった後に呼ぶ。 */
+    fun restartVoice() {
         handler.post { if (isStarted) singing.start() }
     }
 

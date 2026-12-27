@@ -20,6 +20,8 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { compose = true }
+    // 端末の設定で、このアプリだけ言語を変えられるようにする(Android 13 以降)。
+    androidResources { generateLocaleConfig = true }
 }
 
 dependencies {

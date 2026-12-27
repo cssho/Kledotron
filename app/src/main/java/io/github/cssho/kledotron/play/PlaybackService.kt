@@ -24,6 +24,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import io.github.cssho.kledotron.KledotronApp
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.patch.localPatchName
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -37,6 +38,7 @@ private const val ACTION_DISMISS = "dismiss"
 class PlaybackService : Service() {
     private val playback get() = (application as KledotronApp).playback
     private val patches get() = (application as KledotronApp).patchHolder
+    private val title get() = patches.localPatchName(getString(R.string.language))
     private val sources get() = (application as KledotronApp).sources
     private val scope = MainScope()
     private var isForeground = false
@@ -128,7 +130,7 @@ class PlaybackService : Service() {
         if (!playback.isSounding && wakeLock.isHeld) wakeLock.release()
         session.setMetadata(
             MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, patches.patch.name)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, getString(R.string.app_name))
                 .build(),
         )
@@ -154,7 +156,7 @@ class PlaybackService : Service() {
         ).build()
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(patches.patch.name)
+            .setContentTitle(title)
             .setContentText(getString(R.string.app_name))
             .setContentIntent(
                 PendingIntent.getActivity(

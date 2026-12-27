@@ -43,7 +43,6 @@ import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.TimbreScale
 import io.github.cssho.kledotron.sample.SampleStore
 import io.github.cssho.kledotron.sample.SampleStudio
-import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import java.math.BigDecimal
 import java.math.MathContext
@@ -60,7 +59,6 @@ fun TimbreEditor(
     samples: SampleStore,
     songStep: State<Int?>,
     isWide: Boolean,
-    onEnable: (Source) -> Unit,
 ) {
     var part by rememberSaveable { mutableStateOf(TimbrePart.PAD) }
     var showsAll by rememberSaveable { mutableStateOf(false) }
@@ -93,7 +91,7 @@ fun TimbreEditor(
     } else {
         Items(holder, basic, columns)
     }
-    if (part == TimbrePart.EFFECTS) VoiceNote(holder, sources, onEnable)
+    if (part == TimbrePart.EFFECTS) VoiceNote(holder, sources)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         ChoiceCell(
             stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more),
@@ -128,11 +126,12 @@ private fun TimbreItem.isUsedIn(holder: PatchHolder): Boolean {
 
 /** ボコーダーを使う時の、マイクの許可と注意。 */
 @Composable
-private fun VoiceNote(holder: PatchHolder, sources: SourceRegistry, onEnable: (Source) -> Unit) {
+private fun VoiceNote(holder: PatchHolder, sources: SourceRegistry) {
     val isUsed by remember(holder) { derivedStateOf { holder.timbre[TimbreItem.VOCODER] > 0f } }
     if (!isUsed) return
+    val enable = rememberPermissionFlow(PermissionRequest.VOCODER, sources::restartVoice)
     if (sources.singing.needsPermission) {
-        TextButton({ onEnable(sources.microphones.first()) }) { Text(stringResource(R.string.vocoder_enable)) }
+        TextButton(enable) { Text(stringResource(R.string.vocoder_enable)) }
     } else {
         Text(stringResource(R.string.vocoder_note), color = QuietText, style = MaterialTheme.typography.bodySmall)
     }

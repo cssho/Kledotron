@@ -47,6 +47,7 @@ import io.github.cssho.kledotron.patch.SampleMode
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.Track
+import io.github.cssho.kledotron.patch.localName
 import io.github.cssho.kledotron.sample.MAX_SAMPLE_SECONDS
 import io.github.cssho.kledotron.sample.SampleStore
 import io.github.cssho.kledotron.sample.SampleStudio
@@ -78,7 +79,8 @@ fun SampleEditor(
             index == slot,
             { onSelect(if (index == 0) TimbrePart.SAMPLE_1 else TimbrePart.SAMPLE_2) },
             Modifier.weight(1f),
-            detail = holder.samples[index]?.label ?: stringResource(R.string.sample_empty),
+            detail = holder.samples[index]?.label?.let { localName(it, stringResource(R.string.language)) }
+                ?: stringResource(R.string.sample_empty),
         )
     }
     Sources(studio, slot, hasSample = sample != null)
@@ -240,7 +242,13 @@ private fun StudioDialog(studio: SampleStudio) {
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LinearProgressIndicator({ studio.level }, Modifier.fillMaxWidth(), UserColor, QuietLine)
+                    LinearProgressIndicator(
+                        { studio.recordedSeconds / MAX_SAMPLE_SECONDS },
+                        Modifier.fillMaxWidth(),
+                        UserColor,
+                        QuietLine,
+                        drawStopIndicator = {},
+                    )
                     Text(stringResource(R.string.sample_recorded_time, seconds(studio.recordedSeconds), MAX_SAMPLE_SECONDS))
                 }
             },

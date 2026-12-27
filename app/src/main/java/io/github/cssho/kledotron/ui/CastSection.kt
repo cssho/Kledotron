@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,11 @@ fun CastSection() {
         onDispose(caster::stopLooking)
     }
     EditorSection(stringResource(R.string.cast_title)) {
+        if (!caster.hasAsked) {
+            OutlinedButton(caster::ask) { Text(stringResource(R.string.cast_look), color = Color.White) }
+            Hint(stringResource(R.string.cast_look_hint))
+            return@EditorSection
+        }
         for (device in caster.devices) {
             Row(
                 Modifier

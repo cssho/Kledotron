@@ -76,6 +76,8 @@ class MicrophoneSource(
     restsAtCenter: Boolean = false,
     /** 静かで値が決まらない間に、代わりに使う値。null なら、値が来ないのは故障とみなす。 */
     private val whileUnknown: Float? = null,
+    /** 使う人が「有効にする」を押したか。許可があるだけでは聞かない。 */
+    private val isEnabled: () -> Boolean,
     private val read: () -> Float,
 ) : Source(id, label, Origin.ENVIRONMENT, normalizer, restsAtCenter) {
     private var handler: Handler? = null
@@ -98,7 +100,7 @@ class MicrophoneSource(
     }
 
     override fun start(handler: Handler) {
-        if (!microphone.open(this)) {
+        if (!isEnabled() || !microphone.open(this)) {
             availability = Availability.NEEDS_PERMISSION
             return
         }

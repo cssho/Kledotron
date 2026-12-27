@@ -29,13 +29,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.patch.localName
 import io.github.cssho.kledotron.source.Availability
 import io.github.cssho.kledotron.source.Source
 import kotlin.math.roundToInt
 
 /** パッチが付けた名前か、決まった名前。 */
 val Source.displayName: String
-    @Composable get() = customName ?: stringResource(label)
+    @Composable get() = customName?.let { localName(it, stringResource(R.string.language)) } ?: stringResource(label)
 
 /** 円弧の長さの刻み。これより小さい変化は見えないので、描き直さない。 */
 private const val METER_STEPS = 200
