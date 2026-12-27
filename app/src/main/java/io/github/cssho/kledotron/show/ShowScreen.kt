@@ -95,8 +95,11 @@ fun ShowScreen(
     val appName = stringResource(R.string.app_name)
     val name = holder.localPatchName(stringResource(R.string.language))
     LaunchedEffect(name, hasCaption) { renderer.setCaption(if (hasCaption) captionImage(appName, name) else null) }
-    // プレイ画面の後ろの絵には、名前を重ねない。
-    DisposableEffect(renderer) { onDispose { renderer.setCaption(null) } }
+    DisposableEffect(renderer) {
+        renderer.reach = 0f..1f
+        // プレイ画面の後ろの絵には、名前を重ねない。
+        onDispose { renderer.setCaption(null) }
+    }
 
     if (recording is Recording.Saved) {
         Review(recording, isPlaying, onToggle, onClose = renderer.recordings::dismiss)
@@ -258,7 +261,8 @@ fun ShowPicture(renderer: ShowRenderer, sources: SourceRegistry, modifier: Modif
             .pointerInput(sources) {
                 fun moveTo(position: Offset) {
                     sources.touchX.moveTo(position.x / size.width)
-                    sources.touchY.moveTo(1f - position.y / size.height)
+                    val reach = renderer.reach
+                    sources.touchY.moveTo((reach.endInclusive - position.y / size.height) / (reach.endInclusive - reach.start))
                 }
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -277,9 +281,9 @@ fun ShowPicture(renderer: ShowRenderer, sources: SourceRegistry, modifier: Modif
     )
 }
 
-/** ショーの間だけ、時計やナビゲーションを隠す。端からなぞると一時的に出る。 */
+/** 絵だけを見せる間、時計やナビゲーションを隠す。端からなぞると一時的に出る。 */
 @Composable
-private fun HideSystemBars() {
+fun HideSystemBars() {
     val window = LocalActivity.current?.window ?: return
     DisposableEffect(window) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)

@@ -56,6 +56,8 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
 
     /** 指が触れているか。 */
     @Volatile var isTouched = false
+    /** なぞれる高さの範囲。絵の上端が 0。操作に隠れる所を除いて、見えている所の端から端までで音を動かす。 */
+    @Volatile var reach = 0f..1f
     /** 流れる動きを見せるか。 */
     @Volatile var isMoving = true
     @Volatile var colors = showColors(rgb = null, root = 0)
@@ -237,7 +239,8 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         stage.tiltSide += (contributionOf("tilt_side") - stage.tiltSide) * tiltEase
         stage.tiltForward += (contributionOf("tilt_forward") - stage.tiltForward) * tiltEase
         stage.touchX = (sources.touchX.position * 2f - 1f) * HALF_WIDTH
-        stage.touchY = sources.touchY.position * 2f - 1f
+        val reach = reach
+        stage.touchY = 1f - 2f * (reach.endInclusive - sources.touchY.position * (reach.endInclusive - reach.start))
         touched = if (isTouched) 1f else (touched - seconds * 1.5f).coerceAtLeast(0f)
         stage.touch = touched * stage.share
     }

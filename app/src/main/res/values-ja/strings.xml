@@ -5,6 +5,9 @@
     <string name="stop">停止</string>
     <string name="audio_error">音声を出力できません。もう一度「再生」を押してください。</string>
 
+    <string name="bpm">%1$d BPM</string>
+    <string name="sources_more">ほか</string>
+    <string name="sources_less">戻す</string>
     <string name="tab_play">プレイ</string>
     <string name="tab_connect">つなぐ</string>
     <string name="tab_detail">詳細</string>
@@ -198,7 +201,6 @@
     <string name="source_unavailable">利用不可</string>
     <string name="source_needs_permission">タップで有効</string>
     <string name="source_enable">有効にする</string>
-    <string name="xy_pad">XY パッド</string>
 
     <string name="source_mic_level">まわりの音</string>
     <string name="source_mic_tone">音の明るさ</string>

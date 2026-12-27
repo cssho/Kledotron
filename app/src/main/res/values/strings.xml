@@ -7,6 +7,9 @@
     <string name="stop">Stop</string>
     <string name="audio_error">Could not output sound. Press “Play” again.</string>
 
+    <string name="bpm">%1$d BPM</string>
+    <string name="sources_more">More</string>
+    <string name="sources_less">Less</string>
     <string name="tab_play">Play</string>
     <string name="tab_connect">Connect</string>
     <string name="tab_detail">Edit</string>
@@ -200,7 +203,6 @@
     <string name="source_unavailable">Unavailable</string>
     <string name="source_needs_permission">Tap to enable</string>
     <string name="source_enable">Enable</string>
-    <string name="xy_pad">XY pad</string>
 
     <string name="source_mic_level">Room sound</string>
     <string name="source_mic_tone">Sound tone</string>

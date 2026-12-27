@@ -56,6 +56,7 @@ fun TextAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) = TextButton(
     onClick,
@@ -63,5 +64,6 @@ fun TextAction(
     enabled,
     ItemShape,
     ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = DisabledText),
+    contentPadding = contentPadding,
     content = content,
 )

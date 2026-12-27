@@ -20,7 +20,6 @@ import io.github.cssho.kledotron.patch.linkMovement
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.withSign
@@ -28,6 +27,8 @@ import kotlin.math.withSign
 private val LineWidth = 1.25.dp
 private val DotGap = 44.dp
 private val Corner = 5.dp
+/** メーターの円と、線の間。 */
+private val LineGap = 3.dp
 /** 動いていない接続の明るさ。 */
 private const val QUIET = 0.13f
 /** 灰色の線と受け口の枠は、光の広がりを狭くして、芯を見せる。 */
@@ -109,25 +110,17 @@ private class PlayMotion {
         levels[link] = before + (target - before) * rate
     }
 
-    /** 束ねた中で、一番大きい動き。 */
-    fun movementOf(route: LineRoute): Float {
-        var largest = 0f
-        for (i in route.links.indices) {
-            val movement = levels[route.links[i]] ?: 0f
-            if (abs(movement) > abs(largest)) largest = movement
-        }
-        return largest
-    }
+    fun movementOf(link: Link) = levels[link] ?: 0f
 
-    /** 粒の速さは、その線の中で一番大きい動きに合わせる。 */
-    fun track(route: LineRoute, movement: Float): LineMotion {
-        val motion = tracks.getOrPut(route.track) { LineMotion() }
-        motion.level(route, movement, isAnimated = false)
+    /** 粒の速さは、同じソースから出る線の中で、一番大きい動きに合わせる。 */
+    fun track(link: Link, movement: Float): LineMotion {
+        val motion = tracks.getOrPut(link.sourceId) { LineMotion() }
+        motion.level(link, movement, isAnimated = false)
         return motion
     }
 }
 
-/** プレイ画面の、全ソースから 4 つの受け口へのライン。表示専用。詳しいつながりは、つなぐ画面で見せる。 */
+/** プレイ画面の、並んでいるソースから、パートの受け口へのライン。 */
 @Composable
 fun PlayLines(
     anchors: Anchors,
@@ -139,42 +132,24 @@ fun PlayLines(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val layout by remember(anchors, density) {
+    val routes by remember(anchors, density) {
         derivedStateOf { with(density) { playRoutes(anchors, sources, holder.connections.keys) } }
     }
-    val links by remember { derivedStateOf { layout.routes.flatMap { it.links }.distinct() } }
     // 経路が変わったら、古い線の動きは捨てる。
-    val motion = remember(layout) { PlayMotion() }
+    val motion = remember(routes) { PlayMotion() }
     val byId = remember(sources) { sources.all.associateBy { it.id } }
     GlowCanvas(changes = { watch(isPlaying, frame, animationFrame) }, modifier, isLayered = true) {
         watch(isPlaying, frame, animationFrame)
         motion.advance(animationFrame.longValue)
-        for (link in links) {
+        for (route in routes) {
+            val link = route.link
             val contribution = if (isPlaying) byId.getValue(link.sourceId).contribution else 0f
-            val movement = holder.patch.linkMovement(link.sourceId, link.section, contribution)
+            val level = holder.patch.linkMovement(link.sourceId, link.section, contribution)
             // 送り先ごとに上げ下げが違うことがあるので、ここではソースが動いた向きを見せる。
-            motion.move(link, abs(movement).withSign(contribution))
+            motion.move(link, abs(level).withSign(contribution))
+            val movement = motion.movementOf(link)
+            glowPath(route.points, route.origin.color, movement, motion.track(link, movement), before = 0f)
         }
-        for (route in layout.routes) {
-            val movement = motion.movementOf(route)
-            if (route.origin == null) {
-                mergedPath(route.points, abs(movement))
-            } else {
-                glowPath(route.points, route.origin.color, movement, motion.track(route, movement), route.before)
-            }
-        }
-        for (joint in layout.joints) {
-            val strength = QUIET + (1f - QUIET) * abs(motion.movementOf(joint)).pow(0.6f)
-            dot(joint.points.first(), with(scope) { 2.dp.toPx() }, joint.origin?.color ?: MergedColor, strength)
-        }
-    }
-}
-
-/** 受け口の手前で束ねた線。いろいろな動きが混ざるので、色も向きも付けない。 */
-private fun GlowScope.mergedPath(points: List<Offset>, level: Float) {
-    val strength = QUIET + (1f - QUIET) * level.pow(0.6f)
-    for (i in 1 until points.size) {
-        line(points[i - 1], points[i], MergedColor, strength, MergedWidth, halo = MERGED_HALO)
     }
 }
 
@@ -184,37 +159,25 @@ private fun watch(isPlaying: Boolean, frame: LongState, animationFrame: LongStat
     if (isPlaying) frame.longValue
 }
 
-private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, connected: Set<Route>): LineLayout {
+private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, connected: Set<Route>): List<LineRoute> {
     val ports = Section.entries.mapNotNull { section -> anchors[Part.Port(section)]?.let { section to it } }.toMap()
-    val empty = LineLayout(emptyList(), emptyList())
-    val area = anchors[Part.SourceArea] ?: return empty
-    val top = ports.values.minOfOrNull { it.top } ?: return empty
-    val lanes = sources.metered.mapNotNull { anchors[Part.Cell(it.id)]?.right }.distinct().sorted()
-    val macros = sources.macros.mapNotNull { anchors[Part.Dial(it.id)]?.center?.x }
-    val starts = sources.all.mapNotNull { source ->
+    val area = anchors[Part.SourceArea] ?: return emptyList()
+    val bottom = ports.values.maxOfOrNull { it.bottom } ?: return emptyList()
+    val starts = sources.metered.mapNotNull { source ->
         val sections = Section.entries.filter { section ->
             connected.any { it.sourceId == source.id && it.destination.section == section }
         }
         val dial = anchors[Part.Dial(source.id)]
         if (sections.isEmpty() || dial == null) return@mapNotNull null
-        val cell = anchors[Part.Cell(source.id)]
         // スクロールで隠れているソースからは引かない。
-        if (cell != null && dial.center.y !in area.top..area.bottom) return@mapNotNull null
-        // 円弧の右下の端から出る。
-        val reach = dial.width / 2 * cos(Math.PI.toFloat() / 4)
-        val from = dial.center + Offset(reach, reach)
-        val lane = cell?.right ?: lanes.firstOrNull { it > dial.right + 8.dp.toPx() } ?: dial.right
-        // マクロは、隣の名前を避けて、つまみの間を下りてからすき間へ入る。
-        val next = if (cell == null) macros.firstOrNull { it > dial.center.x } else null
-        val between = next?.let { (dial.center.x + it) / 2 }?.takeIf { it < lane }
-        val detour = between?.let { Offset(it, area.top + 2.dp.toPx()) }
-        LineStart(source.id, source.origin, from, lane + 4.dp.toPx(), sections, detour)
+        if (dial.center.x !in area.left..area.right) return@mapNotNull null
+        LineStart(source.id, source.origin, Offset(dial.center.x, dial.top - LineGap.toPx()), sections)
     }
     return routeToPorts(
         starts,
         ports,
-        bus = area.bottom + 3.dp.toPx()..top - 5.dp.toPx(),
-        spacing = 5.dp.toPx(),
+        bus = bottom + 8.dp.toPx()..area.top - 6.dp.toPx(),
+        spacing = 12.dp.toPx(),
         corner = Corner.toPx(),
     )
 }

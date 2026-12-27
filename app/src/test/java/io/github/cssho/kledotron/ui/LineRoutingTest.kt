@@ -5,47 +5,66 @@ import androidx.compose.ui.geometry.Rect
 import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.source.Origin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LineRoutingTest {
-    private val ports = Section.entries.associateWith { Rect(it.ordinal * 100f, 500f, it.ordinal * 100f + 90f, 530f) }
-    private val starts = listOf(
-        LineStart("a", Origin.USER, Offset(80f, 50f), 200f, listOf(Section.PAD, Section.GLOBAL)),
-        LineStart("b", Origin.USER, Offset(80f, 150f), 200f, listOf(Section.PAD)),
-        LineStart("c", Origin.ENVIRONMENT, Offset(80f, 250f), 200f, listOf(Section.DRUMS)),
-        LineStart("d", Origin.USER, Offset(280f, 50f), 390f, listOf(Section.DRUMS, Section.PAD)),
-    )
-    private val layout = routeToPorts(starts, ports, 420f..480f, spacing = 5f, corner = 5f)
-    private val links = starts.flatMap { start -> start.sections.map { Link(start.sourceId, it) } }
+    private val ports = Section.entries.associateWith { Rect(it.ordinal * 100f, 0f, it.ordinal * 100f + 90f, 30f) }
+
+    private fun start(id: String, x: Float, vararg sections: Section, y: Float = 100f) =
+        LineStart(id, Origin.USER, Offset(x, y), sections.toList())
+
+    private fun route(vararg starts: LineStart) = routeToPorts(starts.toList(), ports, 40f..90f, spacing = 12f, corner = 5f)
+
+    /** 縦か横の区間だけを比べる。角を落とした斜めの所は短いので、見なくてよい。 */
+    private fun crosses(a: LineRoute, b: LineRoute): Boolean {
+        fun across(p: LineRoute, q: LineRoute) = p.points.zipWithNext().filter { (s, e) -> s.y == e.y }.any { (s, e) ->
+            q.points.zipWithNext().filter { (t, u) -> t.x == u.x }.any { (t, u) ->
+                t.x > minOf(s.x, e.x) && t.x < maxOf(s.x, e.x) && s.y > minOf(t.y, u.y) && s.y < maxOf(t.y, u.y)
+            }
+        }
+        return across(a, b) || across(b, a)
+    }
 
     @Test
-    fun everyLinkCanBeFollowedFromItsSourceToItsPort() {
-        for (link in links) {
-            var at = starts.first { it.sourceId == link.sourceId }.from
-            val remaining = layout.routes.filter { link in it.links }.toMutableList()
-            while (remaining.isNotEmpty()) {
-                val next = remaining.first { (it.points.first() - at).getDistance() < 1e-3f }
-                remaining -= next
-                at = next.points.last()
-            }
-            val port = ports.getValue(link.section)
-            assertEquals(port.center.x, at.x, 1e-3f)
-            assertEquals(port.top, at.y, 1e-3f)
+    fun everyLinkRunsFromItsSourceToItsPort() {
+        val starts = listOf(start("a", 20f, Section.PAD, Section.GLOBAL), start("b", 300f, Section.DRUMS), start("c", 245f, Section.DRUMS))
+        val routes = route(*starts.toTypedArray())
+        assertEquals(4, routes.size)
+        for (route in routes) {
+            assertEquals(starts.first { it.sourceId == route.link.sourceId }.from, route.points.first())
+            val port = ports.getValue(route.link.section)
+            assertEquals(port.bottom, route.points.last().y, 1e-3f)
+            assertTrue(route.points.last().x in port.left..port.right)
         }
     }
 
     @Test
-    fun linesAreBundled() {
-        val merged = layout.routes.filter { it.origin == null }
-        // 横に渡る線は、受け口ごとに 1 つの高さ。使っていない受け口には引かない。
-        assertEquals(3, merged.map { it.points.first().y }.distinct().size)
-        assertTrue(merged.all { it.points.first().y in 420f..480f })
-        // 縦の線は、すき間と色ごとに 1 本。
-        val lanes = layout.routes.filter { it.origin != null }.map { it.points.last().x }.distinct()
-        assertEquals(setOf(197.5f, 202.5f, 390f), lanes.toSet())
-        // 同じすき間の a と b は、パッドへの同じ点でつながる。
-        assertEquals(5, layout.joints.size)
+    fun linesDoNotCrossWhenSourcesFollowThePorts() {
+        // 右へ渡る線と左へ渡る線の両方が、何本も重なる並び。
+        val right = route(
+            start("a", 10f, Section.DRUMS),
+            start("b", 60f, Section.DRUMS, y = 160f),
+            start("c", 110f, Section.DRUMS),
+            start("d", 160f, Section.BASS, y = 160f),
+            start("e", 210f, Section.GLOBAL),
+        )
+        val left = route(
+            start("a", 200f, Section.PAD),
+            start("b", 300f, Section.PAD),
+            start("c", 400f, Section.ARPEGGIO),
+            start("d", 500f, Section.ARPEGGIO),
+        )
+        for (routes in listOf(right, left)) {
+            for (a in routes) for (b in routes) if (a !== b) assertFalse("${a.link} ${b.link}", crosses(a, b))
+        }
+    }
+
+    @Test
+    fun linesIntoOnePortKeepApart() {
+        val ends = route(start("a", 0f, Section.PAD), start("b", 40f, Section.PAD), start("c", 80f, Section.PAD)).map { it.points.last().x }
+        assertEquals(listOf(33f, 45f, 57f), ends.sorted())
     }
 
     @Test

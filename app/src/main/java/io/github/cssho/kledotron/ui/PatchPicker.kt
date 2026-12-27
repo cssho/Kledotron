@@ -2,10 +2,10 @@ package io.github.cssho.kledotron.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -70,14 +70,24 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
     fun finishSaving(succeeded: Boolean, then: PatchEntry?) =
         finish(succeeded && (then == null || holder.select(then.id)))
 
-    FrameButton(
-        onClick = { dialog = PickerDialog.Choose },
-        modifier,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    Row(
+        modifier
+            .clip(ItemShape)
+            .clickable(role = Role.Button) { dialog = PickerDialog.Choose }
+            .heightIn(min = 48.dp)
+            .padding(end = 8.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
     ) {
-        PatchDot(holder.color, holder.theory.root, Modifier.padding(end = 8.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(holder.localPatchName(stringResource(R.string.language)), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        PatchDot(holder.color, holder.theory.root)
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(
+                holder.localPatchName(stringResource(R.string.language)),
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (holder.isModified) {
                 Text(
                     stringResource(R.string.patch_modified),
@@ -87,8 +97,14 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
                 )
             }
         }
+        Text("▾", color = QuietText)
+        Text(
+            stringResource(R.string.bpm, holder.theory.tempo.roundToInt()),
+            color = QuietText,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
     }
-
     when (val current = dialog) {
         null -> Unit
         PickerDialog.Choose -> ChooseDialog(
