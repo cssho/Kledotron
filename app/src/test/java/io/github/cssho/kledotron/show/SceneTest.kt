@@ -113,7 +113,4 @@ class SceneTest {
             assertEquals("$picture", places[0], places[1])
         }
     }
-
-    @Test
-    fun picturesComeAround() = assertEquals(Picture.ORBIT, Picture.ORBIT.next.next.next)
 }

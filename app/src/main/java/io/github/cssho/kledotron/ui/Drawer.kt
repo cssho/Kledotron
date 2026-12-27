@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +61,8 @@ import io.github.cssho.kledotron.patch.Track
 import io.github.cssho.kledotron.sample.SampleStore
 import io.github.cssho.kledotron.sample.SampleStudio
 import io.github.cssho.kledotron.source.SourceRegistry
+import io.github.cssho.kledotron.ui.FrameButton
+import io.github.cssho.kledotron.ui.TextAction
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -79,11 +82,23 @@ private val DrawerShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
 /** 画面の端までの余白。引き出しの面は、ここへもはみ出して敷く。 */
 private val ScreenMargin = 16.dp
 
-/** パートの受け口をタップすると開く、音色、リズム、曲の編集。 */
-class PartDrawer(private val scope: CoroutineScope) {
-    var section by mutableStateOf<Section?>(null)
+/** 引き出しに出す中身。 */
+sealed interface Sheet {
+    /** パートの音色、リズム、曲の編集。 */
+    data class Part(val section: Section) : Sheet
+
+    data object Record : Sheet
+
+    data object Settings : Sheet
+}
+
+/** 受け口より下に重ねて開く面。絵と音は、上で動き続ける。 */
+class Drawer(private val scope: CoroutineScope) {
+    var sheet by mutableStateOf<Sheet?>(null)
         private set
-    val isOpen get() = section != null
+    val isOpen get() = sheet != null
+    /** 編集しているパート。 */
+    val section get() = (sheet as? Sheet.Part)?.section
 
     var showsRhythm by mutableStateOf(false)
     var showsEffects by mutableStateOf(false)
@@ -105,19 +120,23 @@ class PartDrawer(private val scope: CoroutineScope) {
 
     /** 音色のスライダーは低くても収まる。段やコードを並べるものは、絵を縮めて高く開く。 */
     private val restingHeight
-        get() = when (section) {
-            Section.PAD -> low
-            Section.GLOBAL -> if (showsEffects) low else TALL
-            Section.SAMPLES -> TALL
-            else -> if (showsRhythm) TALL else low
+        get() = when (sheet) {
+            Sheet.Record -> low
+            Sheet.Settings -> TALL
+            else -> when (section) {
+                Section.PAD -> low
+                Section.GLOBAL -> if (showsEffects) low else TALL
+                Section.SAMPLES -> TALL
+                else -> if (showsRhythm) TALL else low
+            }
         }
 
     /** 開いているパートをもう一度選ぶと、閉じる。 */
-    fun toggle(next: Section) = if (section == next) close() else open(next)
+    fun toggle(next: Section) = if (section == next) close() else open(Sheet.Part(next))
 
-    fun open(next: Section) {
-        val isOpening = section == null
-        section = next
+    fun open(next: Sheet) {
+        val isOpening = sheet == null
+        sheet = next
         scope.launch {
             if (isOpening) height.snapTo(low)
             height.animateTo(restingHeight, tween(250))
@@ -138,7 +157,7 @@ class PartDrawer(private val scope: CoroutineScope) {
     fun close() {
         scope.launch {
             height.animateTo(low, tween(180))
-            section = null
+            sheet = null
         }
     }
 
@@ -163,9 +182,9 @@ class PartDrawer(private val scope: CoroutineScope) {
 }
 
 @Composable
-fun rememberPartDrawer(): PartDrawer {
+fun rememberDrawer(): Drawer {
     val scope = rememberCoroutineScope()
-    return remember { PartDrawer(scope) }
+    return remember { Drawer(scope) }
 }
 
 private val Section.timbre
@@ -201,10 +220,7 @@ class EditorTools(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PartDrawerSheet(drawer: PartDrawer, section: Section, holder: PatchHolder, tools: EditorTools, available: Dp, isWide: Boolean) {
-    var part by rememberSaveable(section) { mutableStateOf(section.timbre) }
-    // 消したままのパートに気づかず、音が出ないと迷わせない。
-    DisposableEffect(holder, section) { onDispose { holder.soloOnly(null) } }
+fun DrawerSheet(drawer: Drawer, available: Dp, isWide: Boolean, header: @Composable RowScope.() -> Unit, content: @Composable (columns: Int) -> Unit) {
     val density = LocalDensity.current
     val height = if (isWide) available - PortsHeight - DrawerGap else available * drawer.height.value
     val inset = with(density) { WindowInsets.systemBarsIgnoringVisibility.getBottom(this).toDp() }
@@ -239,9 +255,15 @@ fun PartDrawerSheet(drawer: PartDrawer, section: Section, holder: PatchHolder, t
                         .background(MarkLine, CircleShape),
                 )
             }
-            DrawerHeader(drawer, section, part, holder)
+            Row(
+                Modifier.fillMaxWidth().padding(start = ScreenMargin, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                header()
+                TextAction(drawer::close) { Text(stringResource(R.string.show_close)) }
+            }
         }
-        key(section, drawer.showsRhythm, drawer.showsEffects) {
+        key(drawer.sheet, drawer.showsRhythm, drawer.showsEffects) {
             BoxWithConstraints(Modifier.verticalScroll(rememberScrollState())) {
                 // 文字が大きい時は、名前と値が重ならないように 1 列にする。
                 val columns = if ((maxWidth - ScreenMargin * 2) / density.fontScale < 320.dp) 1 else 2
@@ -249,11 +271,7 @@ fun PartDrawerSheet(drawer: PartDrawer, section: Section, holder: PatchHolder, t
                     Modifier.padding(start = ScreenMargin, top = 8.dp, end = ScreenMargin, bottom = ScreenMargin),
                     Arrangement.spacedBy(16.dp),
                 ) {
-                    when {
-                        section == Section.GLOBAL && !drawer.showsEffects -> SongEditor(drawer, holder, tools)
-                        section.tracks.isNotEmpty() && drawer.showsRhythm -> RhythmEditor(section.tracks, holder, tools.songStep)
-                        else -> TimbreEditor(part, { part = it }, holder, tools, columns)
-                    }
+                    content(columns)
                 }
             }
         }
@@ -268,28 +286,43 @@ private fun Modifier.reachesEdges(side: Dp, below: Dp) = layout { measurable, co
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-x, 0) }
 }
 
+/** パートの音色、リズム、曲を編集する引き出し。 */
 @Composable
-private fun DrawerHeader(drawer: PartDrawer, section: Section, part: TimbrePart, holder: PatchHolder) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = ScreenMargin, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) {
-            when {
-                section == Section.GLOBAL -> Choice(R.string.detail_song, R.string.timbre_effects, drawer.showsEffects, drawer::showEffects)
-                section.tracks.isNotEmpty() -> Choice(R.string.detail_timbre, R.string.theory_rhythm, drawer.showsRhythm, drawer::showRhythm)
-                else -> Text(stringResource(R.string.detail_timbre), color = Color.White, style = MaterialTheme.typography.titleSmall)
-            }
+fun PartSheet(drawer: Drawer, section: Section, holder: PatchHolder, tools: EditorTools, available: Dp, isWide: Boolean) {
+    var part by rememberSaveable(section) { mutableStateOf(section.timbre) }
+    // 消したままのパートに気づかず、音が出ないと迷わせない。
+    DisposableEffect(holder, section) { onDispose { holder.soloOnly(null) } }
+    DrawerSheet(drawer, available, isWide, header = { PartHeader(drawer, section, part, holder) }) { columns ->
+        when {
+            section == Section.GLOBAL && !drawer.showsEffects -> SongEditor(drawer, holder, tools)
+            section.tracks.isNotEmpty() && drawer.showsRhythm -> RhythmEditor(section.tracks, holder, tools.songStep)
+            else -> TimbreEditor(part, { part = it }, holder, tools, columns)
         }
-        val isEmptySlot = part.slot?.let { holder.samples[it] == null } ?: false
-        if (part.canSolo && !isEmptySlot) {
-            val isSolo = holder.solo == part
-            val state = stringResource(if (isSolo) R.string.timbre_solo_on else R.string.timbre_solo_off)
-            TextAction({ holder.soloOnly(if (isSolo) null else part) }, Modifier.semantics { stateDescription = state }) {
-                Text(stringResource(R.string.timbre_solo), color = if (isSolo) UserColor else Color.White)
-            }
+    }
+}
+
+@Composable
+fun RowScope.DrawerTitle(@StringRes title: Int) =
+    Text(stringResource(title), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall)
+
+@Composable
+private fun RowScope.PartHeader(drawer: Drawer, section: Section, part: TimbrePart, holder: PatchHolder) {
+    when {
+        section == Section.GLOBAL -> Box(Modifier.weight(1f)) {
+            Choice(R.string.detail_song, R.string.timbre_effects, drawer.showsEffects, drawer::showEffects)
         }
-        TextAction(drawer::close) { Text(stringResource(R.string.show_close)) }
+        section.tracks.isNotEmpty() -> Box(Modifier.weight(1f)) {
+            Choice(R.string.detail_timbre, R.string.theory_rhythm, drawer.showsRhythm, drawer::showRhythm)
+        }
+        else -> DrawerTitle(R.string.detail_timbre)
+    }
+    val isEmptySlot = part.slot?.let { holder.samples[it] == null } ?: false
+    if (part.canSolo && !isEmptySlot) {
+        val isSolo = holder.solo == part
+        val state = stringResource(if (isSolo) R.string.timbre_solo_on else R.string.timbre_solo_off)
+        TextAction({ holder.soloOnly(if (isSolo) null else part) }, Modifier.semantics { stateDescription = state }) {
+            Text(stringResource(R.string.timbre_solo), color = if (isSolo) UserColor else Color.White)
+        }
     }
 }
 
@@ -299,11 +332,11 @@ private fun Choice(@StringRes first: Int, @StringRes second: Int, isSecond: Bool
 
 /** キー、テンポ、コード進行。 */
 @Composable
-private fun SongEditor(drawer: PartDrawer, holder: PatchHolder, tools: EditorTools) {
+private fun SongEditor(drawer: Drawer, holder: PatchHolder, tools: EditorTools) {
     KeyEditor(holder)
     ProgressionEditor(holder, tools.settings, tools.songStep)
     // サンプルを使っていない曲では、受け口が並ばない。
     if (Section.SAMPLES !in holder.sections) {
-        FrameButton({ drawer.open(Section.SAMPLES) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.sample_add)) }
+        FrameButton({ drawer.open(Sheet.Part(Section.SAMPLES)) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.sample_add)) }
     }
 }

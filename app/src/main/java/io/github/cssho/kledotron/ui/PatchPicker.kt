@@ -1,8 +1,11 @@
 package io.github.cssho.kledotron.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -24,22 +28,37 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchEntry
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.label
 import io.github.cssho.kledotron.patch.localName
 import io.github.cssho.kledotron.patch.localPatchName
 import io.github.cssho.kledotron.show.showColors
+import io.github.cssho.kledotron.ui.DialogFrame
+import io.github.cssho.kledotron.ui.TextAction
+import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlinx.coroutines.launch
 
 private const val MAX_NAME_LENGTH = 30
 
@@ -58,7 +77,10 @@ private sealed interface PickerDialog {
     data object Failed : PickerDialog
 }
 
-/** 今のパッチの名前。押すと、選ぶ、保存する、名前を変える、削除するを行える。 */
+/** 横に払ったとみなす幅。 */
+private val SwipeLength = 48.dp
+
+/** 今のパッチの名前。押すと、選ぶ、保存する、名前を変える、削除するを行える。横に払うと、前後の曲へ替える。 */
 @Composable
 fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
     var dialog by remember { mutableStateOf<PickerDialog?>(null) }
@@ -70,52 +92,94 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
     fun finishSaving(succeeded: Boolean, then: PatchEntry?) =
         finish(succeeded && (then == null || holder.select(then.id)))
 
-    Row(
-        modifier
-            .clip(ItemShape)
-            .clickable(role = Role.Button) { dialog = PickerDialog.Choose }
-            .heightIn(min = 48.dp)
-            .padding(end = 8.dp),
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) {
-        PatchDot(holder.color, holder.theory.root)
-        Column(Modifier.weight(1f, fill = false)) {
-            Text(
-                holder.localPatchName(stringResource(R.string.language)),
-                color = Color.White,
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (holder.isModified) {
-                Text(
-                    stringResource(R.string.patch_modified),
-                    color = UserColor,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                )
+    fun choose(entry: PatchEntry) = when {
+        holder.isModified -> dialog = PickerDialog.Unsaved(entry)
+        entry.id == holder.currentId -> close()
+        else -> finish(holder.select(entry.id))
+    }
+    /** 一覧の順に進む。端まで行ったら、反対の端へ回る。 */
+    fun move(by: Int) {
+        val entries = holder.entries
+        val at = entries.indexOfFirst { it.id == holder.currentId }
+        // 今の曲を一覧から消した後は、端から始める。
+        choose(entries[if (at < 0 && by > 0) 0 else (at.coerceAtLeast(0) + by).mod(entries.size)])
+    }
+    val slide = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val swipes = Modifier.pointerInput(holder) {
+        fun settle(moves: Boolean) {
+            val direction = -slide.value.sign
+            scope.launch {
+                if (moves) {
+                    move(direction.toInt())
+                    // 次の曲名は、払った向きの反対側から入ってくる。
+                    slide.snapTo(direction * SwipeLength.toPx())
+                }
+                slide.animateTo(0f, tween(200))
             }
         }
-        Text("▾", color = QuietText)
-        Text(
-            stringResource(R.string.bpm, holder.theory.tempo.roundToInt()),
-            color = QuietText,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-        )
+        detectHorizontalDragGestures(
+            onDragEnd = { settle(abs(slide.value) >= SwipeLength.toPx()) },
+            onDragCancel = { settle(moves = false) },
+        ) { change, amount ->
+            change.consume()
+            scope.launch { slide.snapTo(slide.value + amount) }
+        }
+    }
+    val next = stringResource(R.string.patch_next)
+    val previous = stringResource(R.string.patch_previous)
+    Box(modifier.fillMaxWidth().clip(ItemShape).then(swipes)) {
+        Row(
+            Modifier
+                .graphicsLayer {
+                    translationX = slide.value
+                    alpha = 1f - (abs(slide.value) / (SwipeLength.toPx() * 3)).coerceAtMost(0.8f)
+                }
+                .clip(ItemShape)
+                .clickable(role = Role.Button) { dialog = PickerDialog.Choose }
+                .semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(next) { move(1).let { true } },
+                        CustomAccessibilityAction(previous) { move(-1).let { true } },
+                    )
+                }
+                .heightIn(min = 48.dp)
+                .padding(end = 8.dp),
+            Arrangement.spacedBy(8.dp),
+            Alignment.CenterVertically,
+        ) {
+            PatchDot(holder.color, holder.theory.root)
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(
+                    holder.localPatchName(stringResource(R.string.language)),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (holder.isModified) {
+                    Text(
+                        stringResource(R.string.patch_modified),
+                        color = UserColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Text("▾", color = QuietText)
+            Text(
+                stringResource(R.string.bpm, holder.theory.tempo.roundToInt()),
+                color = QuietText,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
+        }
     }
     when (val current = dialog) {
         null -> Unit
         PickerDialog.Choose -> ChooseDialog(
             holder,
-            onChoose = { entry ->
-                when {
-                    holder.isModified -> dialog = PickerDialog.Unsaved(entry)
-                    entry.id == holder.currentId -> close()
-                    else -> finish(holder.select(entry.id))
-                }
-            },
+            onChoose = ::choose,
             onSaveAs = { dialog = PickerDialog.SaveAs() },
             onOverwrite = { finish(holder.overwrite()) },
             onRename = { dialog = PickerDialog.Rename(it) },

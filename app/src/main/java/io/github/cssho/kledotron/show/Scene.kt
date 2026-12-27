@@ -73,9 +73,6 @@ enum class Picture(@param:StringRes val label: Int, val open: () -> Scene) {
     ORBIT(R.string.show_orbit, ::OrbitScene),
     HORIZON(R.string.show_horizon, ::HorizonScene),
     KALEIDO(R.string.show_kaleido, ::KaleidoScene),
-    ;
-
-    val next get() = entries[(ordinal + 1) % entries.size]
 }
 
 /** ショー画面の絵。 */

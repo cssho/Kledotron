@@ -1,7 +1,6 @@
 package io.github.cssho.kledotron.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,9 +23,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,8 +45,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -60,14 +54,13 @@ import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
-import io.github.cssho.kledotron.patch.label
 import io.github.cssho.kledotron.patch.localPatchName
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.sample.SampleStore
 import io.github.cssho.kledotron.sample.SampleStudio
 import io.github.cssho.kledotron.show.HideSystemBars
-import io.github.cssho.kledotron.show.Picture
+import io.github.cssho.kledotron.show.Loop
 import io.github.cssho.kledotron.show.Recording
 import io.github.cssho.kledotron.show.RecordingMessage
 import io.github.cssho.kledotron.show.Review
@@ -77,6 +70,9 @@ import io.github.cssho.kledotron.show.captionImage
 import io.github.cssho.kledotron.show.rememberShowRenderer
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
+import io.github.cssho.kledotron.ui.MainButton
+import io.github.cssho.kledotron.ui.TextAction
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -85,11 +81,6 @@ private const val METER_FRAME_MILLIS = 33L
 /** 縦画面で、全部のソースが一度に見える列の数。 */
 private const val METER_COLUMNS = 5
 private val NarrowestMeter = 60.dp
-private enum class Page(@param:StringRes val label: Int) {
-    PLAY(R.string.tab_play),
-    SETTINGS(R.string.tab_settings),
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(
@@ -104,11 +95,13 @@ fun MainScreen(
     onShowing: (Boolean) -> Unit,
     onEnable: (Source) -> Unit,
 ) {
-    var page by rememberSaveable { mutableStateOf(Page.PLAY) }
     var isShowing by rememberSaveable { mutableStateOf(false) }
+    /** 絵だけの画面を開いて、すぐに録画する長さ。 */
+    var loop by remember { mutableStateOf<Loop?>(null) }
     LaunchedEffect(isShowing) { onShowing(isShowing) }
-    var picture by rememberSaveable { mutableStateOf(Picture.ORBIT) }
-    val renderer = rememberShowRenderer(sources, patchHolder, picture)
+    var hasCaption by rememberSaveable { mutableStateOf(true) }
+    val options = PictureOptions(settings.picture, hasCaption, settings::choosePicture) { hasCaption = it }
+    val renderer = rememberShowRenderer(sources, patchHolder, settings.picture)
     val isPlaying = playback.isPlaying
     val onToggle = playback::toggle
     val recorded = sound.state
@@ -119,18 +112,18 @@ fun MainScreen(
         return
     }
     val wiring = remember { Wiring(patchHolder) }
-    val drawer = rememberPartDrawer()
+    val drawer = rememberDrawer()
     // 曲を替えたら、前の曲のつながりを開いたままにしない。
-    LaunchedEffect(patchHolder.currentId, page) { wiring.close() }
-    val rest = rememberRest(isReady = isPlaying && page == Page.PLAY && !isShowing && !playback.hasError && !wiring.isOpen && !drawer.isOpen)
+    LaunchedEffect(patchHolder.currentId) { wiring.close() }
+    val isIdle = !wiring.isOpen && !drawer.isOpen
+    val rest = rememberRest(isReady = isPlaying && !isShowing && !playback.hasError && isIdle && settings.hasSeenGuide)
     if (isShowing) {
         ShowScreen(
             renderer,
             sources,
             patchHolder,
-            sound,
-            picture,
-            onPicture = { picture = it },
+            hasCaption,
+            loop,
             isPlaying,
             onToggle,
             onClose = { isShowing = false },
@@ -146,103 +139,94 @@ fun MainScreen(
         }
     }
     val tools = remember(songStep) { EditorTools(sources, settings, studio, samples, songStep) }
-    BackHandler(enabled = page != Page.PLAY) { page = Page.PLAY }
     BackHandler(enabled = wiring.isOpen, onBack = wiring::close)
-    BackHandler(enabled = page == Page.PLAY && drawer.isOpen, onBack = drawer::close)
+    BackHandler(enabled = drawer.isOpen, onBack = drawer::close)
 
     val isResting = rest.isResting
     if (isResting) HideSystemBars()
     val appName = stringResource(R.string.app_name)
     val patchName = patchHolder.localPatchName(stringResource(R.string.language))
-    LaunchedEffect(isResting, patchName) { renderer.setCaption(if (isResting) captionImage(appName, patchName) else null) }
+    LaunchedEffect(isResting, patchName, hasCaption) { renderer.setCaption(if (isResting && hasCaption) captionImage(appName, patchName) else null) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).then(rest.watching)) {
         val isWide = maxWidth > maxHeight
         val density = LocalDensity.current
         var controlsTop by remember { mutableStateOf(0.dp) }
+        var controlsBottom by remember { mutableStateOf(0.dp) }
         var headerBottom by remember { mutableStateOf(0.dp) }
         // つながっていなければ、なぞっても何も変わらないので示さない。
         val touches = listOf(sources.touchX, sources.touchY).filter { it in sources.shown }.map { it.id }
         val showsPosition = patchHolder.connections.keys.any { it.sourceId in touches }
-        if (page == Page.PLAY) Backdrop(renderer, sources, isWide, isResting, headerBottom, controlsTop, showsPosition)
+        Backdrop(renderer, sources, isWide, isResting, headerBottom, controlsTop, showsPosition)
         // 絵だけの間は時計などを隠すので、出入りのたびに操作の位置がずれないようにする。
         val margins = Modifier.windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)).imePadding()
         Column(margins.padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Resting(!isResting) {
-                Column(Modifier.onGloballyPositioned { headerBottom = with(density) { (it.positionInRoot().y + it.size.height).toDp() } }) {
+                Box(Modifier.onGloballyPositioned { headerBottom = with(density) { (it.positionInRoot().y + it.size.height).toDp() } }) {
                     Header(isPlaying, onToggle, recordButton = { SoundButton(sound, isPlaying) }, patchPicker = { PatchPicker(patchHolder) })
-                    if (page != Page.PLAY) Tabs(page, onSelect = { page = it })
                 }
             }
             RecordingMessage(recorded, sound::dismiss)
             if (playback.hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
-            when (page) {
-                Page.PLAY -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val available = maxHeight
-                    val place = if (isWide) Modifier.align(Alignment.CenterEnd).fillMaxWidth(WIDE_CONTROLS) else Modifier.align(Alignment.BottomCenter)
-                    Box(place) {
-                        Resting(!isResting) {
-                            Column(
-                                Modifier
-                                    .onGloballyPositioned { controlsTop = with(density) { it.positionInRoot().y.toDp() } }
-                                    // 引き出しは中だけを送り、画面の端まではみ出させる。
-                                    .then(if (drawer.isOpen) Modifier else Modifier.verticalScroll(rememberScrollState())),
-                            ) {
-                                // 上の余白は、受け口の枠の光が、スクロールの境目で切れないようにするため。
-                                PlayControls(
-                                    sources,
-                                    patchHolder,
-                                    wiring,
-                                    drawer,
-                                    available,
-                                    isPlaying,
-                                    frame,
-                                    animationFrame,
-                                    onEnable,
-                                    Modifier.padding(top = 8.dp),
-                                    sheet = { PartDrawerSheet(drawer, it, patchHolder, tools, available, isWide) },
-                                ) {
-                                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly) {
-                                        TextAction({ page = Page.SETTINGS }) { Text(stringResource(R.string.tab_settings)) }
-                                        TextAction({ isShowing = true }) { Text(stringResource(R.string.show)) }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val available = maxHeight
+                val place = if (isWide) Modifier.align(Alignment.CenterEnd).fillMaxWidth(WIDE_CONTROLS) else Modifier.align(Alignment.BottomCenter)
+                Box(place) {
+                    Resting(!isResting) {
+                        Column(
+                            Modifier
+                                .onGloballyPositioned {
+                                    controlsTop = with(density) { it.positionInRoot().y.toDp() }
+                                    controlsBottom = controlsTop + with(density) { it.size.height.toDp() }
+                                }
+                                // 引き出しは中だけを送り、画面の端まではみ出させる。
+                                .then(if (drawer.isOpen) Modifier else Modifier.verticalScroll(rememberScrollState())),
+                        ) {
+                            // 上の余白は、受け口の枠の光が、スクロールの境目で切れないようにするため。
+                            PlayControls(
+                                sources,
+                                patchHolder,
+                                wiring,
+                                drawer,
+                                available,
+                                isPlaying,
+                                frame,
+                                animationFrame,
+                                onEnable,
+                                Modifier.padding(top = 8.dp),
+                                sheet = {
+                                    when (it) {
+                                        is Sheet.Part -> PartSheet(drawer, it.section, patchHolder, tools, available, isWide)
+                                        Sheet.Record -> DrawerSheet(drawer, available, isWide, { DrawerTitle(R.string.show_record) }) {
+                                            val show = { chosen: Loop? ->
+                                                loop = chosen
+                                                isShowing = true
+                                                drawer.close()
+                                            }
+                                            RecordEditor(options, patchHolder, sound.state == Recording.Running, onRecord = show, onPictureOnly = { show(null) })
+                                        }
+                                        Sheet.Settings -> DrawerSheet(drawer, available, isWide, { DrawerTitle(R.string.tab_settings) }) {
+                                            SettingsEditor(options, sources, settings, midi, playback, frame, onEnable) {
+                                                drawer.close()
+                                                settings.seeGuide(false)
+                                            }
+                                        }
                                     }
+                                },
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly) {
+                                    TextAction({ drawer.open(Sheet.Settings) }) { Text(stringResource(R.string.tab_settings)) }
+                                    TextAction({ drawer.open(Sheet.Record) }) { Text(stringResource(R.string.show_record)) }
                                 }
                             }
                         }
                     }
                 }
-                Page.SETTINGS -> SettingsScreen(
-                    sources,
-                    settings,
-                    midi,
-                    playback,
-                    frame,
-                    isWide,
-                    onEnable,
-                    Modifier.weight(1f),
-                )
             }
         }
-    }
-}
-
-@Composable
-private fun Tabs(selected: Page, onSelect: (Page) -> Unit) {
-    SecondaryTabRow(
-        selected.ordinal,
-        containerColor = Color.Black,
-        contentColor = Color.White,
-        indicator = {
-            TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(selected.ordinal), color = Color.White)
-        },
-    ) {
-        for (page in Page.entries) {
-            Tab(
-                selected = page == selected,
-                onClick = { onSelect(page) },
-                text = { Text(stringResource(page.label)) },
-                unselectedContentColor = QuietText,
-            )
+        // 使ってみている間は、じゃまをしない。
+        if (!settings.hasSeenGuide && isIdle && controlsTop > 0.dp) {
+            Guide(headerBottom, controlsTop, controlsBottom, isWide) { settings.seeGuide(true) }
         }
     }
 }

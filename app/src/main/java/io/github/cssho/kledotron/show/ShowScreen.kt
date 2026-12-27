@@ -22,12 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -53,11 +50,9 @@ import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.localPatchName
-import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.source.SourceRegistry
 import io.github.cssho.kledotron.ui.FrameButton
 import kotlin.coroutines.coroutineContext
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private const val AWAKE_MILLIS = 3_000L
@@ -65,28 +60,35 @@ private const val ASLEEP_ALPHA = 0.3f
 /** 1 分あたりの拍を、1 秒あたりの 16 分音符に直す。 */
 private const val STEPS_PER_MINUTE_BEAT = 4f / 60f
 
-/** 見せるための全画面の絵。なぞると、XY パッドと同じように音が変わる。 */
+/**
+ * 見せるための全画面の絵。なぞると、プレイ画面と同じように音が変わる。
+ *
+ * @param loop 開いてすぐに録画する長さ。録り終えるか、やめたら閉じる。null なら、絵を見せるだけ。
+ */
 @Composable
 fun ShowScreen(
     renderer: ShowRenderer,
     sources: SourceRegistry,
     holder: PatchHolder,
-    sound: SoundRecording,
-    picture: Picture,
-    onPicture: (Picture) -> Unit,
+    hasCaption: Boolean,
+    loop: Loop?,
     isPlaying: Boolean,
     onToggle: () -> Unit,
     onClose: () -> Unit,
 ) {
     val recording = renderer.recordings.state
-    var choosesLength by remember { mutableStateOf(false) }
-    var hasCaption by rememberSaveable { mutableStateOf(true) }
+    // 絵の面が作り直されても、もう一度録り始めない。
+    var requested by remember { mutableStateOf(loop) }
+    val cancel = {
+        renderer.stopRecording()
+        onClose()
+    }
     /** 触るたびに増える。ボタンを明るくするきっかけにする。 */
     var touches by remember { mutableIntStateOf(0) }
     BackHandler {
         when {
-            recording == Recording.Waiting || recording == Recording.Running -> renderer.stopRecording()
-            choosesLength -> choosesLength = false
+            recording == Recording.Waiting -> cancel()
+            recording == Recording.Running -> renderer.stopRecording()
             else -> onClose()
         }
     }
@@ -102,7 +104,10 @@ fun ShowScreen(
     }
 
     if (recording is Recording.Saved) {
-        Review(recording, isPlaying, onToggle, onClose = renderer.recordings::dismiss)
+        Review(recording, isPlaying, onToggle, onClose = {
+            renderer.recordings.dismiss()
+            onClose()
+        })
         return
     }
 
@@ -115,32 +120,19 @@ fun ShowScreen(
         },
         Alignment.Center,
     ) {
-        ShowPicture(renderer, sources, Modifier.aspectRatio(ShowSize.width.toFloat() / ShowSize.height))
+        ShowPicture(renderer, sources, Modifier.aspectRatio(ShowSize.width.toFloat() / ShowSize.height)) {
+            requested?.let(renderer::record)
+            requested = null
+        }
         val controls = @Composable {
             when {
                 recording == Recording.Waiting -> {
                     WaitButton(renderer)
-                    ShowButton(R.string.record_cancel, onClick = renderer::stopRecording)
+                    ShowButton(R.string.record_cancel, onClick = cancel)
                 }
                 recording == Recording.Running -> StopButton(renderer)
                 recording == Recording.Saving -> ShowButton(R.string.record_saving) {}
-                choosesLength -> {
-                    LengthChoices(holder) {
-                        choosesLength = false
-                        renderer.record(it)
-                    }
-                    ShowButton(R.string.record_cancel) { choosesLength = false }
-                }
-                else -> {
-                    ShowButton(R.string.show_close, onClick = onClose)
-                    val change = stringResource(R.string.show_change, stringResource(picture.label))
-                    ShowButton(picture.label, Modifier.semantics { contentDescription = change }) { onPicture(picture.next) }
-                    ShowButton(if (hasCaption) R.string.show_caption_hide else R.string.show_caption_show) {
-                        hasCaption = !hasCaption
-                    }
-                    // 録音と録画は、同時にはできない。
-                    if (sound.state == Recording.Running) SoundButton(sound, isPlaying) else ShowButton(R.string.show_record) { choosesLength = true }
-                }
+                else -> ShowButton(R.string.show_close, onClick = onClose)
             }
         }
         RecordingMessage(recording, renderer.recordings::dismiss, Modifier.align(Alignment.Center))
@@ -163,17 +155,13 @@ fun ShowScreen(
     }
 }
 
-/** 録る長さを、曲の周回に合わせて選ぶ。 */
+/** 録れる長さ。曲の周回に合わせる。 */
 @Composable
-private fun LengthChoices(holder: PatchHolder, onChoose: (Loop) -> Unit) {
+fun rememberLoops(holder: PatchHolder): List<Loop> {
     val theory = holder.theory
     // つまみなどでテンポが変わっていることもあるので、今の速さで計算する。
-    val pace = remember { NativeEngine.stepsPerSecond() }.takeIf { it > 0f } ?: (theory.tempo * STEPS_PER_MINUTE_BEAT)
-    for (loop in loopsFor(theory.loopSteps, pace)) {
-        key(loop.rounds) {
-            ShowButton(stringResource(R.string.record_length, loop.seconds.roundToInt(), loop.rounds)) { onChoose(loop) }
-        }
-    }
+    val pace = remember(theory.tempo) { NativeEngine.stepsPerSecond() }.takeIf { it > 0f } ?: (theory.tempo * STEPS_PER_MINUTE_BEAT)
+    return loopsFor(theory.loopSteps, pace)
 }
 
 /** 曲の頭に戻るまで待つことがあるので、残り時間を見せる。 */
@@ -240,15 +228,22 @@ fun rememberShowRenderer(sources: SourceRegistry, holder: PatchHolder, picture: 
     return renderer
 }
 
-/** 音に合わせて動く絵。なぞると音が変わる。縦横の比は、呼ぶ側で 9:16 にする。 */
+/**
+ * 音に合わせて動く絵。なぞると音が変わる。縦横の比は、呼ぶ側で 9:16 にする。
+ *
+ * @param onReady 絵を出す面ができた時。録画は、面がなくなると終わるので、これより後に始める。
+ */
 @Composable
-fun ShowPicture(renderer: ShowRenderer, sources: SourceRegistry, modifier: Modifier) {
+fun ShowPicture(renderer: ShowRenderer, sources: SourceRegistry, modifier: Modifier, onReady: () -> Unit = {}) {
     val description = stringResource(R.string.show_picture)
     AndroidView(
         factory = { context ->
             SurfaceView(context).apply {
                 holder.addCallback(object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) = renderer.attach(holder.surface)
+                    override fun surfaceCreated(holder: SurfaceHolder) {
+                        renderer.attach(holder.surface)
+                        onReady()
+                    }
 
                     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 

@@ -5,9 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import io.github.cssho.kledotron.show.Picture
 
 private const val OUTSIDE_CHORDS = "outside_chords"
 private const val CONTINUES_AWAY = "continues_away"
+private const val PICTURE = "picture"
+private const val HAS_SEEN_GUIDE = "has_seen_guide"
 private const val HEARS_ROOM = "hears_room"
 private const val MIDI_DESTINATIONS = "midi_destinations"
 private const val UNUSED_SOURCES = "unused_sources"
@@ -20,6 +23,14 @@ class Settings(private val preferences: SharedPreferences) {
 
     /** 画面を離れても、演奏を続けるか。 */
     var continuesAway by mutableStateOf(preferences.getBoolean(CONTINUES_AWAY, true))
+        private set
+
+    /** 後ろで動く絵と、録画に使う絵。 */
+    var picture by mutableStateOf(Picture.entries.firstOrNull { it.name == preferences.getString(PICTURE, null) } ?: Picture.ORBIT)
+        private set
+
+    /** 初回の案内を見終えたか。 */
+    var hasSeenGuide by mutableStateOf(preferences.getBoolean(HAS_SEEN_GUIDE, false))
         private set
 
     /** 音を送る MIDI 機器の名前。外した機器も覚えておき、つなぎ直した時にまた送る。 */
@@ -48,6 +59,16 @@ class Settings(private val preferences: SharedPreferences) {
     fun setMidiOn(name: String, isOn: Boolean) {
         midiDestinations = if (isOn) midiDestinations + name else midiDestinations - name
         preferences.edit { putStringSet(MIDI_DESTINATIONS, midiDestinations) }
+    }
+
+    fun choosePicture(next: Picture) {
+        picture = next
+        preferences.edit { putString(PICTURE, next.name) }
+    }
+
+    fun seeGuide(hasSeen: Boolean) {
+        hasSeenGuide = hasSeen
+        preferences.edit { putBoolean(HAS_SEEN_GUIDE, hasSeen) }
     }
 
     fun continueAway(continues: Boolean) {

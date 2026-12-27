@@ -273,30 +273,30 @@ fun Resting(isShown: Boolean, content: @Composable () -> Unit) = AnimatedVisibil
 /**
  * 上から、パートの受け口、ライン、ソース、つまみ。つなぐ操作の間は、つまみの所に面を重ねる。
  *
- * パートを編集している間は、受け口より下を [sheet] に替える。
+ * 引き出しを開いている間は、受け口より下を [sheet] に替える。
  */
 @Composable
 fun PlayControls(
     sources: SourceRegistry,
     holder: PatchHolder,
     wiring: Wiring,
-    drawer: PartDrawer,
+    drawer: Drawer,
     available: Dp,
     isPlaying: Boolean,
     frame: LongState,
     animationFrame: LongState,
     onEnable: (Source) -> Unit,
     modifier: Modifier = Modifier,
-    sheet: @Composable (Section) -> Unit,
+    sheet: @Composable (Sheet) -> Unit,
     footer: @Composable () -> Unit,
 ) {
     val anchors = remember { Anchors() }
-    val edited = drawer.section
-    if (edited != null) {
+    val opened = drawer.sheet
+    if (opened != null) {
         // 受け口の間などに触れた時に、後ろの絵をなぞったことにしない。
         Column(modifier.pointerInput(Unit) { detectTapGestures {} }) {
             Ports(sources, holder, wiring, drawer, isPlaying, frame, anchors)
-            sheet(edited)
+            sheet(opened)
         }
         return
     }
@@ -395,7 +395,7 @@ private fun Ports(
     sources: SourceRegistry,
     holder: PatchHolder,
     wiring: Wiring,
-    drawer: PartDrawer,
+    drawer: Drawer,
     isPlaying: Boolean,
     frame: LongState,
     anchors: Anchors,

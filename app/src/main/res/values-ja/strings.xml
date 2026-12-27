@@ -8,7 +8,6 @@
     <string name="bpm">%1$d BPM</string>
     <string name="sources_more">ほか</string>
     <string name="sources_less">戻す</string>
-    <string name="tab_play">プレイ</string>
     <string name="tab_settings">設定</string>
 
     <string name="connect_unavailable">このソースは今は取れないので、つないでも音は動きません。</string>
@@ -218,15 +217,11 @@
     <string name="not_now">今はしない</string>
 
     <!-- ショー画面 -->
-    <string name="show">ショー</string>
     <string name="show_close">閉じる</string>
     <string name="show_picture">音に合わせて動く絵。なぞると音が変わります</string>
     <string name="show_orbit">軌道</string>
     <string name="show_horizon">地平</string>
     <string name="show_kaleido">万華鏡</string>
-    <string name="show_change">絵を替える。今は%1$s</string>
-    <string name="show_caption_show">文字を出す</string>
-    <string name="show_caption_hide">文字を消す</string>
     <string name="show_record">録画</string>
     <string name="sensor_title">動作確認と、使うもの</string>
     <string name="sensor_about">値を動かすと「反応あり」と出ます。切ったものは画面に出なくなり、音も動かしません。パッチの接続は残ります。近接は、反応しない機種があります。</string>
@@ -334,4 +329,23 @@
     <string name="timbre_snare_ring">スネアの胴鳴り</string>
     <string name="timbre_hat_metal">ハイハットの金属感</string>
     <string name="timbre_cowbell_tone">カウベルの高さ</string>
+    <string name="show_caption">曲名を入れる</string>
+    <string name="show_only">絵だけにする</string>
+    <string name="record_start">録画を始める</string>
+    <string name="record_busy">録音が終わると、録画できます。</string>
+    <string name="settings_picture">絵</string>
+    <string name="patch_next">次の曲</string>
+    <string name="patch_previous">前の曲</string>
+    <string name="guide_trace">絵をなぞる</string>
+    <string name="guide_trace_text">なぞった位置で、音が変わります。</string>
+    <string name="guide_part">パートをタップ</string>
+    <string name="guide_part_text">音色とリズムを変えられます。</string>
+    <string name="guide_wire">線を引いてつなぐ</string>
+    <string name="guide_wire_text">センサーからパートまで指でなぞると、つながります。端末を傾けたり、明るさが変わったりすると、音が動きます。</string>
+    <string name="guide_song">曲を替える</string>
+    <string name="guide_song_text">曲名を横に払うと、次の曲へ移ります。タップすると、一覧が開きます。</string>
+    <string name="guide_next">次へ</string>
+    <string name="guide_skip">とばす</string>
+    <string name="guide_done">始める</string>
+    <string name="guide_again">使い方をもう一度見る</string>
 </resources>

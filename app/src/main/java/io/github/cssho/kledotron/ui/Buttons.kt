@@ -41,9 +41,15 @@ fun FrameButton(
 
 /** その画面で一番よく使うボタン。1 つの画面に 1 つだけ置く。 */
 @Composable
-fun MainButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Button(
+fun MainButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) = Button(
     onClick,
     modifier,
+    enabled,
     shape = ItemShape,
     colors = ButtonDefaults.buttonColors(containerColor = MainFill, contentColor = Color.Black),
     contentPadding = ButtonPadding,

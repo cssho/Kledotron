@@ -10,7 +10,6 @@
     <string name="bpm">%1$d BPM</string>
     <string name="sources_more">More</string>
     <string name="sources_less">Less</string>
-    <string name="tab_play">Play</string>
     <string name="tab_settings">Settings</string>
 
     <string name="connect_unavailable">This source is not available now, so connecting it will not move the sound.</string>
@@ -220,16 +219,12 @@
     <string name="not_now">Not now</string>
 
     <!-- ショー画面 -->
-    <string name="show">Show</string>
     <string name="show_close">Close</string>
     <string name="show_picture">A picture that moves with the sound. Drag on it to change the sound</string>
     <string name="show_orbit">Orbit</string>
     <string name="show_horizon">Horizon</string>
     <string name="show_kaleido">Kaleidoscope</string>
-    <string name="show_change">Change the picture. Now %1$s</string>
-    <string name="show_caption_show">Show the title</string>
-    <string name="show_caption_hide">Hide the title</string>
-    <string name="show_record">Record</string>
+    <string name="show_record">Video</string>
     <string name="sensor_title">Test and choose sensors</string>
     <string name="sensor_about">“Reacted” appears when a value moves. Sensors you turn off disappear from the screen and no longer move the sound, but their connections stay in the patch. Proximity does not work on some devices.</string>
     <string name="sensor_reacted">Reacted</string>
@@ -336,4 +331,23 @@
     <string name="timbre_snare_ring">Snare ring</string>
     <string name="timbre_hat_metal">Hi-hat metal</string>
     <string name="timbre_cowbell_tone">Cowbell pitch</string>
+    <string name="show_caption">Show the title</string>
+    <string name="show_only">Picture only</string>
+    <string name="record_start">Start recording</string>
+    <string name="record_busy">You can record video after the audio recording ends.</string>
+    <string name="settings_picture">Picture</string>
+    <string name="patch_next">Next patch</string>
+    <string name="patch_previous">Previous patch</string>
+    <string name="guide_trace">Drag on the picture</string>
+    <string name="guide_trace_text">The sound changes with the position of your finger.</string>
+    <string name="guide_part">Tap a part</string>
+    <string name="guide_part_text">You can change its sound and rhythm.</string>
+    <string name="guide_wire">Draw a line to connect</string>
+    <string name="guide_wire_text">Drag from a sensor to a part to connect them. The sound then moves when you tilt the device or the light changes.</string>
+    <string name="guide_song">Change the patch</string>
+    <string name="guide_song_text">Swipe the name sideways for the next patch. Tap it to open the list.</string>
+    <string name="guide_next">Next</string>
+    <string name="guide_skip">Skip</string>
+    <string name="guide_done">Start</string>
+    <string name="guide_again">Show the guide again</string>
 </resources>
