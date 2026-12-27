@@ -22,6 +22,8 @@
 
     <!-- 同じ WiFi の Cast 機器に、演奏中の音を渡す。許可の画面は出ない。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 から、上に加えて要る。「機器を探す」を押した時だけ求める。 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- 権限から自動で「必須」とみなされ、非対応の端末に配布されなくなるのを防ぐ。 -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />

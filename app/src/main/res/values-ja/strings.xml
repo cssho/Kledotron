@@ -137,9 +137,13 @@
     <string name="playback_title">再生</string>
     <string name="playback_away">画面を離れても続ける</string>
     <string name="playback_away_hint">ホームに戻っても、画面を消しても鳴り続けます。通知から止められます。</string>
-    <string name="cast_title">テレビやスピーカーで聴く(試作)</string>
+    <string name="cast_title">テレビやスピーカーで聴く</string>
     <string name="cast_look">機器を探す</string>
     <string name="cast_look_hint">同じ WiFi の Cast 機器を探します。使うと、Google の Cast ライブラリが利用状況を Google へ送ります。</string>
+    <string name="cast_explain_title">同じ WiFi の機器で聴く</string>
+    <string name="cast_explain">Cast 機器を探して、演奏の音を送ります。Android は、同じネットワークの機器と通信するために「付近のデバイス」の許可を求めます。\n\n音は、この端末から機器へ直接送ります。インターネットには出しません。</string>
+    <string name="cast_denied_title">Cast は使えません</string>
+    <string name="cast_denied">付近のデバイスが許可されていません。この端末ではこれまでどおり演奏できます。使う時は、設定で許可してください。</string>
     <string name="cast_searching">同じ WiFi の Cast 機器を探しています。</string>
     <string name="cast_unavailable">この端末では、Cast を使えません。</string>
     <string name="cast_delay">つないでいる間、この端末からは音が出ません。操作した音は、少し遅れて届きます。</string>

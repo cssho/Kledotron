@@ -1,8 +1,12 @@
 package io.github.cssho.kledotron.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
@@ -59,7 +63,21 @@ enum class PermissionRequest(
         R.string.sample_denied_title,
         R.string.sample_denied,
     ),
+
+    /** Android 17 から要る。[needsLocalNetwork] の時だけ求める。 */
+    @SuppressLint("InlinedApi")
+    CAST(
+        listOf(Manifest.permission.ACCESS_LOCAL_NETWORK),
+        R.string.cast_explain_title,
+        R.string.cast_explain,
+        R.string.cast_denied_title,
+        R.string.cast_denied,
+    ),
 }
+
+/** 同じネットワークの機器と通信するのに、許可が要り、まだもらっていないか。 */
+fun needsLocalNetwork(context: Context) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+    context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
 
 /**
  * ソースを有効にする流れ。理由を説明してから許可を求める。

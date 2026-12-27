@@ -11,16 +11,20 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.Cast
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaStatus
+import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
+import com.google.android.gms.common.images.WebImage
+import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.audio.NativeEngine
 import java.io.IOException
 import java.net.Inet4Address
@@ -38,8 +42,18 @@ fun volumeStep(volume: Float) = (volume * VOLUME_STEPS).roundToInt()
 
 data class CastDevice(val id: String, val name: String, val isOn: Boolean)
 
-/** 同じネットワークの Cast 機器を探し、選んだ機器で演奏中の音を鳴らす。画面のスレッドで使う。 */
-class Caster(private val context: Context, private val worker: Executor) {
+/** 押す直前に行が動いて、別の機器を選ばないように、後から見つかった機器は下に足す。 */
+fun inShownOrder(shown: List<String>, found: List<CastDevice>) =
+    found.sortedWith(compareBy({ shown.indexOf(it.id).takeIf { place -> place >= 0 } ?: shown.size }, { it.name }))
+
+/**
+ * 同じネットワークの Cast 機器を探し、選んだ機器で演奏中の音を鳴らす。画面のスレッドで使う。
+ *
+ * @param title 今の曲名。機器の画面に出す。
+ */
+class Caster(private val context: Context, private val worker: Executor, private val title: () -> String) {
+    private val picture by lazy { context.resources.openRawResource(R.raw.cast_picture).use { it.readBytes() } }
+
     val devices = mutableStateListOf<CastDevice>()
     var isUnavailable by mutableStateOf(false)
         private set
@@ -188,6 +202,25 @@ class Caster(private val context: Context, private val worker: Executor) {
         }
     }
 
+    /** 曲を変えた時に、鳴らしたまま、機器の画面の曲名を直す。 */
+    fun retitle() {
+        val stream = stream ?: return
+        val client = client ?: return
+        val item = client.currentItem ?: return
+        val media = item.media ?: return
+        if (media.metadata?.getString(MediaMetadata.KEY_TITLE) == title()) return
+        media.writer.setMetadata(about(stream))
+        client.queueUpdateItems(arrayOf(MediaQueueItem.Builder(item).build()), null).setResultCallback { result ->
+            if (!result.status.isSuccess) Log.w("Kledotron", "cast: title failed: ${result.status.statusCode}")
+        }
+    }
+
+    private fun about(stream: CastStream) = MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK).apply {
+        putString(MediaMetadata.KEY_TITLE, title())
+        putString(MediaMetadata.KEY_ARTIST, context.getString(R.string.app_name))
+        addImage(WebImage(stream.pictureUrl.toUri()))
+    }
+
     /** 音量ボタンの 1 回分だけ動かす。 */
     fun stepVolume(direction: Int) = changeVolume(volumeStep(volume) + direction)
 
@@ -250,11 +283,11 @@ class Caster(private val context: Context, private val worker: Executor) {
 
     private fun list() {
         val selector = cast?.mergedSelector ?: return
+        val found = router.routes.filter { !it.isDefault && it.matchesSelector(selector) }
+            .map { CastDevice(it.id, it.name, it.isSelected) }
+        val shown = devices.map { it.id }
         devices.clear()
-        router.routes.filter { !it.isDefault && it.matchesSelector(selector) }
-            // 見つかった順だと、押す直前に入れ替わることがある。
-            .sortedBy { it.name }
-            .mapTo(devices) { CastDevice(it.id, it.name, it.isSelected) }
+        devices += inShownOrder(shown, found)
     }
 
     private fun load() {
@@ -262,17 +295,15 @@ class Caster(private val context: Context, private val worker: Executor) {
         val client = client ?: return fail("no media client")
         val address = localAddress() ?: return fail("no local network")
         val opened = try {
-            CastStream(address, NativeEngine.sampleRate().takeIf { it > 0 } ?: DEFAULT_RATE)
+            CastStream(address, NativeEngine.sampleRate().takeIf { it > 0 } ?: DEFAULT_RATE, picture)
         } catch (error: IOException) {
             return fail("no server: $error")
         }
         stream = opened
-        val about = MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK)
-        about.putString(MediaMetadata.KEY_TITLE, "KLEDOTRON")
         val media = MediaInfo.Builder(opened.url)
             .setContentType(CONTENT_TYPE)
             .setStreamType(MediaInfo.STREAM_TYPE_LIVE)
-            .setMetadata(about)
+            .setMetadata(about(opened))
             .build()
         client.load(MediaLoadRequestData.Builder().setMediaInfo(media).setAutoplay(true).build())
             .setResultCallback { result ->

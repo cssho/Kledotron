@@ -25,20 +25,25 @@ private const val REQUEST_TIMEOUT_MILLIS = 5_000
  *
  * @param address 待ち受けるアドレス。ほかのネットワークからは届かない。
  * @param opening 音の前に送る、形式を書いた部分。
+ * @param picture 機器の画面に出す PNG。
  */
 class StreamServer(
     private val address: InetAddress,
     private val contentType: String,
     extension: String,
     private val opening: ByteArray,
+    private val picture: ByteArray,
 ) : Closeable {
     private val socket = ServerSocket(0, MAX_LISTENERS, address)
     private val listeners = CopyOnWriteArrayList<Listener>()
 
     // 同じネットワークのほかの人に、推測で聞かれないようにする。
-    private val path = ByteArray(16).also(SecureRandom()::nextBytes)
-        .joinToString("", prefix = "/", postfix = ".$extension") { "%02x".format(it) }
-    val url = "http://${address.hostAddress}:${socket.localPort}$path"
+    private val secret = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("", prefix = "/") { "%02x".format(it) }
+    private val path = "$secret.$extension"
+    private val picturePath = "$secret.png"
+    private val root = "http://${address.hostAddress}:${socket.localPort}"
+    val url = root + path
+    val pictureUrl = root + picturePath
 
     /** 今、音を受け取っている相手の数。 */
     val listenerCount get() = listeners.size
@@ -88,11 +93,14 @@ class StreamServer(
         val (method, target) = request + listOf("", "")
         val status = when {
             method != "GET" && method != "HEAD" -> "405 Method Not Allowed"
+            target == picturePath -> "200 OK"
             target != path -> "404 Not Found"
             listeners.size >= MAX_LISTENERS -> "503 Service Unavailable"
             else -> "200 OK"
         }
-        val isStream = status.startsWith("200")
+        val isFound = status.startsWith("200")
+        val isPicture = isFound && target == picturePath
+        val isStream = isFound && !isPicture
         // 終わりの決まっていない音なので、長さは書かず、小分けにして送る。
         val isChunked = request.getOrNull(2) != "HTTP/1.0"
         val headers = buildString {
@@ -102,11 +110,13 @@ class StreamServer(
                 append("Content-Type: $contentType\r\n")
                 if (isChunked) append("Transfer-Encoding: chunked\r\n")
             } else {
-                append("Content-Length: 0\r\n")
+                if (isPicture) append("Content-Type: image/png\r\n")
+                append("Content-Length: ${if (isPicture) picture.size else 0}\r\n")
             }
             append("\r\n")
         }
         output.write(headers.toByteArray(Charsets.ISO_8859_1))
+        if (isPicture && method == "GET") output.write(picture)
         output.flush()
         if (isStream && method == "GET") stream(client, output, isChunked)
     }

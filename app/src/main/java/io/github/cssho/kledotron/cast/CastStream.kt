@@ -18,9 +18,16 @@ private const val SILENCE_AFTER_NANOS = 300_000_000L
 private const val NANOS_PER_SECOND = 1_000_000_000L
 
 /** エンジンが鳴らした音を、[StreamServer] で配り続ける。 */
-class CastStream(address: InetAddress, private val rate: Int) : Closeable {
-    private val server = StreamServer(address, CONTENT_TYPE, "wav", wavOpening(rate) + ByteArray((LEAD_SECONDS * rate).toInt() * FRAME_BYTES))
+class CastStream(address: InetAddress, private val rate: Int, picture: ByteArray) : Closeable {
+    private val server = StreamServer(
+        address,
+        CONTENT_TYPE,
+        "wav",
+        wavOpening(rate) + ByteArray((LEAD_SECONDS * rate).toInt() * FRAME_BYTES),
+        picture,
+    )
     val url get() = server.url
+    val pictureUrl get() = server.pictureUrl
     val listenerCount get() = server.listenerCount
 
     @Volatile

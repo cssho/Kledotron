@@ -10,6 +10,7 @@ import io.github.cssho.kledotron.patch.AndroidPatchFiles
 import io.github.cssho.kledotron.patch.LastState
 import io.github.cssho.kledotron.patch.Macro
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.localPatchName
 import io.github.cssho.kledotron.patch.PatchLibrary
 import io.github.cssho.kledotron.patch.PatchOutput
 import io.github.cssho.kledotron.patch.Route
@@ -43,7 +44,7 @@ class KledotronApp : Application() {
     private val worker = Executors.newSingleThreadExecutor()
     val samples by lazy { SampleStore(assets, File(filesDir, "samples"), worker) }
     val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder) }
-    val caster by lazy { Caster(this, worker) }
+    val caster by lazy { Caster(this, worker) { patchHolder.localPatchName(getString(R.string.language)) } }
     val patchHolder by lazy {
         val sourceIds = sources.all.map { it.id }
         PatchHolder(

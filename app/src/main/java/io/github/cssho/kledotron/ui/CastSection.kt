@@ -32,14 +32,16 @@ import io.github.cssho.kledotron.cast.Caster
 /** 演奏中の音を鳴らす、Cast 機器の選択。 */
 @Composable
 fun CastSection() {
-    val caster = (LocalContext.current.applicationContext as KledotronApp).caster
+    val context = LocalContext.current
+    val caster = (context.applicationContext as KledotronApp).caster
+    val askPermission = rememberPermissionFlow(PermissionRequest.CAST, caster::ask)
     DisposableEffect(caster) {
         caster.look()
         onDispose(caster::stopLooking)
     }
     EditorSection(stringResource(R.string.cast_title)) {
         if (!caster.hasAsked) {
-            OutlinedButton(caster::ask) { Text(stringResource(R.string.cast_look), color = Color.White) }
+            OutlinedButton({ if (needsLocalNetwork(context)) askPermission() else caster.ask() }) { Text(stringResource(R.string.cast_look), color = Color.White) }
             Hint(stringResource(R.string.cast_look_hint))
             return@EditorSection
         }

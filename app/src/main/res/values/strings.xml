@@ -141,9 +141,13 @@
     <string name="playback_title">Playback</string>
     <string name="playback_away">Keep playing in the background</string>
     <string name="playback_away_hint">The music continues on the home screen and with the screen off. Stop it from the notification.</string>
-    <string name="cast_title">Listen on a TV or speaker (experimental)</string>
+    <string name="cast_title">Listen on a TV or speaker</string>
     <string name="cast_look">Find devices</string>
     <string name="cast_look_hint">Looks for Cast devices on the same Wi-Fi. While in use, the Google Cast library sends usage data to Google.</string>
+    <string name="cast_explain_title">Listen on a device on your Wi-Fi</string>
+    <string name="cast_explain">Finds Cast devices and sends them the music. Android requires the nearby devices permission to communicate with devices on the same network.\n\nThe sound goes straight from this device to the Cast device. It does not go over the internet.</string>
+    <string name="cast_denied_title">Cast is off</string>
+    <string name="cast_denied">Nearby devices is not allowed. The music plays on this device as before. To use Cast, allow it in Settings.</string>
     <string name="cast_searching">Looking for Cast devices on the same Wi-Fi.</string>
     <string name="cast_unavailable">Cast is not available on this device.</string>
     <string name="cast_delay">This device is silent while connected. Changes you make are heard after a short delay.</string>

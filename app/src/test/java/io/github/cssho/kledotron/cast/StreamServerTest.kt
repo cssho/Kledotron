@@ -14,7 +14,8 @@ import org.junit.Test
 
 class StreamServerTest {
     private val opening = wavOpening(48_000)
-    private val server = StreamServer(InetAddress.getLoopbackAddress(), "audio/wav", "wav", opening)
+    private val picture = ByteArray(300_000) { (it * 31).toByte() }
+    private val server = StreamServer(InetAddress.getLoopbackAddress(), "audio/wav", "wav", opening, picture)
 
     @After
     fun close() = server.close()
@@ -52,6 +53,17 @@ class StreamServerTest {
         assertEquals(405, open().apply { requestMethod = "DELETE" }.responseCode)
         assertEquals(200, open().apply { requestMethod = "HEAD" }.responseCode)
         assertEquals(0, server.listenerCount)
+    }
+
+    @Test
+    fun thePictureIsServedWholeWhileTheSoundGoesOn() {
+        open().inputStream
+        waitFor { server.listenerCount == 1 }
+        val got = open(server.pictureUrl)
+        assertEquals("image/png", got.contentType)
+        assertEquals(picture.size, got.contentLength)
+        assertArrayEquals(picture, got.inputStream.readBytes())
+        assertEquals(1, server.listenerCount)
     }
 
     @Test
