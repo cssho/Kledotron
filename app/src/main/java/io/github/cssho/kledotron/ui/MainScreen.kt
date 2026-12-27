@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -290,6 +292,10 @@ private fun Signals(
     }
 }
 
+private val PortGap = 8.dp
+/** 受け口の文字と枠の間に、少なくとも空ける幅。 */
+private val PortMargin = 6.dp
+
 /** 音のパートの受け口。届いている変調が大きいほど、枠が明るくなる。 */
 @Composable
 private fun Ports(
@@ -300,29 +306,42 @@ private fun Ports(
     anchors: Anchors,
 ) {
     val byId = remember(sources) { sources.all.associateBy { it.id } }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        for (section in holder.sections) {
-            val level by remember(isPlaying, section) {
-                derivedStateOf {
-                    if (!isPlaying) return@derivedStateOf 0
-                    frame.longValue
-                    val level = holder.patch.sectionLevel(section) { byId[it]?.contribution ?: 0f }
-                    (level * PORT_STEPS).roundToInt()
+    val style = MaterialTheme.typography.labelMedium
+    val measurer = rememberTextMeasurer()
+    val names = holder.sections.map { stringResource(it.label) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val widths = with(LocalDensity.current) {
+            names.map { measurer.measure(it, style, maxLines = 1).size.width.toDp() + PortMargin * 2 }
+        }
+        val share = (maxWidth - PortGap * (names.size - 1)) / names.size
+        // 同じ幅で収まらない細い画面では、文字の長さに合わせて分ける。
+        val isEven = widths.all { it <= share }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(PortGap)) {
+            holder.sections.forEachIndexed { index, section ->
+                val level by remember(isPlaying, section) {
+                    derivedStateOf {
+                        if (!isPlaying) return@derivedStateOf 0
+                        frame.longValue
+                        val level = holder.patch.sectionLevel(section) { byId[it]?.contribution ?: 0f }
+                        (level * PORT_STEPS).roundToInt()
+                    }
                 }
-            }
-            Box(Modifier.weight(1f).anchor(anchors, Part.Port(section)), Alignment.Center) {
-                // 入ってくる線と同じ光り方にする。
-                GlowCanvas(changes = { level }, Modifier.matchParentSize(), isLayered = true) {
-                    val strength = QUIET_PORT + (1f - QUIET_PORT) * sqrt(level.toFloat() / PORT_STEPS)
-                    frame(8.dp, MergedColor, strength, MergedWidth, MERGED_HALO)
+                Box(Modifier.weight(if (isEven) 1f else widths[index].value).anchor(anchors, Part.Port(section)), Alignment.Center) {
+                    // 入ってくる線と同じ光り方にする。
+                    GlowCanvas(changes = { level }, Modifier.matchParentSize(), isLayered = true) {
+                        val strength = QUIET_PORT + (1f - QUIET_PORT) * sqrt(level.toFloat() / PORT_STEPS)
+                        frame(8.dp, MergedColor, strength, MergedWidth, MERGED_HALO)
+                    }
+                    Text(
+                        names[index],
+                        Modifier.padding(PortMargin, 6.dp),
+                        color = Color.White,
+                        maxLines = 1,
+                        style = style,
+                        // 文字を大きくしている端末では、枠に収まるまで縮める。
+                        autoSize = TextAutoSize.StepBased(8.sp, style.fontSize, 0.5.sp),
+                    )
                 }
-                Text(
-                    stringResource(section.label),
-                    Modifier.padding(vertical = 6.dp),
-                    color = Color.White,
-                    maxLines = 1,
-                    style = MaterialTheme.typography.labelMedium,
-                )
             }
         }
     }
