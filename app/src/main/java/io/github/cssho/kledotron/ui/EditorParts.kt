@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import kotlinx.coroutines.delay
@@ -51,7 +54,7 @@ private val LeastHeight = 44.dp
 
 @Composable
 fun EditorSection(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium)
         content()
     }
@@ -59,10 +62,15 @@ fun EditorSection(title: String, content: @Composable () -> Unit) {
 
 /** 同じ幅で並べる。最後の段の余りは空けておく。 */
 @Composable
-fun <T> EvenRows(items: List<T>, columns: Int, content: @Composable RowScope.(index: Int, item: T) -> Unit) {
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+fun <T> EvenRows(
+    items: List<T>,
+    columns: Int,
+    columnGap: Dp = 8.dp,
+    content: @Composable RowScope.(index: Int, item: T) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         items.withIndex().chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(columnGap)) {
                 for ((index, item) in row) content(index, item)
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -87,7 +95,7 @@ fun ChoiceCell(
             .background(if (isSounding) UserColor.copy(alpha = 0.3f) else Color.Transparent)
             .border(1.dp, if (isSelected) UserColor else QuietLine, ItemShape)
             .selectable(isSelected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         Arrangement.Center,
         Alignment.CenterHorizontally,
     ) {
@@ -98,6 +106,32 @@ fun ChoiceCell(
             style = MaterialTheme.typography.bodyMedium,
         )
         if (detail != null) Text(detail, color = QuietText, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** 画面の中の切り替え。その下の選択肢と見分けられるように、ひと続きの面にする。 */
+@Composable
+fun <T> Segments(items: List<T>, selected: T, nameOf: @Composable (T) -> String, onSelect: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(4.dp).selectableGroup()) {
+        for (item in items) {
+            val isSelected = item == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isSelected) SelectedFill else Color.Transparent)
+                    .selectable(isSelected, role = Role.Tab) { onSelect(item) },
+                Alignment.Center,
+            ) {
+                Text(
+                    nameOf(item),
+                    color = if (isSelected) Color.White else QuietText,
+                    maxLines = 1,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
     }
 }
 
@@ -116,7 +150,7 @@ fun <T> Picker(
         LabeledBox(label, Modifier.clickable(role = Role.DropdownList) { isOpen = true }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(nameOf(selected), Modifier.weight(1f), Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("▾", color = UserColor)
+                Text("▾", color = Color.White)
             }
         }
         DropdownMenu(isOpen, onDismissRequest = { isOpen = false }) {
@@ -161,7 +195,7 @@ fun StepperFrame(
     LabeledBox(label, modifier, padding = 0) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RepeatButton("−", stringResource(R.string.less, label), onLess, Modifier.weight(1f))
-            Text(text, Modifier.widthIn(min = 26.dp), Color.White, maxLines = 1, textAlign = TextAlign.Center)
+            Text(text, Modifier.widthIn(min = 28.dp), Color.White, maxLines = 1, textAlign = TextAlign.Center)
             RepeatButton("+", stringResource(R.string.more, label), onMore, Modifier.weight(1f))
         }
     }
@@ -193,12 +227,12 @@ private fun RepeatButton(symbol: String, description: String, onStep: (() -> Uni
             .semantics { contentDescription = description },
         Alignment.Center,
     ) {
-        Text(symbol, color = if (onStep != null) UserColor else QuietLine, style = MaterialTheme.typography.titleMedium)
+        Text(symbol, color = if (onStep != null) Color.White else DisabledText, style = MaterialTheme.typography.titleMedium)
     }
 }
 
 @Composable
-private fun LabeledBox(label: String, modifier: Modifier, padding: Int = 10, content: @Composable () -> Unit) {
+private fun LabeledBox(label: String, modifier: Modifier, padding: Int = 12, content: @Composable () -> Unit) {
     Column(modifier, Arrangement.spacedBy(4.dp)) {
         Text(label, color = QuietText, maxLines = 1, style = MaterialTheme.typography.labelMedium)
         Box(

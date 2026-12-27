@@ -1,22 +1,25 @@
 package io.github.cssho.kledotron.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,8 +27,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
@@ -33,6 +38,8 @@ import io.github.cssho.kledotron.patch.PatchEntry
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.localName
 import io.github.cssho.kledotron.patch.localPatchName
+import io.github.cssho.kledotron.show.showColors
+import kotlin.math.roundToInt
 
 private const val MAX_NAME_LENGTH = 30
 
@@ -63,11 +70,12 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
     fun finishSaving(succeeded: Boolean, then: PatchEntry?) =
         finish(succeeded && (then == null || holder.select(then.id)))
 
-    OutlinedButton(
+    FrameButton(
         onClick = { dialog = PickerDialog.Choose },
         modifier,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
     ) {
+        PatchDot(holder.color, holder.theory.root, Modifier.padding(end = 8.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(holder.localPatchName(stringResource(R.string.language)), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (holder.isModified) {
@@ -167,9 +175,12 @@ private fun ChooseDialog(
         title = { Text(stringResource(R.string.patch_choose)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                SectionTitle(R.string.patch_presets)
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.SpaceBetween) {
+                    SectionTitle(R.string.patch_presets)
+                    SectionTitle(R.string.key_tempo)
+                }
                 for (entry in presets) {
-                    PatchName(entry, holder.currentId, Modifier.fillMaxWidth()) { onChoose(entry) }
+                    PatchName(entry, holder.currentId, Modifier.fillMaxWidth(), showsTempo = true) { onChoose(entry) }
                 }
                 if (own.isNotEmpty()) SectionTitle(R.string.patch_own)
                 for (entry in own) {
@@ -193,25 +204,47 @@ private fun ChooseDialog(
 private fun SectionTitle(@StringRes text: Int) {
     Text(
         stringResource(text),
-        Modifier.padding(top = 8.dp),
+        Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
         color = QuietText,
         style = MaterialTheme.typography.bodySmall,
     )
 }
 
 @Composable
-private fun PatchName(entry: PatchEntry, currentId: String?, modifier: Modifier, onClick: () -> Unit) {
+private fun PatchName(entry: PatchEntry, currentId: String?, modifier: Modifier, showsTempo: Boolean = false, onClick: () -> Unit) {
+    val isCurrent = entry.id == currentId
     Row(
-        modifier.clickable(onClick = onClick).heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.Start,
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isCurrent) SelectedFill else Color.Transparent)
+            .selectable(isCurrent, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        PatchDot(entry.color, entry.root)
         Text(
             if (entry.isPreset) localName(entry.name, stringResource(R.string.language)) else entry.name,
-            color = if (entry.id == currentId) UserColor else Color.White,
+            Modifier.weight(1f),
+            color = Color.White,
             style = MaterialTheme.typography.bodyLarge,
         )
+        if (showsTempo) {
+            Text(
+                entry.tempo.roundToInt().toString(),
+                color = QuietText,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            )
+        }
     }
+}
+
+/** ショー画面での、そのパッチの色。 */
+@Composable
+private fun PatchDot(color: Int?, root: Int, modifier: Modifier = Modifier) {
+    val tint = remember(color, root) { showColors(color, root).main }
+    Box(modifier.size(8.dp).background(Color(tint.red, tint.green, tint.blue), CircleShape))
 }
 
 @Composable
@@ -230,7 +263,7 @@ private fun NameDialog(@StringRes title: Int, initial: String, onDone: (String) 
             )
         },
         confirmButton = {
-            TextButton(onClick = { onDone(name.trim()) }, enabled = name.isNotBlank()) {
+            TextAction(onClick = { onDone(name.trim()) }, enabled = name.isNotBlank()) {
                 Text(stringResource(R.string.patch_save))
             }
         },
@@ -240,5 +273,5 @@ private fun NameDialog(@StringRes title: Int, initial: String, onDone: (String) 
 
 @Composable
 private fun DialogButton(@StringRes text: Int, onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(stringResource(text)) }
+    TextAction(onClick = onClick) { Text(stringResource(text)) }
 }

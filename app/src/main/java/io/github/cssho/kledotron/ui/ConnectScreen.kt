@@ -21,7 +21,6 @@ import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.getValue
@@ -33,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,6 +46,9 @@ import io.github.cssho.kledotron.source.Availability
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import java.util.Locale
+
+/** 画面の左右の余白。 */
+private val LeftMargin = 16.dp
 
 private const val NEW_CONNECTION_AMOUNT = 0.5f
 
@@ -76,8 +79,7 @@ fun ConnectScreen(
         }
     }
     val destinationList = @Composable { listModifier: Modifier ->
-        // 左の余白は、ラインを通すため。
-        Column(listModifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(listModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.connect_from, source.displayName),
                 Modifier.anchor(anchors, Part.Title),
@@ -88,20 +90,27 @@ fun ConnectScreen(
             DestinationList(source, section, holder, destination, anchors, Modifier.weight(1f)) { destination = it }
         }
     }
-    Box(modifier.anchor(anchors, Part.Surface)) {
+    Box(modifier.intoLeftMargin().anchor(anchors, Part.Surface)) {
         ConnectLines(anchors, source, section, holder, isPlaying, frame, animationFrame, Modifier.matchParentSize())
         if (isWide) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(start = LeftMargin), Arrangement.spacedBy(16.dp)) {
                 sourceList(Modifier.weight(3f))
                 destinationList(Modifier.weight(2f))
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(start = LeftMargin), Arrangement.spacedBy(12.dp)) {
                 sourceList(Modifier.weight(2f))
                 destinationList(Modifier.weight(3f))
             }
         }
     }
+}
+
+/** 画面の左の余白まで広げる。送り先へのラインを、項目の左端より外に通すため。 */
+private fun Modifier.intoLeftMargin() = layout { measurable, constraints ->
+    val margin = LeftMargin.roundToPx()
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + margin, maxWidth = constraints.maxWidth + margin))
+    layout(placeable.width - margin, placeable.height) { placeable.place(-margin, 0) }
 }
 
 @Composable
@@ -121,8 +130,8 @@ private fun SourceList(
         modifier = modifier.anchor(anchors, Part.SourceArea),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         // すき間に、選んだソースからのラインを通す。
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 8.dp),
     ) {
         items(sources.macros + sources.shown) { source ->
             val isSelected = source.id == selectedId
@@ -136,7 +145,7 @@ private fun SourceList(
                     .clip(ItemShape)
                     .border(1.dp, if (isSelected) source.origin.color else Color.Transparent, ItemShape)
                     .selectable(isSelected, role = Role.RadioButton) { onSelect(source) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
     }
@@ -203,7 +212,7 @@ private fun DestinationItem(
             .clip(ItemShape)
             .border(BorderStroke(1.dp, if (isConnected) color else QuietLine), ItemShape)
             .selectable(isConnected, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -223,7 +232,7 @@ private fun DestinationItem(
                     onChangeFinished,
                     Modifier.weight(1f),
                 )
-                TextButton(onClick = onDisconnect) { Text(stringResource(R.string.disconnect), color = Color.White) }
+                TextAction(onDisconnect) { Text(stringResource(R.string.disconnect)) }
             }
         }
     }

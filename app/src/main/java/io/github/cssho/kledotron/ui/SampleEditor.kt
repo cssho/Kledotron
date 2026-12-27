@@ -17,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -271,11 +270,11 @@ private fun StudioDialog(studio: SampleStudio) {
                 }
             },
             confirmButton = {
-                TextButton(studio::finishRecording, enabled = studio.recordedSeconds > 0f) {
+                TextAction(studio::finishRecording, enabled = studio.recordedSeconds > 0f) {
                     Text(stringResource(R.string.sample_finish))
                 }
             },
-            dismissButton = { TextButton(studio::cancel) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextAction(studio::cancel) { Text(stringResource(R.string.cancel)) } },
         )
         Stage.Working -> AlertDialog(
             onDismissRequest = {},
@@ -321,11 +320,11 @@ private fun Chooser(studio: SampleStudio, stage: Stage.Choosing) {
                     drawWave(stage.peaks, start, start + width)
                 }
                 Text(description, style = MaterialTheme.typography.bodyMedium)
-                TextButton({ studio.listenTo(startFrame()) }) { Text(stringResource(R.string.sample_listen)) }
+                TextAction({ studio.listenTo(startFrame()) }) { Text(stringResource(R.string.sample_listen)) }
             }
         },
-        confirmButton = { TextButton({ studio.choose(startFrame()) }) { Text(stringResource(R.string.sample_use)) } },
-        dismissButton = { TextButton(studio::cancel) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextAction({ studio.choose(startFrame()) }) { Text(stringResource(R.string.sample_use)) } },
+        dismissButton = { TextAction(studio::cancel) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

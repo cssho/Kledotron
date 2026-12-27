@@ -3,6 +3,7 @@ package io.github.cssho.kledotron.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -10,7 +11,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -70,7 +70,8 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
                 isSounding = i == sounding,
             )
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        // コードの列に合わせて、すぐ下に並べる。横に置くと、追加するたびに動いてしまう。
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             val move = { to: Int ->
                 holder.editTheory { it.copy(chords = it.chords.moved(index, to)) }
                 selected = to
@@ -86,7 +87,7 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
                 selected = (index - 1).coerceAtLeast(0)
             }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
             val (bars, beats) = chord.beats / BEATS_PER_BAR to chord.beats % BEATS_PER_BAR
             Stepper(
                 stringResource(R.string.chord_bars),
@@ -109,7 +110,7 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .toggleable(settings.showsOutsideChords, role = Role.Switch, onValueChange = settings::showOutsideChords),
-                Arrangement.spacedBy(10.dp),
+                Arrangement.spacedBy(12.dp),
                 Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.chord_outside), Modifier.weight(1f), Color.White)
@@ -168,7 +169,7 @@ private fun KindChoices(theory: Theory, chord: ChordStep, showsOutside: Boolean,
             Modifier.weight(1f),
         )
     }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Text(stringResource(R.string.chord_shift), Modifier.weight(1f).padding(end = 4.dp), QuietText, style = MaterialTheme.typography.bodyMedium)
         for ((shift, symbol) in SHIFTS) {
             ChoiceCell(symbol, shift == chord.shift, { onChange(chord.copy(shift = shift)) }, Modifier.weight(1f))
@@ -177,7 +178,7 @@ private fun KindChoices(theory: Theory, chord: ChordStep, showsOutside: Boolean,
 }
 
 @Composable
-private fun Action(@StringRes label: Int, enabled: Boolean, onClick: () -> Unit) =
-    TextButton(onClick, enabled = enabled) { Text(stringResource(label), color = if (enabled) Color.White else QuietLine) }
+private fun RowScope.Action(@StringRes label: Int, enabled: Boolean, onClick: () -> Unit) =
+    TextAction(onClick, Modifier.weight(1f), enabled) { Text(stringResource(label), maxLines = 1) }
 
 private fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }

@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,6 +55,7 @@ import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.localPatchName
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.source.SourceRegistry
+import io.github.cssho.kledotron.ui.FrameButton
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -224,11 +222,10 @@ private fun ShowButton(label: Int, modifier: Modifier = Modifier, onClick: () ->
     ShowButton(stringResource(label), modifier, onClick)
 
 @Composable
-private fun ShowButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = OutlinedButton(
+private fun ShowButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = FrameButton(
     onClick,
     modifier,
-    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black.copy(alpha = 0.6f)),
-    contentPadding = PaddingValues(horizontal = 16.dp),
+    container = Color.Black.copy(alpha = 0.6f),
 ) { Text(label, maxLines = 1) }
 
 @Composable

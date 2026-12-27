@@ -30,7 +30,7 @@ fun MidiSection(midi: MidiOutput) {
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .toggleable(destination.isOn, role = Role.Switch) { midi.setOn(destination.name, it) },
-                Arrangement.spacedBy(10.dp),
+                Arrangement.spacedBy(12.dp),
                 Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {

@@ -71,9 +71,7 @@ fun DetailScreen(
     }
     var part by rememberSaveable { mutableStateOf(DetailPart.SONG) }
     Column(modifier, Arrangement.spacedBy(16.dp)) {
-        EvenRows(DetailPart.entries, DetailPart.entries.size) { _, choice ->
-            ChoiceCell(stringResource(choice.label), choice == part, { part = choice }, Modifier.weight(1f))
-        }
+        Segments(DetailPart.entries, part, { stringResource(it.label) }) { part = it }
         val rest = Modifier.weight(1f)
         when (part) {
             DetailPart.SONG -> Song(isWide, harmony, rhythm, rest)

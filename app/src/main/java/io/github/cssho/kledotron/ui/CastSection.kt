@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -41,7 +40,7 @@ fun CastSection() {
     }
     EditorSection(stringResource(R.string.cast_title)) {
         if (!caster.hasAsked) {
-            OutlinedButton({ if (needsLocalNetwork(context)) askPermission() else caster.ask() }) { Text(stringResource(R.string.cast_look), color = Color.White) }
+            FrameButton({ if (needsLocalNetwork(context)) askPermission() else caster.ask() }) { Text(stringResource(R.string.cast_look), color = Color.White) }
             Hint(stringResource(R.string.cast_look_hint))
             return@EditorSection
         }
@@ -51,7 +50,7 @@ fun CastSection() {
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .toggleable(device.isOn, role = Role.Switch) { caster.setOn(device.id, it) },
-                Arrangement.spacedBy(10.dp),
+                Arrangement.spacedBy(12.dp),
                 Alignment.CenterVertically,
             ) {
                 Text(device.name, Modifier.weight(1f), Color.White)
@@ -78,7 +77,7 @@ fun CastSection() {
 private fun Volume(caster: Caster) {
     val label = stringResource(R.string.cast_volume)
     var held by remember { mutableStateOf<Float?>(null) }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Hint(label)
         Slider(
             held ?: caster.volume,

@@ -3,14 +3,15 @@ package io.github.cssho.kledotron.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LongState
@@ -43,12 +44,15 @@ fun SensorSection(
     }
     EditorSection(stringResource(R.string.sensor_title)) {
         Text(stringResource(R.string.sensor_about), color = QuietText, style = MaterialTheme.typography.bodySmall)
-        EvenRows(sources.switchable, if (isWide) 2 else 1) { _, source ->
-            SensorRow(source, frame, { onEnable(source) }, Modifier.weight(1f)) { isUsed ->
-                settings.setSourceUsed(source.id, isUsed)
-                sources.setUsed(source, isUsed)
-            }
+        val use = { source: Source, isUsed: Boolean ->
+            settings.setSourceUsed(source.id, isUsed)
+            sources.setUsed(source, isUsed)
         }
+        val (missing, usable) = sources.switchable.partition { it.availability == Availability.UNAVAILABLE }
+        EvenRows(usable, if (isWide) 2 else 1, columnGap = 32.dp) { _, source ->
+            SensorRow(source, frame, { onEnable(source) }, Modifier.weight(1f)) { use(source, it) }
+        }
+        if (missing.isNotEmpty()) MissingRow(missing) { isUsed -> for (source in missing) use(source, isUsed) }
     }
 }
 
@@ -67,33 +71,49 @@ private fun SensorRow(
         }
     }
     Row(
-        modifier.toggleable(source.isUsed, role = Role.Switch, onValueChange = onChange).padding(end = 8.dp),
+        modifier.toggleable(source.isUsed, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
         MeterDial(source, frame, 40.dp)
         Column(Modifier.weight(1f)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Text(source.displayName, color = source.textColor, style = MaterialTheme.typography.bodyMedium)
-                if (source.availability == Availability.ACTIVE) {
+                if (source.availability == Availability.ACTIVE && hasReacted) {
                     Text(
-                        stringResource(if (hasReacted) R.string.sensor_reacted else R.string.sensor_not_yet),
-                        color = if (hasReacted) source.origin.color else QuietText,
+                        stringResource(R.string.sensor_reacted),
+                        color = source.origin.color,
                         style = MaterialTheme.typography.labelMedium,
                     )
-                } else {
-                    StatusText(source, R.string.source_needs_permission)
                 }
             }
-            if (source.availability == Availability.NEEDS_PERMISSION) {
-                TextButton(onEnable) { Text(stringResource(R.string.source_enable)) }
-            } else {
-                val isMissing = source.availability == Availability.UNAVAILABLE
-                val hint = if (isMissing) R.string.hint_missing else hintOf(source.id)
-                Text(stringResource(hint), color = QuietText, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(hintOf(source.id)), color = QuietText, style = MaterialTheme.typography.bodySmall)
+        }
+        // 使わないものは画面から隠せるように、許可がなくてもスイッチは残す。
+        if (source.isUsed && source.availability == Availability.NEEDS_PERMISSION) {
+            FrameButton(onEnable, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Text(stringResource(R.string.source_enable), maxLines = 1)
             }
         }
         Switch(source.isUsed, onCheckedChange = null)
+    }
+}
+
+/** この端末で値を取れないもの。1 つにまとめて、画面に出すかどうかだけを選ぶ。 */
+@Composable
+private fun MissingRow(sources: List<Source>, onChange: (Boolean) -> Unit) {
+    val isUsed = sources.any { it.isUsed }
+    Row(
+        Modifier.toggleable(isUsed, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.sensor_missing), color = QuietText, style = MaterialTheme.typography.bodyMedium)
+            val names = sources.map { it.displayName }.joinToString(stringResource(R.string.list_separator))
+            Text(names, color = QuietText, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(isUsed, onCheckedChange = null)
     }
 }
 

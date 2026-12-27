@@ -63,6 +63,9 @@ class PatchHolder(
     // つまみを動かすたびに JSON を読み直さないように、音の設定が変わった時だけ計算する。
     private val sound by derivedStateOf(referentialEqualityPolicy()) { patch.sound }
 
+    /** 今のパッチの色。つまみを動かしただけの時は変わらない。 */
+    val color by derivedStateOf { patch.color }
+
     /** 今のパッチのキー、進行、リズム。 */
     val theory by derivedStateOf { Theory.from(sound) }
 

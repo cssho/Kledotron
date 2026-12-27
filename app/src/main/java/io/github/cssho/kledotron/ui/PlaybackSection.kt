@@ -26,7 +26,7 @@ fun PlaybackSection(continuesAway: Boolean, onChange: (Boolean) -> Unit) {
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .toggleable(continuesAway, role = Role.Switch, onValueChange = onChange),
-            Arrangement.spacedBy(10.dp),
+            Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {

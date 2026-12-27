@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,9 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
@@ -146,17 +143,19 @@ fun MainScreen(
     ) {
         val isWide = maxWidth > maxHeight
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Header(
-                isPlaying,
-                onToggle,
-                recordButton = { SoundButton(sound, isPlaying) },
-                patchPicker = { PatchPicker(patchHolder) },
-                // 横長の画面は高さが足りないので、タブも同じ段に置く。
-                tabs = if (isWide) ({ Tabs(page, onSelect = { page = it }) }) else null,
-            )
+            Column {
+                Header(
+                    isPlaying,
+                    onToggle,
+                    recordButton = { SoundButton(sound, isPlaying) },
+                    patchPicker = { PatchPicker(patchHolder) },
+                    // 横長の画面は高さが足りないので、タブも同じ段に置く。
+                    tabs = if (isWide) ({ Tabs(page, onSelect = { page = it }) }) else null,
+                )
+                if (!isWide) Tabs(page, onSelect = { page = it })
+            }
             RecordingMessage(recorded, sound::dismiss)
             if (playback.hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
-            if (!isWide) Tabs(page, onSelect = { page = it })
             when (page) {
                 Page.PLAY -> {
                     val signals = @Composable { signalsModifier: Modifier ->
@@ -215,12 +214,7 @@ fun MainScreen(
 private fun PlayPad(sources: SourceRegistry, animationFrame: LongState, onShow: () -> Unit, modifier: Modifier) {
     Box(modifier) {
         XyPad(sources.touchX, sources.touchY, animationFrame, Modifier.fillMaxSize())
-        OutlinedButton(
-            onShow,
-            Modifier.align(Alignment.TopEnd).padding(8.dp),
-            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black),
-            contentPadding = PaddingValues(horizontal = 14.dp),
-        ) { Text(stringResource(R.string.show)) }
+        FrameButton(onShow, Modifier.align(Alignment.TopEnd).padding(8.dp), container = Color.Black) { Text(stringResource(R.string.show)) }
     }
 }
 
@@ -235,7 +229,12 @@ private fun Tabs(selected: Page, onSelect: (Page) -> Unit) {
         },
     ) {
         for (page in Page.entries) {
-            Tab(selected = page == selected, onClick = { onSelect(page) }, text = { Text(stringResource(page.label)) })
+            Tab(
+                selected = page == selected,
+                onClick = { onSelect(page) },
+                text = { Text(stringResource(page.label)) },
+                unselectedContentColor = QuietText,
+            )
         }
     }
 }
@@ -262,7 +261,7 @@ private fun Header(
             patchPicker()
         }
         recordButton()
-        OutlinedButton(onClick = onToggle, contentPadding = PaddingValues(horizontal = 14.dp)) {
+        MainButton(onToggle) {
             Text(stringResource(if (isPlaying) R.string.stop else R.string.play))
         }
     }

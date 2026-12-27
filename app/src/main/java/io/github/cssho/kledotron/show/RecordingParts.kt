@@ -1,9 +1,7 @@
 package io.github.cssho.kledotron.show
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,6 +24,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withStarted
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.record.SoundRecording
+import io.github.cssho.kledotron.ui.FrameButton
 import kotlinx.coroutines.delay
 
 private const val SECONDS_CHECK_MILLIS = 200L
@@ -35,16 +34,15 @@ private val RecordingRed = Color(0xFFFF4040)
 /** 録音を始める。録っている間は長さを見せ、押すと、そこまでを保存する。 */
 @Composable
 fun SoundButton(sound: SoundRecording, isPlaying: Boolean) {
-    val padding = PaddingValues(horizontal = 14.dp)
     if (sound.state == Recording.Running) {
         val seconds by produceSeconds(sound::seconds)
         val stop = stringResource(R.string.sound_stop)
-        OutlinedButton(sound::finish, Modifier.semantics { contentDescription = stop }, contentPadding = padding) {
-            Text("●", Modifier.padding(end = 6.dp), color = RecordingRed, maxLines = 1)
+        FrameButton(sound::finish, Modifier.semantics { contentDescription = stop }) {
+            Text("●", Modifier.padding(end = 8.dp), color = RecordingRed, maxLines = 1)
             Text(stringResource(R.string.sound_length, seconds / 60, seconds % 60), maxLines = 1)
         }
     } else {
-        OutlinedButton(sound::start, enabled = isPlaying && sound.state != Recording.Saving, contentPadding = padding) {
+        FrameButton(sound::start, enabled = isPlaying && sound.state != Recording.Saving) {
             Text(stringResource(R.string.sound_record), maxLines = 1)
         }
     }

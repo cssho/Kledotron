@@ -97,7 +97,7 @@ private fun TrackOverview(
             .border(1.dp, if (isSelected) UserColor else Color.Transparent, ItemShape)
             .selectable(isSelected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 44.dp)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 12.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
@@ -108,7 +108,7 @@ private fun TrackOverview(
             maxLines = 1,
             style = MaterialTheme.typography.bodyMedium,
         )
-        Canvas(Modifier.weight(1f).height(18.dp)) {
+        Canvas(Modifier.weight(1f).height(20.dp)) {
             val pitch = size.width / columns
             val cell = Size(pitch - 1.5.dp.toPx(), size.height)
             row.forEachIndexed { i, step ->
@@ -150,7 +150,7 @@ fun TrackEditor(track: Track, holder: PatchHolder, songStep: State<Int?>) {
         StepperFrame(
             stringResource(R.string.rhythm_rotation),
             // 手で変えた並びには、もとの位置がない。
-            rotation?.toString() ?: "–",
+            rotation?.toString() ?: stringResource(R.string.rhythm_by_hand),
             onLess = { edit { it.rotated(-1) } },
             onMore = { edit { it.rotated(1) } },
             Modifier.weight(1f),
@@ -259,13 +259,13 @@ private fun StepCell(
             .height(44.dp)
             .clip(ItemShape)
             .background(if (step == REST) Color.Transparent else stepColor(step).let { it.copy(alpha = it.alpha * CELL_FILL) })
-            // 休みの所でも数えやすいように、4 つごとの頭は枠を明るくする。
+            // 休みの所でも数えやすいように、4 つごとの頭は枠を少し明るくする。
             .border(
                 if (isSounding || isSelected) 2.dp else 1.dp,
                 when {
                     isSounding || isSelected -> Color.White
                     step != REST -> UserColor
-                    index % 4 == 0 -> QuietText
+                    index % 4 == 0 -> MarkLine
                     else -> QuietLine
                 },
                 ItemShape,

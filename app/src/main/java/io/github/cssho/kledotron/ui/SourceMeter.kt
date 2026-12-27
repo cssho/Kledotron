@@ -82,7 +82,7 @@ fun SourceMeter(
 /** 横に並べたメーター。つながっている数も出す。 */
 @Composable
 fun SourceRow(source: Source, frame: LongState, connectionCount: Int, modifier: Modifier = Modifier) {
-    Row(modifier, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         MeterDial(source, frame, 32.dp)
         Column {
             Text(source.displayName, color = source.textColor, style = MaterialTheme.typography.bodyMedium)

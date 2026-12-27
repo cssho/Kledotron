@@ -270,7 +270,7 @@ private fun Density.connectPaths(
     val item = anchors[Part.Cell(sourceId)]?.takeIf { it.bottom in sourceArea.top..sourceArea.bottom }
     val start = if (item != null) {
         val x = item.right - 14.dp.toPx()
-        val y = item.bottom + 3.dp.toPx()
+        val y = item.bottom + 4.dp.toPx()
         listOf(Offset(x, item.bottom), Offset(x, y), Offset(laneX, y))
     } else {
         // 選んだソースがスクロールで隠れている時は、見出しから引く。

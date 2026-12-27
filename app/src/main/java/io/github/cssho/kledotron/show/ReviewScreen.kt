@@ -17,11 +17,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +33,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.ui.DialogFrame
+import io.github.cssho.kledotron.ui.FrameButton
+import io.github.cssho.kledotron.ui.MainButton
+import io.github.cssho.kledotron.ui.TextAction
 
 /** 録ったものをくり返し再生し、共有するか消すかを選ぶ。閉じても、ファイルは残る。 */
 @Composable
@@ -67,12 +68,12 @@ fun ReviewScreen(saved: Recording.Saved, onClose: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            OutlinedButton(onClose) { Text(stringResource(R.string.show_close)) }
-            OutlinedButton({ isPlaying = !isPlaying }) {
+            FrameButton(onClose) { Text(stringResource(R.string.show_close)) }
+            FrameButton({ isPlaying = !isPlaying }) {
                 Text(stringResource(if (isPlaying) R.string.review_pause else R.string.review_play))
             }
-            OutlinedButton({ asksDelete = true }) { Text(stringResource(R.string.review_delete)) }
-            Button({
+            FrameButton({ asksDelete = true }) { Text(stringResource(R.string.review_delete)) }
+            MainButton({
                 isPlaying = false
                 share(context, saved)
             }) { Text(stringResource(R.string.review_share)) }
@@ -81,14 +82,15 @@ fun ReviewScreen(saved: Recording.Saved, onClose: () -> Unit) {
     if (asksDelete) {
         AlertDialog(
             onDismissRequest = { asksDelete = false },
+            modifier = DialogFrame,
             text = { Text(stringResource(R.string.review_delete_question)) },
             confirmButton = {
-                TextButton({
+                TextAction({
                     context.contentResolver.delete(saved.file, null, null)
                     onClose()
                 }) { Text(stringResource(R.string.review_delete)) }
             },
-            dismissButton = { TextButton({ asksDelete = false }) { Text(stringResource(R.string.review_keep)) } },
+            dismissButton = { TextAction({ asksDelete = false }) { Text(stringResource(R.string.review_keep)) } },
         )
     }
 }

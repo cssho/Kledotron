@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -95,7 +94,7 @@ fun TimbreEditor(
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         ChoiceCell(
             stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more),
-            showsAll,
+            isSelected = false,
             { showsAll = !showsAll },
             Modifier.weight(1f),
         )
@@ -131,7 +130,7 @@ private fun VoiceNote(holder: PatchHolder, sources: SourceRegistry) {
     if (!isUsed) return
     val enable = rememberPermissionFlow(PermissionRequest.VOCODER, sources::restartVoice)
     if (sources.singing.needsPermission) {
-        TextButton(enable) { Text(stringResource(R.string.vocoder_enable)) }
+        TextAction(enable) { Text(stringResource(R.string.vocoder_enable)) }
     } else {
         Text(stringResource(R.string.vocoder_note), color = QuietText, style = MaterialTheme.typography.bodySmall)
     }
@@ -139,7 +138,7 @@ private fun VoiceNote(holder: PatchHolder, sources: SourceRegistry) {
 
 @Composable
 private fun Items(holder: PatchHolder, items: List<TimbreItem>, columns: Int) {
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         for (row in items.chunked(columns)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
                 for (item in row) Item(holder, item, Modifier.weight(1f))

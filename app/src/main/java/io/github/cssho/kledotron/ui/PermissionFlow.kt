@@ -13,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestMultiple
 import androidx.annotation.StringRes
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -130,8 +129,8 @@ private fun PermissionDialog(
         title = { Text(stringResource(title)) },
         text = { Text(stringResource(message)) },
         confirmButton = {
-            TextButton(onClick = { onDismiss(); onConfirm() }) { Text(stringResource(confirm)) }
+            TextAction(onClick = { onDismiss(); onConfirm() }) { Text(stringResource(confirm)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.not_now)) } },
+        dismissButton = { TextAction(onClick = onDismiss) { Text(stringResource(R.string.not_now)) } },
     )
 }

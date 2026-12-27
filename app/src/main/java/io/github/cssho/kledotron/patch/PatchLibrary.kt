@@ -6,8 +6,19 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-/** 選べるパッチ。[id] は保存に使うので変えない。 */
-data class PatchEntry(val id: String, val name: String, val isPreset: Boolean)
+/**
+ * 選べるパッチ。[id] は保存に使うので変えない。
+ *
+ * @param color パッチの色。null なら、キーの [root] から決める。
+ */
+data class PatchEntry(
+    val id: String,
+    val name: String,
+    val isPreset: Boolean,
+    val color: Int?,
+    val root: Int,
+    val tempo: Float,
+)
 
 /** パッチの置き場所。テストで差し替えられるように、読み書きだけを切り出す。 */
 interface PatchFiles {
@@ -59,7 +70,10 @@ class PatchLibrary(private val files: PatchFiles, private val knownSources: Set<
         files.userFiles().flatMapTo(mutableSetOf()) { load(USER_PREFIX + it)?.sampleNames ?: return null }
 
     private fun entry(id: String): PatchEntry? =
-        load(id)?.let { PatchEntry(id, it.name, isPreset = id.startsWith(PRESET_PREFIX)) }
+        load(id)?.let {
+            val theory = Theory.from(it.sound)
+            PatchEntry(id, it.name, id.startsWith(PRESET_PREFIX), it.color, theory.root, theory.tempo)
+        }
 
     companion object {
         private const val PRESET_PREFIX = "preset:"
