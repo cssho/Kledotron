@@ -69,15 +69,20 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Android 12 には、機器の音量をボタンで変えられない端末があるので、開いている間は自分で渡す。 */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val direction = when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> 1
-            KeyEvent.KEYCODE_VOLUME_DOWN -> -1
-            else -> 0
-        }
-        if (direction == 0 || !caster.isOn) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_DOWN) caster.stepVolume(direction)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val direction = volumeDirection(keyCode)
+        if (direction == 0 || !caster.isOn) return super.onKeyDown(keyCode, event)
+        caster.stepVolume(direction)
         return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent) =
+        volumeDirection(keyCode) != 0 && caster.isOn || super.onKeyUp(keyCode, event)
+
+    private fun volumeDirection(keyCode: Int) = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP -> 1
+        KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+        else -> 0
     }
 
     override fun onStart() {
