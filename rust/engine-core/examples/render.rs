@@ -2,6 +2,7 @@
 //!
 //! `cargo run --release -p engine-core --example render -- <パッチの JSON>... [--raw <出力先>]`
 //! `--raw` を付けると、最後のパッチを 48 kHz、32 bit 浮動小数、ステレオで書き出す。
+//! パッチのサンプルは、環境変数 `SAMPLES` のフォルダにある `<名前>.raw`(48 kHz、32 bit 浮動小数、モノラル)から読む。
 
 use engine_core::{Controls, Destination, Engine, Patch};
 use std::time::Instant;
@@ -50,7 +51,27 @@ fn turn_macro(controls: &Controls, json: &serde_json::Value, source: &str, posit
     }
 }
 
+/// 環境変数で指したフォルダの音を、全部読む。
+fn load_samples(controls: &Controls) {
+    let Some(folder) = std::env::var_os("SAMPLES") else {
+        return;
+    };
+    for file in std::fs::read_dir(folder).expect("a folder").flatten() {
+        let path = file.path();
+        if path.extension().is_some_and(|e| e == "raw") {
+            let bytes = std::fs::read(&path).expect("a readable sample");
+            let samples: Vec<f32> = bytes
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
+            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+            controls.samples.load(&name, &samples, RATE as u32);
+        }
+    }
+}
+
 fn render(patch: &Patch, controls: &Controls) -> (Vec<f32>, f32) {
+    load_samples(controls);
     controls.set_patch(patch);
     let mut engine = Engine::new(RATE as f32);
     engine.set_playing(true);

@@ -18,7 +18,9 @@ class TimbreTest {
             "Effects" to "effects",
         )
         val number = """([\d._]+)"""
-        val engine = Regex("""sound!\((\w+) \{(.*?)\n}\);""", RegexOption.DOT_MATCHES_ALL).findAll(source).flatMap { block ->
+        val engine = Regex("""sound!\((\w+) \{(.*?)\n}\);""", RegexOption.DOT_MATCHES_ALL).findAll(source)
+            // サンプルの項目は、まだ画面にない。
+            .filter { it.groupValues[1] != "SampleSound" }.flatMap { block ->
             Regex("""^ {4}(\w+): $number, $number, $number;""", RegexOption.MULTILINE).findAll(block.groupValues[2]).map {
                 val (id, default, min, max) = it.destructured
                 listOf(names.getValue(block.groupValues[1]), id) + listOf(default, min, max).map { n -> n.replace("_", "").toFloat() }

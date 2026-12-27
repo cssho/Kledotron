@@ -34,6 +34,7 @@ const BUSY: &str = r#"{
         "kick": "X...X...X...X...", "snare": "....X.......X..x", "hat": "o.x.o.x.o.x.o.xx"
     },
     "pad": {"attack": 0.1, "delay": 0.2}, "drums": {"delay": 0.2, "reverb": 0.4},
+    "samples": [{"name": "hit", "pattern": "x.x."}, {"name": "hit", "pattern": "..x", "sound": {"decay": 0.2, "reverse": 1}}],
     "effects": {"delay_feedback": 0.7, "reverb_seconds": 5}
 }"#;
 /// 雰囲気もテンポも大きく違うパッチ。
@@ -270,6 +271,7 @@ fn restarting_during_the_fade_brings_the_sound_back() {
 #[test]
 fn render_does_not_touch_the_allocator() {
     let (mut engine, controls, patches) = (playing_engine(RATE), Controls::new(), both_patches());
+    controls.samples.load("hit", &[0.3; 20_000], 44_100);
     let mut out = vec![0.0_f32; 1920 * 500];
     let before = ALLOCATIONS.with(Cell::get);
     render_with_jumps(&mut engine, &controls, &patches, &mut out);

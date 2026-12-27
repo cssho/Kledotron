@@ -3,6 +3,7 @@
 use crate::ear::VoiceRing;
 use crate::harmony::MAX_PAD_VOICES;
 use crate::modulation::AtomicF32;
+use crate::sampler::SampleBank;
 use crate::{ModMatrix, Patch};
 use bytemuck::Zeroable;
 use std::sync::atomic::{fence, AtomicU32, Ordering};
@@ -16,16 +17,19 @@ pub enum Part {
     Arp,
     Drums,
     Bass,
+    Samples,
 }
 
 impl Part {
-    pub const ALL: [Self; 4] = [Self::Pad, Self::Arp, Self::Drums, Self::Bass];
+    pub const ALL: [Self; 5] = [Self::Pad, Self::Arp, Self::Drums, Self::Bass, Self::Samples];
 }
 
 pub struct Controls {
     pub matrix: ModMatrix,
     /// マイクの音。ボコーダーが歌う。
     pub voice: VoiceRing,
+    /// 録った音やファイルの音。パッチが名前で指す。
+    pub samples: SampleBank,
     pub(crate) patch: PatchCell,
     pad_voices: [AtomicF32; MAX_PAD_VOICES],
     /// [`Part`] の番号。0 なら全部を鳴らす。
@@ -50,6 +54,7 @@ impl Controls {
         Self {
             matrix: ModMatrix::new(),
             voice: VoiceRing::new(),
+            samples: SampleBank::new(),
             patch: PatchCell::new(),
             pad_voices: [const { AtomicF32::zero() }; MAX_PAD_VOICES],
             solo: AtomicU32::new(0),

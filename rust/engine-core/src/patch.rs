@@ -1,6 +1,7 @@
 //! 1 曲分の音の設定。JSON から読み、音声側へは固定長の数値の並びとして渡す。
 
 use crate::harmony::{MODE_NAMES, QUALITY_NAMES};
+use crate::sampler::sample_id;
 use crate::variation::VARIATION_NAMES;
 use bytemuck::{Pod, Zeroable};
 use serde::Deserialize;
@@ -8,6 +9,8 @@ use serde::Deserialize;
 pub const MAX_CHORDS: usize = 8;
 pub const MAX_STEPS: usize = 32;
 pub const DRUMS: usize = 6;
+/// 1 つのパッチに入れられる、録った音やファイルの音の数。
+pub const SAMPLES: usize = 2;
 const MELODY_NAMES: [&str; 3] = ["safe", "scale", "miyako"];
 const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -43,9 +46,22 @@ pub struct Patch {
     pub arp_sound: ArpSound,
     pub drum_sound: DrumSound,
     pub bass_sound: BassSound,
+    pub samples: [SampleSlot; SAMPLES],
     pub effects: Effects,
     /// 何曲目か。`Controls` が付ける。前と同じなら、曲を頭に戻さない。
     pub(crate) song: u32,
+}
+
+/// 録った音やファイルの音と、その鳴らし方。
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+pub struct SampleSlot {
+    /// 名前から作った番号。0 なら使わない。
+    pub id: u32,
+    pub sound: SampleSound,
+    pub len: u32,
+    /// ステップごとの強さ。0 は休み。
+    pub steps: [f32; MAX_STEPS],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -236,6 +252,22 @@ sound!(BassSound {
     reverb: 0.0, 0.0, 1.0;
 });
 
+sound!(SampleSound {
+    level: 0.6, 0.0, 1.0;
+    /// 使う範囲の両端。音全体の長さに対する割合。
+    start: 0.0, 0.0, 1.0;
+    end: 1.0, 0.0, 1.0;
+    /// 高さをずらす量(半音)。長さも一緒に変わる。
+    pitch: 0.0, -24.0, 24.0;
+    cutoff: 18_000.0, 200.0, 18_000.0;
+    /// 小さくなって消えるまで。いちばん長くすると、弱めずに最後まで鳴らす。
+    decay: 8.0, 0.02, 8.0;
+    /// 0.5 以上なら、後ろから鳴らす。
+    reverse: 0.0, 0.0, 1.0;
+    delay: 0.0, 0.0, 1.0;
+    reverb: 0.15, 0.0, 1.0;
+});
+
 sound!(Effects {
     /// くり返しの間隔(16 分音符の数)。
     delay_steps: 3.0, 1.0, 8.0;
@@ -257,6 +289,7 @@ pub(crate) struct Timbre {
     pub arp: ArpSound,
     pub drums: DrumSound,
     pub bass: BassSound,
+    pub samples: [SampleSound; SAMPLES],
     pub effects: Effects,
 }
 
@@ -269,6 +302,17 @@ impl Timbre {
         self.drums.approach(&target.drums, rate);
         self.bass.approach(&target.bass, rate);
         self.effects.approach(&target.effects, rate);
+        for (now, target) in self.samples.iter_mut().zip(&target.samples) {
+            now.approach(target, rate);
+            // 鳴らし始めにだけ読む値は、すぐに合わせる。
+            *now = SampleSound {
+                level: now.level,
+                cutoff: now.cutoff,
+                delay: now.delay,
+                reverb: now.reverb,
+                ..*target
+            };
+        }
         self.pad.register = before.pad.register;
         self.arp.register = before.arp.register;
         self.bass.register = before.bass.register;
@@ -284,6 +328,7 @@ impl Patch {
             arp: self.arp_sound,
             drums: self.drum_sound,
             bass: self.bass_sound,
+            samples: self.samples.map(|s| s.sound),
             effects: self.effects,
         }
     }
@@ -293,6 +338,9 @@ impl Patch {
         self.arp_sound = timbre.arp;
         self.drum_sound = timbre.drums;
         self.bass_sound = timbre.bass;
+        for (slot, sound) in self.samples.iter_mut().zip(timbre.samples) {
+            slot.sound = sound;
+        }
         self.effects = timbre.effects;
     }
 
@@ -359,7 +407,18 @@ struct SoundJson {
     arp: ArpSound,
     drums: DrumSound,
     bass: BassSound,
+    samples: Vec<SampleJson>,
     effects: Effects,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct SampleJson {
+    /// 音の名前。空なら使わない。
+    name: String,
+    /// 打楽器と同じ書き方の並び。
+    pattern: String,
+    sound: SampleSound,
 }
 
 #[derive(Deserialize)]
@@ -428,6 +487,7 @@ impl Default for SoundJson {
             arp: ArpSound::default(),
             drums: DrumSound::default(),
             bass: BassSound::default(),
+            samples: Vec::new(),
             effects: Effects::default(),
         }
     }
@@ -486,6 +546,18 @@ impl SoundJson {
         let rows = patch.drums.iter_mut().zip(&mut patch.drum_len);
         for ((row, len), pattern) in rows.zip(drums) {
             *len = fill(row, &mut pattern.chars().map(parse_drum_step))?;
+        }
+
+        if self.samples.len() > SAMPLES {
+            return Err(format!("{} samples", self.samples.len()));
+        }
+        for (index, slot) in patch.samples.iter_mut().enumerate() {
+            let empty = SampleJson::default();
+            let written = self.samples.get(index).unwrap_or(&empty);
+            slot.id = sample_id(&written.name);
+            slot.sound = written.sound.clamped();
+            let mut steps = written.pattern.chars().map(parse_drum_step);
+            slot.len = fill(&mut slot.steps, &mut steps)?;
         }
 
         patch.pad_sound = self.pad.clamped();
@@ -622,6 +694,8 @@ mod tests {
             r#"{"chords":[{"degree":1,"tones":3,"bars":1,"quality":"m9"}]}"#,
             r#"{"melody":"all"}"#,
             r#"{"variation":"huge"}"#,
+            r#"{"samples":[{},{},{}]}"#,
+            r#"{"samples":[{"pattern":"x?"}]}"#,
             r#"{"patterns":{"kick":"................................."}}"#,
             r#"{"patterns":{"arp":"a . . . . . . . . . . . . . . ."}}"#,
         ] {

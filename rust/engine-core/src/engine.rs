@@ -10,11 +10,12 @@ use crate::limiter::Limiter;
 use crate::loop_fade;
 use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
-use crate::patch::{ArpStep, BassStep, Timbre, DRUMS};
+use crate::patch::{ArpStep, BassStep, Timbre, DRUMS, SAMPLES};
 use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
 use crate::reverb::Reverb;
+use crate::sampler::{SampleBank, Sampler};
 use crate::variation::{lap_beats, Variation};
 use crate::vocoder::Vocoder;
 use crate::{Controls, Destination, ModMatrix, Part, Patch};
@@ -26,6 +27,7 @@ const PAD_GAIN: f32 = 0.22;
 const ARP_GAIN: f32 = 0.5;
 const DRUM_GAIN: f32 = 0.7;
 const BASS_GAIN: f32 = 0.6;
+const SAMPLE_GAIN: f32 = 0.9;
 const REVERB_GAIN: f32 = 0.5;
 const VOCODER_GAIN: f32 = 2.0;
 const VOCODER_REVERB: f32 = 0.25;
@@ -124,6 +126,7 @@ pub struct Engine {
     arpeggio: Arpeggio,
     percussion: Percussion,
     rain: Rain,
+    sampler: Sampler,
     ear: Ear,
     vocoder: Vocoder,
     delay: Delay,
@@ -172,6 +175,7 @@ impl Engine {
             arpeggio: Arpeggio::new(sample_rate),
             percussion: Percussion::new(sample_rate),
             rain: Rain::new(sample_rate),
+            sampler: Sampler::new(sample_rate),
             ear: Ear::new(sample_rate),
             vocoder: Vocoder::new(sample_rate),
             delay: Delay::new(sample_rate),
@@ -247,6 +251,7 @@ impl Engine {
         targets.add(&self.section);
         if self.fade == 0.0 {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
+            self.sampler.silence();
             if let Some(patch) = self.next_patch.take() {
                 self.take_patch(patch, self.clock.next_step());
             }
@@ -265,7 +270,7 @@ impl Engine {
         }
         for frame in output.chunks_mut(channels) {
             let voice = sings.then(|| self.ear.next(&controls.voice));
-            let [left, right] = self.next_frame(&targets, voice);
+            let [left, right] = self.next_frame(&targets, voice, &controls.samples);
             self.notes.advance();
             match frame {
                 [mono] => *mono = (left + right) * 0.5,
@@ -345,7 +350,7 @@ impl Engine {
         }
     }
 
-    fn next_frame(&mut self, targets: &Targets, voice: Option<f32>) -> [f32; 2] {
+    fn next_frame(&mut self, targets: &Targets, voice: Option<f32>, bank: &SampleBank) -> [f32; 2] {
         if self.playing {
             self.fade = (self.fade + self.fade_in_step).min(1.0);
         } else {
@@ -356,24 +361,24 @@ impl Engine {
         }
         if self.control_countdown == 0 {
             self.control_countdown = CONTROL_FRAMES;
-            self.control(targets);
+            self.control(targets, bank);
         }
         self.control_countdown -= 1;
         if let Some(step) = self.clock.tick() {
             // 消えていく途中で次の音が鳴ると、切れ方が不自然になる。
             if self.playing {
-                self.play_step(step, targets);
+                self.play_step(step, targets, bank);
             }
         }
 
-        let frame = self.mix_voices(voice);
+        let frame = self.mix_voices(voice, bank);
         // 両端の傾きが 0 の曲線で、消え際の角をなくす。
         let fade = self.fade * self.fade * (3.0 - 2.0 * self.fade);
         self.limiter.process(frame).map(|sample| sample * fade)
     }
 
     /// 重い計算をまとめて行う。間のフレームは、各ブロックが直線でつなぐ。
-    fn control(&mut self, targets: &Targets) {
+    fn control(&mut self, targets: &Targets, bank: &SampleBank) {
         self.follow_timbre();
         self.mix.each(&self.patch, targets, Smoothed::retarget);
         self.tempo.retarget(targets.get(Destination::Tempo));
@@ -396,6 +401,8 @@ impl Engine {
         );
         self.percussion.control(mix.drum_cutoff.value().exp2());
         self.rain.control(mix.rain_strength.value());
+        let cutoffs = mix.samples.each_ref().map(|s| s.cutoff.value().exp2());
+        self.sampler.control(cutoffs, bank);
         let is_heard = targets.solo.is_none();
         self.vocoder
             .control(if is_heard { effects.vocoder } else { 0.0 });
@@ -411,7 +418,7 @@ impl Engine {
         self.patch.effects.delay_steps * self.clock.frames_per_step() as f32
     }
 
-    fn mix_voices(&mut self, voice: Option<f32>) -> [f32; 2] {
+    fn mix_voices(&mut self, voice: Option<f32>, bank: &SampleBank) -> [f32; 2] {
         let mix = &mut self.mix;
         mix.advance();
         let sound = &self.patch.pad_sound;
@@ -434,12 +441,27 @@ impl Engine {
                 pad[i] * pad_send + arp[i] * arp_send + drums[i] * drum_send + bass * bass_send
             })
         };
-        let echo = self.delay.process(send([
+        let mut to_delay = send([
             &mix.pad_delay,
             &mix.arp_delay,
             &mix.drum_delay,
             &mix.bass_delay,
-        ]));
+        ]);
+        // 使わない曲では、計算に触れない。
+        let samples = self.sampler.is_sounding().then(|| {
+            let mut sums = [0.0; 3];
+            for (sample, mix) in self.sampler.next_samples(bank).iter().zip(&mix.samples) {
+                let sample = sample * mix.level.value();
+                sums[0] += sample;
+                sums[1] += sample * mix.delay.value();
+                sums[2] += sample * mix.reverb.value();
+            }
+            sums
+        });
+        if let Some([_, delayed, _]) = samples {
+            to_delay = to_delay.map(|input| input + delayed);
+        }
+        let echo = self.delay.process(to_delay);
         let mut to_reverb = send([
             &mix.pad_reverb,
             &mix.arp_reverb,
@@ -449,6 +471,9 @@ impl Engine {
         for (input, echo) in to_reverb.iter_mut().zip(echo) {
             // くり返しの音も少し響かせて、原音となじませる。
             *input += echo * 0.25;
+        }
+        if let Some([_, _, wet]) = samples {
+            to_reverb = to_reverb.map(|input| input + wet);
         }
         // くり返す録音の両端では、つながるように声も消す。
         let sung = voice.map_or(0.0, |voice| {
@@ -462,6 +487,9 @@ impl Engine {
             let mut dry = pad[i] + arp[i] + drums[i] + echo[i] + bass;
             if voice.is_some() {
                 dry += sung;
+            }
+            if let Some([direct, ..]) = samples {
+                dry += direct;
             }
             dry * mix.dry_level.value() + tail[i] * mix.reverb_level.value()
         })
@@ -522,6 +550,7 @@ impl Engine {
     fn start_patch(&mut self, patch: Patch, step: u64) {
         self.is_chord_edited = false;
         self.is_pad_edited = false;
+        self.sampler.release();
         self.timbre = patch.timbre();
         self.patch = patch;
         self.variation = Variation::NONE;
@@ -533,7 +562,7 @@ impl Engine {
         self.delay.switch_to(self.delay_frames());
     }
 
-    fn play_step(&mut self, step: u64, targets: &Targets) {
+    fn play_step(&mut self, step: u64, targets: &Targets, bank: &SampleBank) {
         if step.is_multiple_of(STEPS_PER_BEAT) {
             if let Some(patch) = self.next_patch.take() {
                 self.take_patch(patch, step);
@@ -549,6 +578,7 @@ impl Engine {
         self.play_arpeggio(position, targets);
         self.play_bass(position, targets);
         self.play_drums(position, targets);
+        self.play_samples(position, bank);
     }
 
     fn play_bass(&mut self, position: u64, targets: &Targets) {
@@ -652,6 +682,15 @@ impl Engine {
         }
     }
 
+    fn play_samples(&mut self, position: u64, bank: &SampleBank) {
+        for (index, slot) in self.patch.samples.iter().enumerate() {
+            let velocity = slot.steps[(position % u64::from(slot.len)) as usize];
+            if slot.id != 0 && velocity > 0.0 {
+                self.sampler.hit(index, velocity, slot, bank);
+            }
+        }
+    }
+
     fn play_drums(&mut self, position: u64, targets: &Targets) {
         let density = targets.get(Destination::DrumDensity);
         let mut sound = self.patch.drum_sound;
@@ -718,7 +757,15 @@ struct Mix {
     feedback: Smoothed,
     rain_level: Smoothed,
     rain_strength: Smoothed,
+    samples: [SampleMix; SAMPLES],
     sample_rate: f32,
+}
+
+struct SampleMix {
+    level: Smoothed,
+    cutoff: Smoothed,
+    delay: Smoothed,
+    reverb: Smoothed,
 }
 
 impl Mix {
@@ -750,6 +797,12 @@ impl Mix {
             feedback: new(),
             rain_level: new(),
             rain_strength: new(),
+            samples: std::array::from_fn(|_| SampleMix {
+                level: new(),
+                cutoff: new(),
+                delay: new(),
+                reverb: new(),
+            }),
             sample_rate,
         }
     }
@@ -824,6 +877,15 @@ impl Mix {
         set(&mut self.bass_delay, send(bass.delay, D::BassSend));
         set(&mut self.bass_reverb, send(bass.reverb, D::BassSend));
 
+        for (mix, slot) in self.samples.iter_mut().zip(&patch.samples) {
+            let sound = &slot.sound;
+            let level = SAMPLE_GAIN * audible(Part::Samples) * sound.level;
+            set(&mut mix.level, level);
+            set(&mut mix.cutoff, sound.cutoff.log2());
+            set(&mut mix.delay, sound.delay);
+            set(&mut mix.reverb, sound.reverb);
+        }
+
         let depth = targets.get(D::ReverbDepth);
         let level = if depth < 0.0 {
             patch.effects.reverb_level * (1.0 + depth)
@@ -871,6 +933,16 @@ impl Mix {
             &mut self.rain_strength,
         ] {
             value.advance();
+        }
+        for mix in &mut self.samples {
+            for value in [
+                &mut mix.level,
+                &mut mix.cutoff,
+                &mut mix.delay,
+                &mut mix.reverb,
+            ] {
+                value.advance();
+            }
         }
     }
 }
