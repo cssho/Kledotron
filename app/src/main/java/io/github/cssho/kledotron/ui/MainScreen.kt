@@ -47,6 +47,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.midi.MidiOutput
@@ -370,11 +373,15 @@ private fun rememberAnimationFrame(isRunning: Boolean): LongState {
 @Composable
 private fun rememberMeterFrame(): LongState {
     val frame = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            // withFrameNanos で待つと、描かない時も画面の更新(120 回/秒など)のたびに処理が動く。
-            delay(METER_FRAME_MILLIS)
-            frame.longValue++
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        // delay は画面を消しても止まらない。離れている間も描き直しを続けて、電池を使ってしまう。
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                // withFrameNanos で待つと、描かない時も画面の更新(120 回/秒など)のたびに処理が動く。
+                delay(METER_FRAME_MILLIS)
+                frame.longValue++
+            }
         }
     }
     return frame
