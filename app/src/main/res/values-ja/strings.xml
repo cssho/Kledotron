@@ -9,16 +9,18 @@
     <string name="sources_more">ほか</string>
     <string name="sources_less">戻す</string>
     <string name="tab_play">プレイ</string>
-    <string name="tab_connect">つなぐ</string>
     <string name="tab_detail">詳細</string>
 
-    <string name="connect_from">「%1$s」のつなぎ先</string>
-    <string name="connect_hint">つなぎ先をタップすると、つながります。</string>
     <string name="connect_unavailable">このソースは今は取れないので、つないでも音は動きません。</string>
+    <string name="wire_title">%1$s → %2$s</string>
+    <string name="wire_hint">パートまで線を引くか、パートをタップすると、つながります。</string>
+    <string name="wire_release">離すと「%1$s」につながります。</string>
+    <string name="wire_link">%1$s・%2$s %3$s</string>
+    <string name="effect_up">「%1$s」が上がると、%2$sも上がる</string>
+    <string name="effect_down">「%1$s」が上がると、%2$sは下がる</string>
+    <string name="effect_none">今は効いていません</string>
     <string name="amount">量</string>
     <string name="disconnect">外す</string>
-    <string name="connection_count_one">%1$d 本</string>
-    <string name="connection_count_other">%1$d 本</string>
     <string name="destination_pitch">音高</string>
     <string name="destination_volume">音量</string>
     <string name="destination_brightness">明るさ</string>
@@ -30,7 +32,6 @@
     <string name="section_arpeggio">アルペジオ</string>
     <string name="section_drums">打楽器</string>
     <string name="section_global">全体</string>
-    <string name="section_with_count">%1$s %2$d</string>
 
     <string name="less">%1$sを減らす</string>
     <string name="more">%1$sを増やす</string>
@@ -199,7 +200,6 @@
     <string name="source_load">負荷(合成)</string>
     <string name="source_waiting">取得待ち</string>
     <string name="source_unavailable">利用不可</string>
-    <string name="source_needs_permission">タップで有効</string>
     <string name="source_enable">有効にする</string>
 
     <string name="source_mic_level">まわりの音</string>

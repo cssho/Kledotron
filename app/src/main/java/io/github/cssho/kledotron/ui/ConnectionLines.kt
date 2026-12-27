@@ -2,6 +2,7 @@ package io.github.cssho.kledotron.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -11,13 +12,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import io.github.cssho.kledotron.patch.Destination
-import io.github.cssho.kledotron.patch.Patch
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Route
 import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.linkMovement
-import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.abs
 import kotlin.math.exp
@@ -39,6 +37,14 @@ val MergedWidth = 1.25.dp
 private const val LEAST_MOVEMENT = 0.01f
 private const val SMOOTHING_SECONDS = 0.12f
 private const val LONGEST_GAP_SECONDS = 0.25f
+
+/** @param least 動いていない時の明るさ。 */
+private enum class Tone(val least: Float, val gain: Float) {
+    NORMAL(QUIET, 1f),
+    CHOSEN(0.7f, 1f),
+    /** ほかのソースを選んでいる間。 */
+    ASIDE(QUIET, 0.45f),
+}
 
 /** 1 つのソースから流れる光。同じソースの枝は、粒の位置をそろえる。 */
 private class LineMotion {
@@ -70,23 +76,23 @@ private class LineMotion {
  * プラスの動きは明るい粒、マイナスの動きは暗い切れ目を流して見分ける。
  *
  * @param movement 動きの大きさと向き(-1〜1)。
- * @param before この線より手前までの長さ。粒の間隔を、枝分かれの前後でそろえるのに使う。
+ * @param tone 選んでいる線かどうか。
  */
-private fun GlowScope.glowPath(points: List<Offset>, color: Color, movement: Float, motion: LineMotion, before: Float) {
+private fun GlowScope.glowPath(points: List<Offset>, color: Color, movement: Float, motion: LineMotion, tone: Tone) {
     // 小さな動きも見分けられるように、暗い側を持ち上げる。
     val light = abs(movement).pow(0.6f)
     // 切れ目は細かく並べて、破線に見せる。
     val gap = with(scope) { DotGap.toPx() } / if (movement < 0f) 3 else 1
-    var travelled = before
+    var travelled = 0f
     for (i in 1 until points.size) {
         val a = points[i - 1]
         val b = points[i]
         val flow = if (abs(movement) > LEAST_MOVEMENT) {
-            Flow(motion.offset(scope) - travelled, gap, light, isDark = movement < 0f)
+            Flow(motion.offset(scope) - travelled, gap, light * tone.gain, isDark = movement < 0f)
         } else {
             null
         }
-        line(a, b, color, QUIET + (1f - QUIET) * light, LineWidth, flow)
+        line(a, b, color, (tone.least + (1f - tone.least) * light) * tone.gain, LineWidth, flow)
         travelled += (b - a).getDistance()
     }
 }
@@ -120,27 +126,42 @@ private class PlayMotion {
     }
 }
 
-/** プレイ画面の、並んでいるソースから、パートの受け口へのライン。 */
+/** 今の部品の位置に合わせた、プレイ画面の線。 */
+@Composable
+fun rememberPlayRoutes(anchors: Anchors, sources: SourceRegistry, holder: PatchHolder, wiring: Wiring): State<List<LineRoute>> {
+    val density = LocalDensity.current
+    return remember(anchors, density) {
+        derivedStateOf { with(density) { playRoutes(anchors, sources, holder.connections.keys, wiring.focusId) } }
+    }
+}
+
+/** プレイ画面の、並んでいるソースから、パートの受け口へのライン。引いている途中の線も描く。 */
 @Composable
 fun PlayLines(
+    routes: List<LineRoute>,
     anchors: Anchors,
     sources: SourceRegistry,
     holder: PatchHolder,
+    wiring: Wiring,
     isPlaying: Boolean,
     frame: LongState,
     animationFrame: LongState,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val routes by remember(anchors, density) {
-        derivedStateOf { with(density) { playRoutes(anchors, sources, holder.connections.keys) } }
-    }
     // 経路が変わったら、古い線の動きは捨てる。
     val motion = remember(routes) { PlayMotion() }
     val byId = remember(sources) { sources.all.associateBy { it.id } }
-    GlowCanvas(changes = { watch(isPlaying, frame, animationFrame) }, modifier, isLayered = true) {
+    val changes = {
         watch(isPlaying, frame, animationFrame)
+        wiring.pointer
+        wiring.focusId
+        wiring.section
+    }
+    GlowCanvas(changes = { changes().let {} }, modifier, isLayered = true) {
+        changes()
         motion.advance(animationFrame.longValue)
+        val focus = wiring.focusId
+        val section = wiring.section
         for (route in routes) {
             val link = route.link
             val contribution = if (isPlaying) byId.getValue(link.sourceId).contribution else 0f
@@ -148,7 +169,20 @@ fun PlayLines(
             // 送り先ごとに上げ下げが違うことがあるので、ここではソースが動いた向きを見せる。
             motion.move(link, abs(level).withSign(contribution))
             val movement = motion.movementOf(link)
-            glowPath(route.points, route.origin.color, movement, motion.track(link, movement), before = 0f)
+            val tone = when {
+                focus == null -> Tone.NORMAL
+                link.sourceId == focus && (section == null || link.section == section) -> Tone.CHOSEN
+                else -> Tone.ASIDE
+            }
+            glowPath(route.points, route.origin.color, movement, motion.track(link, movement), tone)
+        }
+        val pointer = wiring.pointer
+        val from = focus?.let { anchors[Part.Dial(it)] }
+        if (pointer != null && from != null) with(scope) {
+            val start = Offset(from.center.x, from.top - LineGap.toPx())
+            val turn = pointer.y + (start.y - pointer.y) * 0.35f
+            val path = listOf(start, Offset(start.x, turn), Offset(pointer.x, turn), pointer)
+            for ((a, b) in cutCorners(path, Corner.toPx()).zipWithNext()) line(a, b, byId.getValue(focus).origin.color, 1f, 2.dp)
         }
     }
 }
@@ -159,11 +193,13 @@ private fun watch(isPlaying: Boolean, frame: LongState, animationFrame: LongStat
     if (isPlaying) frame.longValue
 }
 
-private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, connected: Set<Route>): List<LineRoute> {
+private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, connected: Set<Route>, focusId: String?): List<LineRoute> {
     val ports = Section.entries.mapNotNull { section -> anchors[Part.Port(section)]?.let { section to it } }.toMap()
     val area = anchors[Part.SourceArea] ?: return emptyList()
     val bottom = ports.values.maxOfOrNull { it.bottom } ?: return emptyList()
-    val starts = sources.metered.mapNotNull { source ->
+    // 全部の線を出すとごちゃつくので、つまみとタッチの線は、触れている時だけ出す。
+    val hidden = setOf(sources.touchX, sources.touchY) + sources.macros
+    val starts = sources.all.filter { it !in hidden || it.id == focusId }.mapNotNull { source ->
         val sections = Section.entries.filter { section ->
             connected.any { it.sourceId == source.id && it.destination.section == section }
         }
@@ -180,77 +216,4 @@ private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, connec
         spacing = 12.dp.toPx(),
         corner = Corner.toPx(),
     )
-}
-
-/** つなぐ画面の、選んだソースから送り先へのライン。別の区分にある送り先へは、その区分の切り替えまで引く。 */
-@Composable
-fun ConnectLines(
-    anchors: Anchors,
-    source: Source,
-    section: Section,
-    holder: PatchHolder,
-    isPlaying: Boolean,
-    frame: LongState,
-    animationFrame: LongState,
-    modifier: Modifier = Modifier,
-) {
-    val density = LocalDensity.current
-    val paths by remember(anchors, density, source, section) {
-        derivedStateOf { with(density) { connectPaths(anchors, source.id, section, holder.patch) } }
-    }
-    val motion = remember(source) { LineMotion() }
-    GlowCanvas(changes = { watch(isPlaying, frame, animationFrame) }, modifier, isLayered = true) {
-        watch(isPlaying, frame, animationFrame)
-        motion.advance(animationFrame.longValue)
-        val contribution = if (isPlaying) source.contribution else 0f
-        // 量の符号も含めた、送り先が実際に動く向きを見せる。
-        val movements = paths.map { (target, points) ->
-            val movement = when (target) {
-                is Destination -> contribution * (holder.patch.connections[Route(source.id, target)] ?: 0f)
-                is Section -> holder.patch.linkMovement(source.id, target, contribution)
-                else -> 0f
-            }
-            points to motion.level(target, movement, animationFrame.longValue != 0L)
-        }
-        // 重なる所では、大きい動きを上に見せる。
-        for ((points, movement) in movements.sortedBy { abs(it.second) }) {
-            glowPath(points, source.origin.color, movement, motion, 0f)
-        }
-    }
-}
-
-/** 送り先(または区分)ごとの経路。どれも同じ縦のすき間を通る。 */
-private fun Density.connectPaths(
-    anchors: Anchors,
-    sourceId: String,
-    section: Section,
-    patch: Patch,
-): List<Pair<Any, List<Offset>>> {
-    val area = anchors[Part.DestinationArea] ?: return emptyList()
-    val sourceArea = anchors[Part.SourceArea] ?: return emptyList()
-    val tabRow = anchors[Part.TabRow] ?: return emptyList()
-    val laneX = area.left - 8.dp.toPx()
-    val item = anchors[Part.Cell(sourceId)]?.takeIf { it.bottom in sourceArea.top..sourceArea.bottom }
-    val start = if (item != null) {
-        val x = item.right - 14.dp.toPx()
-        val y = item.bottom + 4.dp.toPx()
-        listOf(Offset(x, item.bottom), Offset(x, y), Offset(laneX, y))
-    } else {
-        // 選んだソースがスクロールで隠れている時は、見出しから引く。
-        val title = anchors[Part.Title] ?: return emptyList()
-        listOf(Offset(title.left, title.center.y), Offset(laneX, title.center.y))
-    }
-    val toItems = Destination.entries.filter { Route(sourceId, it) in patch.connections }.mapNotNull { destination ->
-        // 開いた時も、名前の段の高さにつなぐ。
-        val place = anchors[Part.Item(destination)] ?: return@mapNotNull null
-        val y = place.top + 24.dp.toPx()
-        if (y !in area.top..area.bottom) return@mapNotNull null
-        destination to start + Offset(laneX, y) + Offset(place.left, y)
-    }
-    val toTabs = Section.entries.filter { it != section && patch.countFrom(sourceId, it) > 0 }.mapNotNull {
-        val tab = anchors[Part.SectionTab(it)] ?: return@mapNotNull null
-        val y = tabRow.top - 4.dp.toPx()
-        it to start + Offset(laneX, y) + Offset(tab.center.x, y) + Offset(tab.center.x, tab.top + 8.dp.toPx())
-    }
-    return (toItems + toTabs).map { (target, points) -> target to cutCorners(points, Corner.toPx()) }
 }

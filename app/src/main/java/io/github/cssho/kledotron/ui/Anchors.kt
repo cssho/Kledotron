@@ -8,7 +8,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.toSize
-import io.github.cssho.kledotron.patch.Destination
 import io.github.cssho.kledotron.patch.Section
 
 /** ラインが通る部品。 */
@@ -24,16 +23,6 @@ sealed interface Part {
     data class Cell(val sourceId: String) : Part
 
     data class Port(val section: Section) : Part
-
-    data object Title : Part
-
-    data object TabRow : Part
-
-    data class SectionTab(val section: Section) : Part
-
-    data object DestinationArea : Part
-
-    data class Item(val destination: Destination) : Part
 }
 
 /** ラインを引くために、画面に出ている部品の位置を集める。 */

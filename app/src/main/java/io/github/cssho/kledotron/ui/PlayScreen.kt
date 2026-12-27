@@ -12,6 +12,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +32,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -56,23 +62,28 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
 import io.github.cssho.kledotron.show.ShowPicture
 import io.github.cssho.kledotron.show.ShowRenderer
@@ -253,26 +264,96 @@ fun Resting(isShown: Boolean, content: @Composable () -> Unit) = AnimatedVisibil
     exit = fadeOut(tween(FADE_MILLIS)),
 ) { content() }
 
-/** 上から、パートの受け口、ライン、ソース、つまみ。 */
+/** 上から、パートの受け口、ライン、ソース、つまみ。つなぐ操作の間は、つまみの所に面を重ねる。 */
 @Composable
 fun PlayControls(
     sources: SourceRegistry,
     holder: PatchHolder,
+    wiring: Wiring,
     isPlaying: Boolean,
     frame: LongState,
     animationFrame: LongState,
     onEnable: (Source) -> Unit,
     modifier: Modifier = Modifier,
+    footer: @Composable () -> Unit,
 ) {
     val anchors = remember { Anchors() }
-    Box(modifier.anchor(anchors, Part.Surface)) {
+    val routes = rememberPlayRoutes(anchors, sources, holder, wiring)
+    // 線を押すと、そのつながりを開く。何もない所を押すと、選ぶのをやめる。
+    val picksLines = Modifier.pointerInput(anchors, wiring) {
+        detectTapGestures { at ->
+            val link = linkNear(at, routes.value, LineReach.toPx())
+            if (link != null) wiring.open(link) else wiring.close()
+        }
+    }
+    Box(modifier.anchor(anchors, Part.Surface).then(picksLines)) {
         // 文字が読めるように、ラインは一番下に敷く。
-        PlayLines(anchors, sources, holder, isPlaying, frame, animationFrame, Modifier.matchParentSize())
+        PlayLines(routes.value, anchors, sources, holder, wiring, isPlaying, frame, animationFrame, Modifier.matchParentSize())
         Column {
-            Ports(sources, holder, isPlaying, frame, anchors)
+            Ports(sources, holder, wiring, isPlaying, frame, anchors)
             Spacer(Modifier.height(BusHeight))
-            Meters(sources, holder, frame, anchors, onEnable)
-            MacroKnobs(sources.macros, holder, anchors, Modifier.padding(top = 12.dp))
+            Meters(sources, holder, wiring, frame, anchors, onEnable)
+            Box(Modifier.padding(top = 12.dp)) {
+                // 長押しから引いている途中でも指を追えるように、隠さず後ろに残す。
+                Column {
+                    MacroKnobs(sources.macros, holder, anchors, wiring)
+                    footer()
+                }
+                val source = sources.all.firstOrNull { it.id == wiring.sourceId }
+                if (source != null) WiringPanel(wiring, holder, source, Modifier.matchParentSize().growsUpward())
+            }
+        }
+    }
+}
+
+/** 収まらない分は、上へはみ出させる。引いている間に、狙っているパートを動かさないため。 */
+private fun Modifier.growsUpward() = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+    layout(placeable.width, constraints.maxHeight) { placeable.place(0, constraints.maxHeight - placeable.height) }
+}
+
+/** 線を押したとみなす、線からの距離。 */
+private val LineReach = 16.dp
+/** 受け口から外れていても、そこで離したとみなす距離。 */
+private val PortReach = 20.dp
+
+private fun Density.portsOf(anchors: Anchors) = Section.entries.mapNotNull { section -> anchors[Part.Port(section)]?.let { section to it } }.toMap()
+
+/** 上へなぞると、線を引く。横へは、並びを送る操作に譲る。 */
+private fun Modifier.drawsWire(id: String, wiring: Wiring, anchors: Anchors) = pointerInput(id, wiring, anchors) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, over -> if (over < 0f) change.consume() } ?: return@awaitEachGesture
+        val corner = anchors[Part.Cell(id)]?.topLeft ?: return@awaitEachGesture
+        wiring.startDrag(id, corner + start.position)
+        var isDone = false
+        try {
+            isDone = drag(start.id) {
+                wiring.dragTo(corner + it.position, portsOf(anchors), PortReach.toPx())
+                it.consume()
+            }
+        } finally {
+            if (isDone) wiring.endDrag() else wiring.close()
+        }
+    }
+}
+
+/** なぞると値が変わるつまみから線を引くための、長押し。 */
+@Composable
+fun Modifier.drawsWireAfterLongPress(id: String, wiring: Wiring, anchors: Anchors): Modifier {
+    val haptics = LocalHapticFeedback.current
+    return anchor(anchors, Part.Cell(id)).pointerInput(id, wiring, anchors) {
+        fun at(position: Offset) = (anchors[Part.Cell(id)]?.topLeft ?: Offset.Zero) + position
+        detectDragGesturesAfterLongPress(
+            onDragStart = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                wiring.startDrag(id, at(it))
+            },
+            onDragEnd = wiring::endDrag,
+            onDragCancel = wiring::close,
+        ) { change, _ ->
+            change.consume()
+            wiring.dragTo(at(change.position), portsOf(anchors), PortReach.toPx())
         }
     }
 }
@@ -280,12 +361,15 @@ fun PlayControls(
 private val PortGap = 8.dp
 /** 受け口の文字と枠の間に、少なくとも空ける幅。 */
 private val PortMargin = 6.dp
+/** ほかのソースを選んでいる間の、部品の濃さ。 */
+private const val ASIDE_ALPHA = 0.35f
 
 /** 音のパートの受け口。届いている変調が大きいほど、枠が明るくなる。 */
 @Composable
 private fun Ports(
     sources: SourceRegistry,
     holder: PatchHolder,
+    wiring: Wiring,
     isPlaying: Boolean,
     frame: LongState,
     anchors: Anchors,
@@ -311,15 +395,26 @@ private fun Ports(
                         (level * PORT_STEPS).roundToInt()
                     }
                 }
-                Box(Modifier.weight(if (isEven) 1f else widths[index].value).anchor(anchors, Part.Port(section)), Alignment.Center) {
+                val chosen = sources.all.firstOrNull { it.id == wiring.sourceId }
+                val isTarget = chosen != null && section == (wiring.target ?: wiring.section)
+                val port = Modifier
+                    .weight(if (isEven) 1f else widths[index].value)
+                    .anchor(anchors, Part.Port(section))
+                    .clip(ItemShape)
+                    .background(if (isTarget) chosen.origin.color.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                    .clickable(enabled = chosen != null, role = Role.Button) { wiring.open(section) }
+                Box(port, Alignment.Center) {
                     // 入ってくる線と同じ光り方にする。
                     GlowCanvas(changes = { level }, Modifier.matchParentSize(), isLayered = true) {
-                        val strength = QUIET_PORT + (1f - QUIET_PORT) * sqrt(level.toFloat() / PORT_STEPS)
-                        frame(8.dp, MergedColor, strength, MergedWidth, MERGED_HALO)
+                        if (isTarget) return@GlowCanvas frame(10.dp, chosen.origin.color, 1f, 2.dp, MERGED_HALO)
+                        // 選んでいる間は、押せることが分かるように、どの枠も持ち上げる。
+                        val least = if (chosen != null) 0.6f else QUIET_PORT
+                        val strength = least + (1f - least) * sqrt(level.toFloat() / PORT_STEPS)
+                        frame(10.dp, MergedColor, strength, MergedWidth, MERGED_HALO)
                     }
                     Text(
                         names[index],
-                        Modifier.padding(PortMargin, 6.dp),
+                        Modifier.padding(PortMargin, 10.dp),
                         color = Color.White,
                         maxLines = 1,
                         style = style,
@@ -337,17 +432,33 @@ private fun Ports(
 private fun Meters(
     sources: SourceRegistry,
     holder: PatchHolder,
+    wiring: Wiring,
     frame: LongState,
     anchors: Anchors,
     onEnable: (Source) -> Unit,
 ) {
     var showsAll by rememberSaveable { mutableStateOf(false) }
-    // タッチは、絵をなぞることで見えている。
-    val listed = sources.shown.filter { it != sources.touchX && it != sources.touchY }
+    // タッチの値は絵の上の点で見えているので、つなぎ先を変えたい時だけ見えればよい。
+    val (touches, listed) = sources.shown.partition { it == sources.touchX || it == sources.touchY }
     // 受け口の順に並べると、ラインが交わらない。
     val placeOf = holder.connections.keys.groupBy({ it.sourceId }) { it.destination.section.ordinal }.mapValues { it.value.average() }
-    val (used, others) = listed.partition { it.id in placeOf }
-    val shown = used.sortedBy { placeOf.getValue(it.id) }
+    // 最後の 1 本を外した直後に、選んでいるソースが並びから消えないようにする。
+    val (used, unused) = listed.partition { it.id in placeOf || (!showsAll && it.id == wiring.sourceId) }
+    val others = touches + unused
+    val shown = used.sortedBy { placeOf[it.id] ?: Double.MAX_VALUE }
+    val meter = @Composable { source: Source, diameter: Dp, modifier: Modifier ->
+        val focus = wiring.sourceId
+        SourceMeter(
+            source,
+            frame,
+            diameter,
+            anchors,
+            onEnable = { onEnable(source) },
+            onSelect = { wiring.select(source.id) },
+            isSelected = source.id == focus,
+            modifier.alpha(if (focus == null || focus == source.id) 1f else ASIDE_ALPHA).drawsWire(source.id, wiring, anchors),
+        )
+    }
     BoxWithConstraints(Modifier.fillMaxWidth().anchor(anchors, Part.SourceArea)) {
         val narrowest = NarrowestCell * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val diameter = if (maxWidth > 400.dp) WideDial else NarrowDial
@@ -355,21 +466,25 @@ private fun Meters(
         val rows = if (narrowest * count <= maxWidth) 1 else 2
         // 2 段の時は、半分ずつずらして、下の段のラインを上の段のすき間に通す。
         val step = maxOf(maxWidth / (count + rows - 1).coerceAtLeast(1), narrowest / rows)
+        val overflows = step * (count + rows - 1) > maxWidth + 1.dp
         val columns = (maxWidth / narrowest).toInt().coerceIn(2, 5)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.horizontalScroll(rememberScrollState())) {
+            Box(Modifier.horizontalScroll(rememberScrollState(), enabled = overflows)) {
                 Staggered(step, rows) {
                     val cell = Modifier.width(step * rows - CellMargin)
                     for (source in shown) key(source.id) {
-                        SourceMeter(source, frame, diameter, anchors, { onEnable(source) }, cell)
+                        meter(source, diameter, cell)
                     }
-                    if (others.isNotEmpty()) MoreButton(showsAll, diameter, onClick = { showsAll = !showsAll }, cell)
+                    if (others.isNotEmpty()) MoreButton(showsAll, diameter, onClick = {
+                        wiring.close()
+                        showsAll = !showsAll
+                    }, cell)
                 }
             }
             // つながっていないものはラインがないので、下に段を足して全部並べる。
             if (showsAll) for (row in others.chunked(columns)) {
                 Row(Modifier.fillMaxWidth()) {
-                    for (source in row) SourceMeter(source, frame, diameter, anchors, { onEnable(source) }, Modifier.weight(1f))
+                    for (source in row) meter(source, diameter, Modifier.weight(1f))
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }

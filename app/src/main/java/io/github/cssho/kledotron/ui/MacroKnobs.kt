@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -45,7 +46,7 @@ private const val SNAP = 0.02f
 
 /** パッチごとに名前と効き方が変わる、3 つのつまみ。 */
 @Composable
-fun MacroKnobs(macros: List<MacroSource>, holder: PatchHolder, anchors: Anchors, modifier: Modifier = Modifier) {
+fun MacroKnobs(macros: List<MacroSource>, holder: PatchHolder, anchors: Anchors, wiring: Wiring, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth()) {
         macros.forEachIndexed { index, macro ->
             Knob(
@@ -53,11 +54,18 @@ fun MacroKnobs(macros: List<MacroSource>, holder: PatchHolder, anchors: Anchors,
                 label = macro.displayName,
                 dialModifier = Modifier.anchor(anchors, Part.Dial(macro.id)),
                 onChange = {
+                    wiring.heldId = macro.id
                     macro.moveTo(it)
                     holder.setMacroPosition(index, macro.position)
                 },
-                onChangeFinished = holder::saveLastState,
+                onChangeFinished = {
+                    wiring.heldId = null
+                    holder.saveLastState()
+                },
+                onSelect = { wiring.select(macro.id) },
+                // 回す操作より先に受け取り、長押しの後のなぞりは、回さずに線を引く。
                 modifier = Modifier.weight(1f),
+                wiringModifier = Modifier.drawsWireAfterLongPress(macro.id, wiring, anchors),
             )
         }
     }
@@ -77,8 +85,11 @@ private fun Knob(
     dialModifier: Modifier,
     onChange: (Float) -> Unit,
     onChangeFinished: () -> Unit,
+    onSelect: () -> Unit,
     modifier: Modifier = Modifier,
+    wiringModifier: Modifier = Modifier,
 ) {
+    val select by rememberUpdatedState(onSelect)
     val currentPosition by rememberUpdatedState(position)
     // 読み上げ用の情報の更新は重いので、1% 刻みで伝える。
     val spokenPosition by remember { derivedStateOf { (currentPosition() * 100).roundToInt() / 100f } }
@@ -101,14 +112,20 @@ private fun Knob(
             }
             .pointerInput(Unit) {
                 detectTapGestures(
+                    onTap = { select() },
                     onDoubleTap = {
                         change(CENTER)
                         finish()
                     },
                 )
             }
+            .then(wiringModifier)
             .semantics(mergeDescendants = true) {
                 contentDescription = label
+                onClick {
+                    select()
+                    true
+                }
                 progressBarRangeInfo = ProgressBarRangeInfo(spokenPosition, 0f..1f)
                 setProgress {
                     change(it)

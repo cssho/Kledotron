@@ -79,7 +79,6 @@ private const val METER_COLUMNS = 5
 private val NarrowestMeter = 60.dp
 private enum class Page(@param:StringRes val label: Int) {
     PLAY(R.string.tab_play),
-    CONNECT(R.string.tab_connect),
     DETAIL(R.string.tab_detail),
 }
 
@@ -111,7 +110,10 @@ fun MainScreen(
         }
         return
     }
-    val rest = rememberRest(isReady = isPlaying && page == Page.PLAY && !isShowing && !playback.hasError)
+    val wiring = remember { Wiring(patchHolder) }
+    // 曲を替えたら、前の曲のつながりを開いたままにしない。
+    LaunchedEffect(patchHolder.currentId, page) { wiring.close() }
+    val rest = rememberRest(isReady = isPlaying && page == Page.PLAY && !isShowing && !playback.hasError && !wiring.isOpen)
     if (isShowing) {
         ShowScreen(
             renderer,
@@ -129,6 +131,7 @@ fun MainScreen(
     val frame = rememberMeterFrame()
     val animationFrame = rememberAnimationFrame(isPlaying)
     BackHandler(enabled = page != Page.PLAY) { page = Page.PLAY }
+    BackHandler(enabled = wiring.isOpen, onBack = wiring::close)
 
     val isResting = rest.isResting
     if (isResting) HideSystemBars()
@@ -167,25 +170,25 @@ fun MainScreen(
                                     .verticalScroll(rememberScrollState()),
                             ) {
                                 // 上の余白は、受け口の枠の光が、スクロールの境目で切れないようにするため。
-                                PlayControls(sources, patchHolder, isPlaying, frame, animationFrame, onEnable, Modifier.padding(top = 8.dp))
-                                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly) {
-                                    TextAction({ page = Page.CONNECT }) { Text(stringResource(R.string.tab_connect)) }
-                                    TextAction({ page = Page.DETAIL }) { Text(stringResource(R.string.tab_detail)) }
-                                    TextAction({ isShowing = true }) { Text(stringResource(R.string.show)) }
+                                PlayControls(
+                                    sources,
+                                    patchHolder,
+                                    wiring,
+                                    isPlaying,
+                                    frame,
+                                    animationFrame,
+                                    onEnable,
+                                    Modifier.padding(top = 8.dp),
+                                ) {
+                                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly) {
+                                        TextAction({ page = Page.DETAIL }) { Text(stringResource(R.string.tab_detail)) }
+                                        TextAction({ isShowing = true }) { Text(stringResource(R.string.show)) }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                Page.CONNECT -> ConnectScreen(
-                    sources,
-                    patchHolder,
-                    isPlaying,
-                    frame,
-                    animationFrame,
-                    isWide,
-                    Modifier.weight(1f),
-                )
                 Page.DETAIL -> DetailScreen(
                     sources,
                     patchHolder,

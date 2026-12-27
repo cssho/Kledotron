@@ -11,16 +11,18 @@
     <string name="sources_more">More</string>
     <string name="sources_less">Less</string>
     <string name="tab_play">Play</string>
-    <string name="tab_connect">Connect</string>
     <string name="tab_detail">Edit</string>
 
-    <string name="connect_from">Where “%1$s” goes</string>
-    <string name="connect_hint">Tap a destination to connect it.</string>
     <string name="connect_unavailable">This source is not available now, so connecting it will not move the sound.</string>
+    <string name="wire_title">%1$s → %2$s</string>
+    <string name="wire_hint">Draw a line to a part, or tap a part, to connect it.</string>
+    <string name="wire_release">Release to connect to %1$s.</string>
+    <string name="wire_link">%1$s: %2$s %3$s</string>
+    <string name="effect_up">When %1$s goes up, %2$s goes up</string>
+    <string name="effect_down">When %1$s goes up, %2$s goes down</string>
+    <string name="effect_none">No effect at this amount</string>
     <string name="amount">Amount</string>
     <string name="disconnect">Disconnect</string>
-    <string name="connection_count_one">%1$d link</string>
-    <string name="connection_count_other">%1$d links</string>
     <string name="destination_pitch">Pitch</string>
     <string name="destination_volume">Volume</string>
     <string name="destination_brightness">Brightness</string>
@@ -32,7 +34,6 @@
     <string name="section_arpeggio">Arpeggio</string>
     <string name="section_drums">Drums</string>
     <string name="section_global">Global</string>
-    <string name="section_with_count">%1$s %2$d</string>
 
     <string name="less">Less %1$s</string>
     <string name="more">More %1$s</string>
@@ -201,7 +202,6 @@
     <string name="source_load">Load (combined)</string>
     <string name="source_waiting">Waiting</string>
     <string name="source_unavailable">Unavailable</string>
-    <string name="source_needs_permission">Tap to enable</string>
     <string name="source_enable">Enable</string>
 
     <string name="source_mic_level">Room sound</string>

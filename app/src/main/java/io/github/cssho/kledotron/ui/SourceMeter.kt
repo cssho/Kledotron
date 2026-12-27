@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,8 +12,10 @@ import androidx.compose.runtime.LongState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +46,7 @@ private const val METER_STEPS = 200
 const val DIAL_START = 135f
 const val DIAL_SWEEP = 270f
 
-/** 縦に並べたメーター。許可が必要なソースは、押すと許可を求める流れを始める。 */
+/** 縦に並べたメーター。押すと、つなぐソースとして選ぶ。許可が必要なソースは、許可を求める流れを始める。 */
 @Composable
 fun SourceMeter(
     source: Source,
@@ -52,14 +54,17 @@ fun SourceMeter(
     diameter: Dp,
     anchors: Anchors,
     onEnable: () -> Unit,
+    onSelect: () -> Unit,
+    isSelected: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val needsPermission = source.availability == Availability.NEEDS_PERMISSION
     Column(
         modifier
             .anchor(anchors, Part.Cell(source.id))
-            .clickable(enabled = needsPermission, role = Role.Button, onClick = onEnable)
-            .semantics(mergeDescendants = true) {},
+            .clip(ItemShape)
+            .clickable(role = Role.Button, onClick = if (needsPermission) onEnable else onSelect)
+            .semantics(mergeDescendants = true) { selected = isSelected },
         // 円弧の下の開いた所まで、名前を寄せる。
         verticalArrangement = Arrangement.spacedBy(-diameter * 0.12f, Alignment.Top),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -75,25 +80,6 @@ fun SourceMeter(
                 overflow = TextOverflow.Ellipsis,
             )
             StatusText(source, R.string.source_enable)
-        }
-    }
-}
-
-/** 横に並べたメーター。つながっている数も出す。 */
-@Composable
-fun SourceRow(source: Source, frame: LongState, connectionCount: Int, modifier: Modifier = Modifier) {
-    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        MeterDial(source, frame, 32.dp)
-        Column {
-            Text(source.displayName, color = source.textColor, style = MaterialTheme.typography.bodyMedium)
-            StatusText(source, R.string.source_needs_permission)
-            if (connectionCount > 0 && source.availability == Availability.ACTIVE) {
-                Text(
-                    counted(connectionCount, R.string.connection_count_one, R.string.connection_count_other),
-                    color = source.origin.color,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
         }
     }
 }
