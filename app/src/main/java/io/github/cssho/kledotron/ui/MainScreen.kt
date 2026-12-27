@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -29,6 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,14 +49,18 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
+import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.patch.label
 import io.github.cssho.kledotron.patch.localPatchName
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
@@ -79,7 +87,7 @@ private const val METER_COLUMNS = 5
 private val NarrowestMeter = 60.dp
 private enum class Page(@param:StringRes val label: Int) {
     PLAY(R.string.tab_play),
-    DETAIL(R.string.tab_detail),
+    SETTINGS(R.string.tab_settings),
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -111,9 +119,10 @@ fun MainScreen(
         return
     }
     val wiring = remember { Wiring(patchHolder) }
+    val drawer = rememberPartDrawer()
     // 曲を替えたら、前の曲のつながりを開いたままにしない。
     LaunchedEffect(patchHolder.currentId, page) { wiring.close() }
-    val rest = rememberRest(isReady = isPlaying && page == Page.PLAY && !isShowing && !playback.hasError && !wiring.isOpen)
+    val rest = rememberRest(isReady = isPlaying && page == Page.PLAY && !isShowing && !playback.hasError && !wiring.isOpen && !drawer.isOpen)
     if (isShowing) {
         ShowScreen(
             renderer,
@@ -130,8 +139,16 @@ fun MainScreen(
     }
     val frame = rememberMeterFrame()
     val animationFrame = rememberAnimationFrame(isPlaying)
+    val songStep = remember(isPlaying) {
+        derivedStateOf {
+            frame.longValue
+            if (isPlaying) NativeEngine.songStep() else null
+        }
+    }
+    val tools = remember(songStep) { EditorTools(sources, settings, studio, samples, songStep) }
     BackHandler(enabled = page != Page.PLAY) { page = Page.PLAY }
     BackHandler(enabled = wiring.isOpen, onBack = wiring::close)
+    BackHandler(enabled = page == Page.PLAY && drawer.isOpen, onBack = drawer::close)
 
     val isResting = rest.isResting
     if (isResting) HideSystemBars()
@@ -160,28 +177,33 @@ fun MainScreen(
             RecordingMessage(recorded, sound::dismiss)
             if (playback.hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
             when (page) {
-                Page.PLAY -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                Page.PLAY -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val available = maxHeight
                     val place = if (isWide) Modifier.align(Alignment.CenterEnd).fillMaxWidth(WIDE_CONTROLS) else Modifier.align(Alignment.BottomCenter)
                     Box(place) {
                         Resting(!isResting) {
                             Column(
                                 Modifier
                                     .onGloballyPositioned { controlsTop = with(density) { it.positionInRoot().y.toDp() } }
-                                    .verticalScroll(rememberScrollState()),
+                                    // 引き出しは中だけを送り、画面の端まではみ出させる。
+                                    .then(if (drawer.isOpen) Modifier else Modifier.verticalScroll(rememberScrollState())),
                             ) {
                                 // 上の余白は、受け口の枠の光が、スクロールの境目で切れないようにするため。
                                 PlayControls(
                                     sources,
                                     patchHolder,
                                     wiring,
+                                    drawer,
+                                    available,
                                     isPlaying,
                                     frame,
                                     animationFrame,
                                     onEnable,
                                     Modifier.padding(top = 8.dp),
+                                    sheet = { PartDrawerSheet(drawer, it, patchHolder, tools, available, isWide) },
                                 ) {
                                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly) {
-                                        TextAction({ page = Page.DETAIL }) { Text(stringResource(R.string.tab_detail)) }
+                                        TextAction({ page = Page.SETTINGS }) { Text(stringResource(R.string.tab_settings)) }
                                         TextAction({ isShowing = true }) { Text(stringResource(R.string.show)) }
                                     }
                                 }
@@ -189,14 +211,11 @@ fun MainScreen(
                         }
                     }
                 }
-                Page.DETAIL -> DetailScreen(
+                Page.SETTINGS -> SettingsScreen(
                     sources,
-                    patchHolder,
                     settings,
                     midi,
                     playback,
-                    studio,
-                    samples,
                     frame,
                     isWide,
                     onEnable,

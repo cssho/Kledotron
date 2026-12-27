@@ -5,114 +5,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LongState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
-import io.github.cssho.kledotron.Settings
-import io.github.cssho.kledotron.audio.NativeEngine
-import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.Melody
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.SWINGS
 import io.github.cssho.kledotron.patch.ScaleType
 import io.github.cssho.kledotron.patch.TEMPOS
 import io.github.cssho.kledotron.patch.Variation
+import io.github.cssho.kledotron.patch.label
 import io.github.cssho.kledotron.patch.rootName
-import io.github.cssho.kledotron.play.Playback
-import io.github.cssho.kledotron.sample.SampleStore
-import io.github.cssho.kledotron.sample.SampleStudio
-import io.github.cssho.kledotron.source.Source
-import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
 
-/** 曲の骨組み(キー、進行、リズム)と音色を編集し、演奏の続け方と MIDI の送り先を選ぶ画面。 */
+/** キー、テンポ、メロディの音、時間変化。 */
 @Composable
-fun DetailScreen(
-    sources: SourceRegistry,
-    holder: PatchHolder,
-    settings: Settings,
-    midi: MidiOutput,
-    playback: Playback,
-    studio: SampleStudio,
-    samples: SampleStore,
-    frame: LongState,
-    isWide: Boolean,
-    onEnable: (Source) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val isPlaying = playback.isPlaying
-    val songStep = remember(isPlaying) {
-        derivedStateOf {
-            frame.longValue
-            if (isPlaying) NativeEngine.songStep() else null
-        }
-    }
-    val harmony = @Composable {
-        KeyEditor(holder)
-        ProgressionEditor(holder, settings, songStep)
-    }
-    val rhythm = @Composable {
-        RhythmEditor(holder, songStep)
-        PlaybackSection(settings.continuesAway, playback::setContinuesAway)
-        MidiSection(midi)
-        CastSection()
-    }
-    var part by rememberSaveable { mutableStateOf(DetailPart.SONG) }
-    Column(modifier, Arrangement.spacedBy(16.dp)) {
-        Segments(DetailPart.entries, part, { stringResource(it.label) }) { part = it }
-        val rest = Modifier.weight(1f)
-        when (part) {
-            DetailPart.SONG -> Song(isWide, harmony, rhythm, rest)
-            DetailPart.TIMBRE -> ScrollingColumn(rest) { TimbreEditor(holder, sources, studio, samples, songStep, isWide) }
-            DetailPart.SENSORS -> ScrollingColumn(rest) {
-                SensorSection(sources, settings, frame, isWide, onEnable)
-            }
-        }
-    }
-}
-
-private enum class DetailPart(@param:StringRes val label: Int) {
-    SONG(R.string.detail_song),
-    TIMBRE(R.string.detail_timbre),
-    SENSORS(R.string.detail_sensors),
-}
-
-@Composable
-private fun Song(isWide: Boolean, harmony: @Composable () -> Unit, rhythm: @Composable () -> Unit, modifier: Modifier) {
-    if (isWide) {
-        Row(modifier, Arrangement.spacedBy(24.dp)) {
-            ScrollingColumn(Modifier.weight(1f)) { harmony() }
-            ScrollingColumn(Modifier.weight(1f)) { rhythm() }
-        }
-    } else {
-        ScrollingColumn(modifier) {
-            harmony()
-            rhythm()
-        }
-    }
-}
-
-@Composable
-private fun ScrollingColumn(modifier: Modifier, content: @Composable () -> Unit) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(24.dp)) { content() }
-}
-
-@Composable
-private fun KeyEditor(holder: PatchHolder) {
+fun KeyEditor(holder: PatchHolder) {
     val theory = holder.theory
-    EditorSection(stringResource(R.string.theory_key)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Picker(
                 stringResource(R.string.key_root),

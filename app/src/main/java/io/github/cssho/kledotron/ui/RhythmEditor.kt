@@ -62,21 +62,19 @@ private const val LEAST_COLUMNS = 16
 /** マスの塗りの濃さ。枠の線より目立たせない。 */
 private const val CELL_FILL = 0.55f
 
+/** @param tracks 編集できる段。1 つだけなら、段を選ぶ一覧は出さない。 */
 @Composable
-fun RhythmEditor(holder: PatchHolder, songStep: State<Int?>) {
-    var track by rememberSaveable { mutableStateOf(Track.ARPEGGIO) }
-    val samples = holder.samples
-    val tracks = Track.entries.filter { item -> item.sampleSlot?.let { samples[it] != null } ?: true }
-    if (track !in tracks) track = Track.ARPEGGIO
-    EditorSection(stringResource(R.string.theory_rhythm)) {
+fun RhythmEditor(tracks: List<Track>, holder: PatchHolder, songStep: State<Int?>) {
+    var track by rememberSaveable(tracks) { mutableStateOf(tracks.first()) }
+    if (tracks.size > 1) {
         Column {
             val columns = tracks.maxOf { holder.theory.row(it).size }.coerceAtLeast(LEAST_COLUMNS)
             for (item in tracks) {
                 TrackOverview(item, holder.theory.row(item), columns, item == track, songStep) { track = item }
             }
         }
-        TrackEditor(track, holder, songStep)
     }
+    TrackEditor(track, holder, songStep)
 }
 
 /** 段の全体。1 ステップの幅がどの段も同じなので、長さの違いが見て分かる。 */

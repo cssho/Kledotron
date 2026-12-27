@@ -11,7 +11,7 @@
     <string name="sources_more">More</string>
     <string name="sources_less">Less</string>
     <string name="tab_play">Play</string>
-    <string name="tab_detail">Edit</string>
+    <string name="tab_settings">Settings</string>
 
     <string name="connect_unavailable">This source is not available now, so connecting it will not move the sound.</string>
     <string name="wire_title">%1$s → %2$s</string>
@@ -43,6 +43,8 @@
     <string name="timbre_more">More controls</string>
     <string name="timbre_less">Fewer controls</string>
     <string name="timbre_solo">Solo</string>
+    <string name="timbre_solo_off">Off</string>
+    <string name="sample_add">Add a sample</string>
     <string name="timbre_solo_on">Soloed</string>
     <string name="timbre_original">%1$s (was %2$s)</string>
     <string name="timbre_level">Volume</string>
@@ -87,7 +89,6 @@
     <string name="unit_hertz">%1$s Hz</string>
     <string name="unit_kilohertz">%1$s kHz</string>
     <string name="unit_cents">%1$d ¢</string>
-    <string name="theory_key">Key</string>
     <string name="key_root">Root</string>
     <string name="key_scale">Scale</string>
     <string name="key_tempo">Tempo</string>
@@ -229,7 +230,6 @@
     <string name="show_caption_show">Show the title</string>
     <string name="show_caption_hide">Hide the title</string>
     <string name="show_record">Record</string>
-    <string name="detail_sensors">Sensors</string>
     <string name="sensor_title">Test and choose sensors</string>
     <string name="sensor_about">“Reacted” appears when a value moves. Sensors you turn off disappear from the screen and no longer move the sound, but their connections stay in the patch. Proximity does not work on some devices.</string>
     <string name="sensor_reacted">Reacted</string>

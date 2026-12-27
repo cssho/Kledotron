@@ -10,11 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -40,74 +42,37 @@ import io.github.cssho.kledotron.patch.SampleMode
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.TimbreScale
-import io.github.cssho.kledotron.sample.SampleStore
-import io.github.cssho.kledotron.sample.SampleStudio
+import io.github.cssho.kledotron.patch.label
 import io.github.cssho.kledotron.source.SourceRegistry
 import java.math.BigDecimal
 import java.math.MathContext
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val NOTE_NAMES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
 
 /** ボイスとエフェクトの音色を編集する。項目は [TimbreItem] の表から並べる。 */
 @Composable
-fun TimbreEditor(
-    holder: PatchHolder,
-    sources: SourceRegistry,
-    studio: SampleStudio,
-    samples: SampleStore,
-    songStep: State<Int?>,
-    isWide: Boolean,
-) {
-    var part by rememberSaveable { mutableStateOf(TimbrePart.PAD) }
+fun TimbreEditor(part: TimbrePart, onPart: (TimbrePart) -> Unit, holder: PatchHolder, tools: EditorTools, columns: Int) {
     var showsAll by rememberSaveable { mutableStateOf(false) }
-    // 消したままのパートに気づかず、音が出ないと迷わせない。
-    DisposableEffect(holder) { onDispose { holder.soloOnly(null) } }
-
-    // サンプルの 2 つは、1 つの項目にまとめる。
-    val parts = TimbrePart.entries - TimbrePart.SAMPLE_2
-    EvenRows(parts, if (isWide) parts.size else parts.size / 2) { _, item ->
-        ChoiceCell(
-            stringResource(item.label),
-            item == part || item.slot != null && part.slot != null,
-            {
-                if (item != part) holder.soloOnly(null)
-                part = item
-            },
-            Modifier.weight(1f),
-        )
-    }
-    val columns = if (isWide) 2 else 1
     val (basic, others) = remember(part) { TimbreItem.entries.filter { it.part == part }.partition { it.isBasic } }
     if (part.slot != null) {
         val select = { next: TimbrePart ->
             // 「これだけ聴く」は、2 つのサンプルをまとめて鳴らすので、切り替えても続ける。
             if (holder.solo == part) holder.soloOnly(next)
-            part = next
+            onPart(next)
         }
-        SampleEditor(holder, studio, samples, songStep, part, select) { Items(holder, basic.filter { it.isUsedIn(holder) }, columns) }
-        if (holder.samples[checkNotNull(part.slot)] == null) return
+        SampleEditor(holder, tools.studio, tools.samples, tools.songStep, part, select) {
+            Items(holder, basic.filter { it.isUsedIn(holder) }, columns)
+        }
+        if (holder.samples[part.slot] == null) return
     } else {
         Items(holder, basic, columns)
     }
-    if (part == TimbrePart.EFFECTS) VoiceNote(holder, sources)
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        ChoiceCell(
-            stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more),
-            isSelected = false,
-            { showsAll = !showsAll },
-            Modifier.weight(1f),
-        )
-        if (part.canSolo) {
-            val isSolo = holder.solo == part
-            ChoiceCell(
-                stringResource(if (isSolo) R.string.timbre_solo_on else R.string.timbre_solo),
-                isSolo,
-                { holder.soloOnly(if (isSolo) null else part) },
-                Modifier.weight(1f),
-                isSounding = isSolo,
-            )
-        }
+    if (part == TimbrePart.EFFECTS) VoiceNote(holder, tools.sources)
+    FrameButton({ showsAll = !showsAll }, Modifier.fillMaxWidth()) {
+        Text(stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more))
     }
     // 逆再生は、オンとオフだけのボタンが別にある。
     if (showsAll) Items(holder, others.filter { it.id != "reverse" }, columns)

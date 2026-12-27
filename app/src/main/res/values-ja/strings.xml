@@ -9,7 +9,7 @@
     <string name="sources_more">ほか</string>
     <string name="sources_less">戻す</string>
     <string name="tab_play">プレイ</string>
-    <string name="tab_detail">詳細</string>
+    <string name="tab_settings">設定</string>
 
     <string name="connect_unavailable">このソースは今は取れないので、つないでも音は動きません。</string>
     <string name="wire_title">%1$s → %2$s</string>
@@ -41,6 +41,8 @@
     <string name="timbre_more">くわしく</string>
     <string name="timbre_less">くわしくを閉じる</string>
     <string name="timbre_solo">これだけ聴く</string>
+    <string name="timbre_solo_off">切</string>
+    <string name="sample_add">サンプルを足す</string>
     <string name="timbre_solo_on">これだけ聴いています</string>
     <string name="timbre_original">%1$s(元は %2$s)</string>
     <string name="timbre_level">音量</string>
@@ -85,7 +87,6 @@
     <string name="unit_hertz">%1$s Hz</string>
     <string name="unit_kilohertz">%1$s kHz</string>
     <string name="unit_cents">%1$d セント</string>
-    <string name="theory_key">キー</string>
     <string name="key_root">ルート</string>
     <string name="key_scale">スケール</string>
     <string name="key_tempo">テンポ</string>
@@ -227,7 +228,6 @@
     <string name="show_caption_show">文字を出す</string>
     <string name="show_caption_hide">文字を消す</string>
     <string name="show_record">録画</string>
-    <string name="detail_sensors">センサー</string>
     <string name="sensor_title">動作確認と、使うもの</string>
     <string name="sensor_about">値を動かすと「反応あり」と出ます。切ったものは画面に出なくなり、音も動かしません。パッチの接続は残ります。近接は、反応しない機種があります。</string>
     <string name="sensor_reacted">反応あり</string>

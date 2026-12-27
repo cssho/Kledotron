@@ -111,15 +111,15 @@ fun ChoiceCell(
 
 /** 画面の中の切り替え。その下の選択肢と見分けられるように、ひと続きの面にする。 */
 @Composable
-fun <T> Segments(items: List<T>, selected: T, nameOf: @Composable (T) -> String, onSelect: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(4.dp).selectableGroup()) {
+fun <T> Segments(items: List<T>, selected: T, nameOf: @Composable (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    Row(modifier.fillMaxWidth().clip(ItemShape).background(Color.Black).padding(4.dp).selectableGroup()) {
         for (item in items) {
             val isSelected = item == selected
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 40.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(if (isSelected) SelectedFill else Color.Transparent)
                     .selectable(isSelected, role = Role.Tab) { onSelect(item) },
                 Alignment.Center,
