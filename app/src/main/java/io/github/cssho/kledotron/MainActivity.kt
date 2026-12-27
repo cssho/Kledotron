@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
     private val sources get() = (application as KledotronApp).sources
     private val settings get() = (application as KledotronApp).settings
     private val midi get() = (application as KledotronApp).midi
+    private val sound get() = (application as KledotronApp).sound
     private val patchHolder get() = (application as KledotronApp).patchHolder
 
     /** ユーザーが鳴らしたいかどうか。自分で止めたら、画面に戻っても自動では鳴らさない。 */
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
                     if (NativeEngine.currentStatus == EngineStatus.ERROR) {
                         hasError = true
                         wantsSound = false
+                        sound.finish()
                     }
                     delay(STATUS_POLL_MILLIS)
                 }
@@ -62,6 +64,7 @@ class MainActivity : ComponentActivity() {
                     patchHolder = patchHolder,
                     settings = settings,
                     midi = midi,
+                    sound = sound,
                     onToggle = ::toggle,
                     onEnableWifiScan = rememberWifiScanPermissionFlow { sources.restart(sources.wifiScan) },
                 )
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        sound.finish()
         patchHolder.soloOnly(null)
         sources.stop()
         NativeEngine.stop()
@@ -93,6 +97,7 @@ class MainActivity : ComponentActivity() {
     private fun toggle() {
         wantsSound = !wantsSound
         hasError = false
+        if (!wantsSound) sound.finishWithFade()
         if (wantsSound) NativeEngine.start() else NativeEngine.stop()
     }
 }

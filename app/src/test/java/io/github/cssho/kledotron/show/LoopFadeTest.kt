@@ -52,9 +52,9 @@ class LoopFadeTest {
 
     @Test
     fun tooManyRoundsAreNotOffered() {
-        assertEquals(listOf(1, 2, 4, 8), roundsFor(128, 6.13f, hasPicture = true)) // 1 周は約 21 秒。
-        assertEquals(listOf(1, 2), roundsFor(320, 4f, hasPicture = true)) // 80 秒。
-        assertEquals(listOf(1, 2, 4), roundsFor(320, 4f, hasPicture = false))
-        assertEquals(listOf(1), roundsFor(320, 1f, hasPicture = true))
+        fun rounds(period: Int, pace: Float) = loopsFor(period, pace).map { it.rounds }
+        assertEquals(listOf(1, 2, 4, 8), rounds(128, 6.13f)) // 1 周は約 21 秒。
+        assertEquals(listOf(1, 2), rounds(320, 4f)) // 80 秒。
+        assertEquals(listOf(1), rounds(320, 1f))
     }
 }

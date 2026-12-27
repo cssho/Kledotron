@@ -147,8 +147,8 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         done.await(RELEASE_WAIT_SECONDS, TimeUnit.SECONDS)
     }
 
-    fun record(take: Take, loop: Loop?) {
-        handler.post { recordings.request(take, loop, System.nanoTime()) }
+    fun record(loop: Loop) {
+        handler.post { recordings.request(loop, System.nanoTime()) }
     }
 
     fun stopRecording() {

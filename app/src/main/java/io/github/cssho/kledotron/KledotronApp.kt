@@ -13,6 +13,7 @@ import io.github.cssho.kledotron.patch.PatchLibrary
 import io.github.cssho.kledotron.patch.PatchOutput
 import io.github.cssho.kledotron.patch.Route
 import io.github.cssho.kledotron.patch.TimbrePart
+import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.source.SourceRegistry
 import java.io.File
 
@@ -22,6 +23,7 @@ class KledotronApp : Application() {
     val sources by lazy {
         SourceRegistry(this, NativeEngine::setContributions, NativeEngine::setPadVoices, settings.unusedSources)
     }
+    val sound by lazy { SoundRecording(this) }
     val midi by lazy { MidiOutput(this, settings) }
     val patchHolder by lazy {
         val sourceIds = sources.all.map { it.id }

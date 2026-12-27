@@ -30,17 +30,18 @@ class BarGridTest {
         play(4.0, 8f)
         // 3 ステップ目から始めたので、最初の小節の頭は 13 ステップ後。1 小節は 2 秒。
         val first = 5 * SECOND + 13 * SECOND / 8
-        assertNear(first + 2 * SECOND, grid.timeOf(grid.barAfter(first + SECOND)))
-        assertEquals(grid.barAfter(first + SECOND) + 1, grid.barAfter(first + 3 * SECOND))
+        assertNear(first, grid.timeOfStep(16))
+        assertNear(first + 2 * SECOND, grid.timeOfStep(32))
+        assertEquals(24.0, grid.stepAt(first + SECOND), 0.01)
     }
 
     @Test
     fun theEndFollowsTheTempo() {
         play(1.0, 8f)
-        val end = grid.barAfter(nanos) + 4
+        val end = 80
         play(1.0, 6f)
-        val left = end * 16 - position
-        assertNear(nanos + (left / 6 * 1e9).toLong(), grid.timeOf(end))
+        val left = end - position
+        assertNear(nanos + (left / 6 * 1e9).toLong(), grid.timeOfStep(end))
     }
 
     @Test
@@ -53,13 +54,6 @@ class BarGridTest {
             val next = 300
             assertNear(nanos + ((next - song) / 8 * 1e9).toLong(), grid.timeOfStep(next - offset))
         }
-    }
-
-    @Test
-    fun lengthsAreRoundedToWholeBars() {
-        play(1.0, 7f) // 1 小節は約 2.29 秒。
-        assertEquals(listOf(7, 13, 26), listOf(15f, 30f, 60f).map(grid::barsIn))
-        assertEquals(1, grid.barsIn(0.1f))
     }
 
     @Test

@@ -59,6 +59,13 @@ class Recorder(
     val loops: Boolean,
     private val onFinish: (Result) -> Unit,
 ) {
+    companion object {
+        /** 音の受け渡しは 1 つしかないので、同時には録れない。 */
+        @Volatile
+        var isBusy = false
+            private set
+    }
+
     sealed interface Result {
         data class Saved(val file: Uri) : Result
 
@@ -100,12 +107,13 @@ class Recorder(
         private set
 
     fun start() {
+        isBusy = true
         thread(name = "record") { run() }
     }
 
-    /** 今までの分で終える。[surface] には、もう描いてはいけない。 */
-    fun finish() {
-        val now = System.nanoTime()
+    /** 今から [tailNanos] 後までの分で終える。[surface] には、もう描いてはいけない。 */
+    fun finish(tailNanos: Long = 0) {
+        val now = System.nanoTime() + tailNanos
         if (now < endNanos - END_TOLERANCE_NANOS) isCut = true
         if (isCut || !loops) endNanos = minOf(endNanos, now)
         isFinishing = true
@@ -113,6 +121,8 @@ class Recorder(
 
     private fun run() {
         var isSaved = false
+        // 圧縮の準備は遅れることがあるので、先に音をため始める。
+        startAudio()
         val file = createFile()
         try {
             if (file != null) {
@@ -125,6 +135,7 @@ class Recorder(
         } finally {
             isOver = true
             NativeEngine.setRecording(false)
+            isBusy = false
             for (track in tracks) track.release()
             surface?.release()
         }
@@ -145,7 +156,6 @@ class Recorder(
         val muxer = MediaMuxer(file.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try {
             for (track in tracks) track.codec.start()
-            startAudio()
             var hasFinished = false
             var deadline = Long.MAX_VALUE
             var isWriting = false
@@ -167,7 +177,7 @@ class Recorder(
                 Thread.sleep(IDLE_MILLIS)
             }
             muxer.stop()
-            Log.i("Kledotron", "recorded ${timeline.frames * 1000 / rate} ms, lost ${NativeEngine.takeLostSamples()} samples")
+            Log.i("Kledotron", "recorded ${timeline.frames * 1000 / rate} ms, lost ${NativeEngine.takeLostSamples()} samples, filled ${filled * 1000 / rate} ms")
         } finally {
             muxer.release()
         }
@@ -219,7 +229,11 @@ class Recorder(
         }
     }
 
+    /** 音が届かず、無音で埋めたフレーム数。 */
+    private var filled = 0L
+
     private fun writeSilence(frames: Int) {
+        filled += frames
         var left = frames
         while (left > 0) {
             val count = minOf(left, SAMPLE_BLOCK)

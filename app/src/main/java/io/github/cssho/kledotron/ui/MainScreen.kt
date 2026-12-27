@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
@@ -53,8 +53,13 @@ import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
+import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.show.Picture
+import io.github.cssho.kledotron.show.Recording
+import io.github.cssho.kledotron.show.RecordingMessage
+import io.github.cssho.kledotron.show.Review
 import io.github.cssho.kledotron.show.ShowScreen
+import io.github.cssho.kledotron.show.SoundButton
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -92,17 +97,25 @@ fun MainScreen(
     patchHolder: PatchHolder,
     settings: Settings,
     midi: MidiOutput,
+    sound: SoundRecording,
     onToggle: () -> Unit,
     onEnableWifiScan: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.PLAY) }
     var isShowing by rememberSaveable { mutableStateOf(false) }
     var picture by rememberSaveable { mutableStateOf(Picture.ORBIT) }
+    val recorded = sound.state
+    if (recorded is Recording.Saved) {
+        Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+            Review(recorded, isPlaying, onToggle, onClose = sound::dismiss)
+        }
+        return
+    }
     if (isShowing) {
         ShowScreen(
             sources,
             patchHolder,
-            settings,
+            sound,
             picture,
             onPicture = { picture = it },
             isPlaying,
@@ -123,10 +136,12 @@ fun MainScreen(
             Header(
                 isPlaying,
                 onToggle,
+                recordButton = { SoundButton(sound, isPlaying) },
                 patchPicker = { PatchPicker(patchHolder) },
                 // 横長の画面は高さが足りないので、タブも同じ段に置く。
                 tabs = if (isWide) ({ Tabs(page, onSelect = { page = it }) }) else null,
             )
+            RecordingMessage(recorded, sound::dismiss)
             if (hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
             if (!isWide) Tabs(page, onSelect = { page = it })
             when (page) {
@@ -214,6 +229,7 @@ private fun Tabs(selected: Page, onSelect: (Page) -> Unit) {
 private fun Header(
     isPlaying: Boolean,
     onToggle: () -> Unit,
+    recordButton: @Composable () -> Unit,
     patchPicker: @Composable () -> Unit,
     tabs: (@Composable () -> Unit)?,
 ) {
@@ -230,6 +246,7 @@ private fun Header(
         Box(if (tabs == null) Modifier.weight(1f) else Modifier.widthIn(max = 200.dp), Alignment.CenterEnd) {
             patchPicker()
         }
+        recordButton()
         OutlinedButton(onClick = onToggle, contentPadding = PaddingValues(horizontal = 14.dp)) {
             Text(stringResource(if (isPlaying) R.string.stop else R.string.play))
         }

@@ -52,17 +52,16 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.cssho.kledotron.R
-import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.TimbreItem
+import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private const val AWAKE_MILLIS = 3_000L
-private const val SECONDS_CHECK_MILLIS = 200L
 private const val ASLEEP_ALPHA = 0.3f
 /** 1 分あたりの拍を、1 秒あたりの 16 分音符に直す。 */
 private const val STEPS_PER_MINUTE_BEAT = 4f / 60f
@@ -72,7 +71,7 @@ private const val STEPS_PER_MINUTE_BEAT = 4f / 60f
 fun ShowScreen(
     sources: SourceRegistry,
     holder: PatchHolder,
-    settings: Settings,
+    sound: SoundRecording,
     picture: Picture,
     onPicture: (Picture) -> Unit,
     isPlaying: Boolean,
@@ -82,15 +81,15 @@ fun ShowScreen(
     val context = LocalContext.current
     val renderer = remember { ShowRenderer(context.applicationContext, sources) }
     val recording = renderer.recordings.state
-    var choosesTake by remember { mutableStateOf(false) }
+    var choosesLength by remember { mutableStateOf(false) }
     var hasCaption by rememberSaveable { mutableStateOf(true) }
     /** 触るたびに増える。ボタンを明るくするきっかけにする。 */
     var touches by remember { mutableIntStateOf(0) }
     DisposableEffect(renderer) { onDispose(renderer::release) }
     BackHandler {
         when {
-            recording == Recording.Waiting || recording is Recording.Running -> renderer.stopRecording()
-            choosesTake -> choosesTake = false
+            recording == Recording.Waiting || recording == Recording.Running -> renderer.stopRecording()
+            choosesLength -> choosesLength = false
             else -> onClose()
         }
     }
@@ -118,12 +117,7 @@ fun ShowScreen(
     }
 
     if (recording is Recording.Saved) {
-        // 録ったものの音と重ならないように、見ている間は演奏を止める。
-        DisposableEffect(recording) {
-            if (isPlaying) onToggle()
-            onDispose { if (isPlaying) onToggle() }
-        }
-        ReviewScreen(recording, onClose = renderer.recordings::dismiss)
+        Review(recording, isPlaying, onToggle, onClose = renderer.recordings::dismiss)
         return
     }
 
@@ -143,18 +137,14 @@ fun ShowScreen(
                     WaitButton(renderer)
                     ShowButton(R.string.record_cancel, onClick = renderer::stopRecording)
                 }
-                recording is Recording.Running -> StopButton(renderer)
+                recording == Recording.Running -> StopButton(renderer)
                 recording == Recording.Saving -> ShowButton(R.string.record_saving) {}
-                choosesTake -> {
-                    val choose = { take: Take, loop: Loop? ->
-                        choosesTake = false
-                        renderer.record(take, loop)
+                choosesLength -> {
+                    LengthChoices(holder) {
+                        choosesLength = false
+                        renderer.record(it)
                     }
-                    if (settings.loopsVideo) LoopChoices(holder, choose) else TakeChoices { choose(it, null) }
-                    ShowButton(if (settings.loopsVideo) R.string.take_loop_on else R.string.take_loop_off) {
-                        settings.loopVideo(!settings.loopsVideo)
-                    }
-                    ShowButton(R.string.record_cancel) { choosesTake = false }
+                    ShowButton(R.string.record_cancel) { choosesLength = false }
                 }
                 else -> {
                     ShowButton(R.string.show_close, onClick = onClose)
@@ -163,11 +153,12 @@ fun ShowScreen(
                     ShowButton(if (hasCaption) R.string.show_caption_hide else R.string.show_caption_show) {
                         hasCaption = !hasCaption
                     }
-                    ShowButton(R.string.show_record) { choosesTake = true }
+                    // 録音と録画は、同時にはできない。
+                    if (sound.state == Recording.Running) SoundButton(sound, isPlaying) else ShowButton(R.string.show_record) { choosesLength = true }
                 }
             }
         }
-        Message(recording, renderer.recordings::dismiss, Modifier.align(Alignment.Center))
+        RecordingMessage(recording, renderer.recordings::dismiss, Modifier.align(Alignment.Center))
         val brightness = rememberBrightness(touches)
         val faded = Modifier.graphicsLayer { alpha = brightness() }
         // 絵は縦長なので、横長の画面では右、縦長の画面では下が余る。
@@ -187,64 +178,31 @@ fun ShowScreen(
     }
 }
 
-/** 録る長さを選ぶ。 */
+/** 録る長さを、曲の周回に合わせて選ぶ。 */
 @Composable
-private fun TakeChoices(onChoose: (Take) -> Unit) {
-    for (take in Take.entries) ShowButton(take.label) { onChoose(take) }
-}
-
-/** ループでは、曲を何周録るかを選ぶ。動画と音声のどちらも、同じように選べる。 */
-@Composable
-private fun LoopChoices(holder: PatchHolder, onChoose: (Take, Loop) -> Unit) {
-    var hasPicture by rememberSaveable { mutableStateOf(true) }
+private fun LengthChoices(holder: PatchHolder, onChoose: (Loop) -> Unit) {
     val theory = holder.theory
     // つまみなどでテンポが変わっていることもあるので、今の速さで計算する。
     val pace = remember { NativeEngine.stepsPerSecond() }.takeIf { it > 0f } ?: (theory.tempo * STEPS_PER_MINUTE_BEAT)
-    val period = theory.loopSteps
-    for (rounds in roundsFor(period, pace, hasPicture)) {
-        key(rounds) {
-            val label = stringResource(R.string.take_rounds, rounds, (rounds * period / pace).roundToInt())
-            ShowButton(label) { onChoose(if (hasPicture) Take.LONG else Take.SOUND, Loop(period, rounds)) }
+    for (loop in loopsFor(theory.loopSteps, pace)) {
+        key(loop.rounds) {
+            ShowButton(stringResource(R.string.record_length, loop.seconds.roundToInt(), loop.rounds)) { onChoose(loop) }
         }
     }
-    ShowButton(if (hasPicture) R.string.take_loop_video else R.string.take_loop_sound) { hasPicture = !hasPicture }
 }
 
-/** ループにする時は、曲の頭に戻るまで待つことがあるので、残り時間を見せる。 */
+/** 曲の頭に戻るまで待つことがあるので、残り時間を見せる。 */
 @Composable
 private fun WaitButton(renderer: ShowRenderer) {
     val seconds by produceSeconds(renderer.recordings::secondsToStart)
     ShowButton(if (seconds > 3) stringResource(R.string.record_waiting_seconds, seconds) else stringResource(R.string.record_waiting)) {}
 }
 
-@Composable
-private fun produceSeconds(read: (Long) -> Int) = produceState(read(System.nanoTime())) {
-    while (true) {
-        value = read(System.nanoTime())
-        delay(SECONDS_CHECK_MILLIS)
-    }
-}
-
-/** 動画の残り時間か、録音した長さを見せる。押すと、そこまでを保存する。 */
+/** 残り時間を見せる。押すと、そこまでを保存する。 */
 @Composable
 private fun StopButton(renderer: ShowRenderer) {
     val seconds by produceSeconds(renderer.recordings::seconds)
     ShowButton(stringResource(R.string.record_stop, seconds / 60, seconds % 60), onClick = renderer::stopRecording)
-}
-
-/** 録れなかったことを、しばらく出す。 */
-@Composable
-private fun Message(recording: Recording, onEnd: () -> Unit, modifier: Modifier) {
-    val text = when (recording) {
-        Recording.TooShort -> R.string.record_too_short
-        Recording.Failed -> R.string.record_failed
-        else -> return
-    }
-    LaunchedEffect(recording) {
-        delay(AWAKE_MILLIS)
-        onEnd()
-    }
-    Text(stringResource(text), modifier.background(Color.Black.copy(alpha = 0.7f)).padding(16.dp), color = Color.White)
 }
 
 /** 触ってからしばらくは明るく、その後は絵のじゃまにならない明るさになる。 */
