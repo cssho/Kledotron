@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -37,9 +38,12 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.SAMPLE_SLOTS
@@ -241,7 +245,21 @@ private fun StudioDialog(studio: SampleStudio) {
                 Text(stringResource(if (isReady) R.string.sample_recording else R.string.sample_preparing))
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 録り始めに画面の大きさが変わらないように、数字と棒で高さをそろえる。
+                Column(
+                    Modifier.fillMaxWidth().height(72.dp),
+                    Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    Alignment.CenterHorizontally,
+                ) {
+                    if (studio.recordedSeconds == 0f) {
+                        Text(
+                            studio.countdown.toString(),
+                            Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                            UserColor,
+                            fontSize = 56.sp,
+                        )
+                        return@Column
+                    }
                     LinearProgressIndicator(
                         { studio.recordedSeconds / MAX_SAMPLE_SECONDS },
                         Modifier.fillMaxWidth(),

@@ -304,7 +304,7 @@
     <string name="sample_end">End</string>
     <string name="sample_wave">Using %1$s s. Drag the lines at both ends to change it.</string>
     <string name="sample_missing">This sound is missing. Record it again or choose another.</string>
-    <string name="sample_preparing">Waiting for silence</string>
+    <string name="sample_preparing">Get ready</string>
     <string name="sample_recording">Recording</string>
     <string name="sample_recorded_time">%1$s s (up to %2$d s)</string>
     <string name="sample_finish">Finish</string>

@@ -10,11 +10,13 @@ import kotlin.concurrent.thread
 private const val RATE = 48_000
 private const val BLOCK = 960
 
-/** 演奏の残響が消えるまで待つ長さ。 */
-private const val QUIET_MILLIS = 600L
+/** 録り始めるまでに数える秒数。演奏の残響も、この間に消える。 */
+const val COUNTDOWN_SECONDS = 3
 
-/** マイクから 1 回録る。[onStep] と [onDone] は、録音用のスレッドから呼ぶ。 */
+/** 数えてから、マイクで 1 回録る。どの関数も、録音用のスレッドから呼ぶ。 */
 class SampleRecorder(
+    /** 録り始めるまでの、残りの秒数。 */
+    private val onCount: (left: Int) -> Unit,
     /** 録った長さ(秒)。 */
     private val onStep: (seconds: Float) -> Unit,
     /** 録れなければ null。 */
@@ -33,7 +35,6 @@ class SampleRecorder(
     // 許可は、始める前に画面が確かめる。取り消されていれば SecurityException になる。
     @SuppressLint("MissingPermission")
     private fun record(): Pcm? {
-        Thread.sleep(QUIET_MILLIS)
         var recorder: AudioRecord? = null
         return try {
             val least = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -46,6 +47,7 @@ class SampleRecorder(
                 maxOf(least, BLOCK * 8),
             )
             recorder.startRecording()
+            countDown(recorder)
             read(recorder)
         } catch (_: RuntimeException) {
             null
@@ -53,6 +55,18 @@ class SampleRecorder(
             null
         } finally {
             recorder?.release()
+        }
+    }
+
+    /** マイクは開くのに時間がかかる。先に開き、数える間の音は捨てて、0 になった所からすぐ録る。 */
+    private fun countDown(recorder: AudioRecord) {
+        val dropped = ShortArray(BLOCK)
+        var left = RATE * COUNTDOWN_SECONDS
+        while (!isStopped && left > 0) {
+            onCount((left + RATE - 1) / RATE)
+            val count = recorder.read(dropped, 0, minOf(BLOCK, left))
+            if (count <= 0) throw IOException("microphone error $count")
+            left -= count
         }
     }
 

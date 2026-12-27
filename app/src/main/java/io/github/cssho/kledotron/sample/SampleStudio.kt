@@ -11,6 +11,7 @@ import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.R
@@ -33,7 +34,7 @@ class SampleStudio(
     sealed interface Stage {
         data object Idle : Stage
 
-        /** 録っている。始まるまでは [recordedSeconds] が 0。 */
+        /** 録っている。始まるまでは [recordedSeconds] が 0 で、[countdown] が減っていく。 */
         data object Recording : Stage
 
         /** ファイルを読んでいる、または書いている。 */
@@ -46,6 +47,10 @@ class SampleStudio(
     var stage by mutableStateOf<Stage>(Stage.Idle)
         private set
     var recordedSeconds by mutableFloatStateOf(0f)
+        private set
+
+    /** 録り始めるまでの、残りの秒数。 */
+    var countdown by mutableIntStateOf(COUNTDOWN_SECONDS)
         private set
 
     /** うまくいかなかった理由。 */
@@ -64,9 +69,11 @@ class SampleStudio(
         if (stage != Stage.Idle) return
         begin(Stage.Recording)
         recordedSeconds = 0f
+        countdown = COUNTDOWN_SECONDS
         quiet()
         lateinit var own: SampleRecorder
         own = SampleRecorder(
+            onCount = { countdown = it },
             onStep = { recordedSeconds = it },
             onDone = { pcm ->
                 main.post {
@@ -144,9 +151,10 @@ class SampleStudio(
         resume()
     }
 
-    /** 画面を離れる。離れた後は録れないので、そこまでを使う。 */
+    /** 画面を離れる。離れた後は録れないので、そこまでを使う。数えている間なら、やめる。 */
     fun leave() {
         stopPreview()
+        if (recorder != null && recordedSeconds == 0f) return cancel()
         if (recorder != null) finishRecording()
         resume()
     }

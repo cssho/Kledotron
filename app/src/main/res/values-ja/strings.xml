@@ -300,7 +300,7 @@
     <string name="sample_end">使う範囲の終わり</string>
     <string name="sample_wave">使う長さ %1$s 秒。両端の線を動かして変えます。</string>
     <string name="sample_missing">この音のデータが見つかりません。録り直すか、別の音を選んでください。</string>
-    <string name="sample_preparing">静かになるのを待っています</string>
+    <string name="sample_preparing">まもなく録ります</string>
     <string name="sample_recording">録っています</string>
     <string name="sample_recorded_time">%1$s 秒(最大 %2$d 秒)</string>
     <string name="sample_finish">録り終える</string>
