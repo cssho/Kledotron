@@ -7,8 +7,10 @@ import io.github.cssho.kledotron.R
 class Stage {
     /** この場面を描く時刻(System.nanoTime と同じ時計)。 */
     var nanos = 0L
-    /** 流れる動きに使う時刻(秒)。端末の設定で動きを切っている間は進まない。 */
-    var flow = 0f
+    /** 流れる動き。端末の設定で動きを切っている間は進まない。 */
+    val flow = Flow()
+    /** センサーなどの効き。ループの録画の両端でだけ、1 より小さくなる。 */
+    var share = 1f
     /** 小節の中での位置(0 以上 16 未満)。 */
     var bar = 0f
 
@@ -23,7 +25,7 @@ class Stage {
     /** 手などが近づいている強さ(0〜1)。 */
     var near = 0f
     /** 奥から流れてくる点の進み。端末が忙しいほど速く進む。[warpSpeed] は今の速さ(1 が普段)。 */
-    var warp = 0f
+    val warp = Flow()
     var warpSpeed = 1f
 
     /** 端末の傾き(-1〜+1)。 */

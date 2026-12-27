@@ -41,6 +41,8 @@ private const val STIR_GAIN = 5f
 private const val STIR_FADE = 1.6f
 private const val WARP_GAIN = 7f
 private const val SPIN_GAIN = 5f
+/** ループの録画を途中でやめた時に、センサーの効きが戻る長さ(秒)。 */
+private const val SHARE_SECONDS = 0.2f
 private const val REPORT_NANOS = 10_000_000_000L
 
 /** 絵の大きさ。録画もこの大きさになる。 */
@@ -65,7 +67,9 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     @Volatile var picture = Picture.ORBIT
     @Volatile var connections: Map<Route, Float> = emptyMap()
 
-    val recordings = RecordingControl(context)
+    /** つまみは、手で決めた値なので、ループの両端でも効かせる。 */
+    private val kept = sources.macros.map { it.id }.toSet()
+    val recordings = RecordingControl(context, sources.all.foldIndexed(0) { i, bits, source -> if (source.id in kept) bits or (1 shl i) else bits })
 
     // 以下は、描くスレッドだけが触る。
     private var egl: ShowEgl? = null
@@ -74,6 +78,8 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     private var recording: EGLSurface? = null
     private var lastRecorded = 0L
     private var firstRecorded = 0L
+    /** 絵の動きをループに切り替えた時の位置。 */
+    private var loopFrom: Float? = null
     private var caption: Bitmap? = null
     private var isRunning = false
     private var lastFrame = 0L
@@ -217,7 +223,8 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         clock.advance(nanos, NativeEngine.barPosition(), pace)
 
         stage.nanos = nanos
-        if (isMoving) stage.flow += seconds
+        followLoop(nanos, seconds, pace)
+        if (isMoving) stage.flow.advance(seconds)
         stage.bar = clock.position
         stage.tint = colors.main
         stage.second = colors.second
@@ -231,7 +238,27 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         stage.tiltForward += (contributionOf("tilt_forward") - stage.tiltForward) * tiltEase
         stage.touchX = (sources.touchX.position * 2f - 1f) * HALF_WIDTH
         stage.touchY = sources.touchY.position * 2f - 1f
-        stage.touch = if (isTouched) 1f else (stage.touch - seconds * 1.5f).coerceAtLeast(0f)
+        touched = if (isTouched) 1f else (touched - seconds * 1.5f).coerceAtLeast(0f)
+        stage.touch = touched * stage.share
+    }
+
+    /** ループを録る間、流れの速さを 1 周に合わせ、両端でセンサーの効きを消す。 */
+    private fun followLoop(nanos: Long, seconds: Float, pace: Float) {
+        val step = recordings.loopStepAt(nanos)
+        val from = loopFrom
+        if (step == null) {
+            stage.flow.endLoop()
+            stage.warp.endLoop()
+            loopFrom = null
+        } else if (from == null) {
+            loopFrom = step
+            for (flow in listOf(stage.flow, stage.warp)) flow.startLoop(recordings.loopLength / pace)
+        } else if (isMoving) {
+            for (flow in listOf(stage.flow, stage.warp)) flow.moveLoop((step - from) / recordings.loopLength)
+        }
+        val target = if (step == null) 1f else shareAt(step, recordings.loopLength)
+        val most = seconds / SHARE_SECONDS
+        stage.share += (target - stage.share).coerceIn(-most, most)
     }
 
     private val environment = sources.metered.filter { it.origin == Origin.ENVIRONMENT }
@@ -241,7 +268,10 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
     private val lastValues = FloatArray(environment.size) { Float.NaN }
     private val stirs = FloatArray(environment.size)
 
-    private fun contributionOf(id: String) = byId[id]?.contribution ?: 0f
+    private val spun = Wander(TAU)
+    private var touched = 0f
+
+    private fun contributionOf(id: String) = (byId[id]?.contribution ?: 0f) * if (id in kept) 1f else stage.share
 
     /** ゆっくりとしか変わらない値も、変わった瞬間が目に見えるように、変化の勢いを別に持つ。 */
     private fun senseEnvironment(seconds: Float, ease: Float) {
@@ -253,9 +283,9 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
             val change = if (lastValues[i].isNaN()) 0f else abs(value - lastValues[i])
             lastValues[i] = value
             stirs[i] = (stirs[i] * exp(-seconds * STIR_FADE) + change * STIR_GAIN).coerceAtMost(1f)
-            stage.senseValues[count] = value
-            stage.senseStirs[count] = stirs[i]
-            sum += value
+            stage.senseValues[count] = value * stage.share
+            stage.senseStirs[count] = stirs[i] * stage.share
+            sum += value * stage.share
             count++
         }
         stage.senses = count
@@ -265,13 +295,14 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         if (isMoving) stage.near += (contributionOf("proximity") - stage.near) * ease
         val busy = max(contributionOf("load"), max(contributionOf("cpu"), contributionOf("traffic")))
         stage.warpSpeed += (1f + busy * WARP_GAIN - stage.warpSpeed) * ease
-        if (isMoving) stage.warp += seconds * stage.warpSpeed
+        if (isMoving) stage.warp.advance(seconds * stage.warpSpeed)
     }
 
     private fun senseMotion(seconds: Float, ease: Float) {
         stage.shake = max(contributionOf("shake"), stage.shake - seconds * 1.2f)
         stage.spin += (contributionOf("spin") - stage.spin) * ease
-        if (isMoving) stage.turn = (stage.turn + seconds * stage.spin * SPIN_GAIN).mod(TAU)
+        if (isMoving) spun.advance(seconds * stage.spin * SPIN_GAIN, stage.share)
+        stage.turn = spun.angle
     }
 
     private fun senseMovements(ease: Float) {

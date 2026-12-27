@@ -1,6 +1,5 @@
 package io.github.cssho.kledotron.show
 
-import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -20,9 +19,10 @@ fun drops(stage: Stage, drawer: DropDrawer) {
         // 雨足が変わる時は、端の 1 つから薄く増減する。
         val presence = (count - i).coerceIn(0f, 1f)
         if (presence == 0f) break
-        val time = stage.flow / (1.3f + 1.1f * scatter(i, 0.754878f)) + scatter(i, 0.569840f)
-        val turn = floor(time)
-        val age = time - turn
+        val rate = 1f / (1.3f + 1.1f * scatter(i, 0.754878f))
+        val start = scatter(i, 0.569840f)
+        val age = (stage.flow.cycles(rate) + start).mod(1f)
+        val turn = stage.flow.lapOf(rate, start)
         drawer.draw(random(i, turn, 0f), random(i, turn, 0.5f), age, presence * (1f - age) * (1f - age))
     }
 }

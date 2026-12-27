@@ -13,6 +13,10 @@ private const val COLUMNS = 44
 private const val SPAN = 0.74f
 private const val ROWS = 40
 private const val ROW_STEP = 0.2f
+/** 大地が 1 秒に手前へ流れる距離。 */
+private const val TRAVEL = 0.3f
+/** 起伏を作る 4 つの波の、奥行き方向の細かさ。最後の 1 つは、振った時の震え。 */
+private val PITCHES = floatArrayOf(0.9f, 1.7f, 0.4f, 7f)
 private const val NEAREST = 0.75f
 private const val FARTHEST = NEAREST + ROWS * ROW_STEP
 private const val PERSPECTIVE = 1.05f
@@ -33,6 +37,7 @@ class HorizonScene : Scene {
     private val stirs = FloatArray(COLUMNS + 1)
     /** 列ごとの、手前の線で隠れる高さ。描き終わると稜線になる。 */
     private val skyline = FloatArray(COLUMNS + 1)
+    private val travels = FloatArray(PITCHES.size)
     private val waveAt = FloatArray(MOST_WAVES)
     private val waveStrength = FloatArray(MOST_WAVES)
     private var waves = 0
@@ -66,7 +71,7 @@ class HorizonScene : Scene {
     /** 消える点から広がる星。端末が忙しいほど速く、長い筋になる。 */
     private fun stars(light: Light, stage: Stage) {
         for (i in 0 until STARS) {
-            val depth = (scatter(i, 0.754878f) + stage.warp * 0.025f).mod(1f)
+            val depth = (scatter(i, 0.754878f) + stage.warp.cycles(0.025f)).mod(1f)
             val angle = (0.04f + 0.92f * scatter(i, 0.569840f)) * TAU / 2
             val radius = 0.12f + depth * depth * 1.2f
             val tail = (radius - 0.02f * (stage.warpSpeed - 1f) * depth).coerceAtLeast(0.05f)
@@ -81,7 +86,10 @@ class HorizonScene : Scene {
     /** 空に揺れる光の帯。和音の形で波打つ。 */
     private fun curtain(light: Light, state: ShowState, stage: Stage) {
         val calm = stage.texture.calm
-        val sway = stage.flow * (0.75f - 0.55f * calm) + stage.turn
+        val pace = 0.75f - 0.55f * calm
+        val sway = stage.flow.angle(pace) + stage.turn
+        val curl = stage.flow.angle(pace * 1.3f) + stage.turn * 1.3f
+        val pleat = stage.flow.angle(pace * 2f) + stage.turn * 2f
         val strength = state.padLevel * (0.75f + 0.4f * stage.padBrightness)
         val bump = bumpOf(state, stage)
         for (layer in 0 until 3) {
@@ -92,8 +100,8 @@ class HorizonScene : Scene {
                 val across = (i * 2f / CURTAIN - 1f) * SPAN
                 var swell = 0f
                 for (interval in 3 until 12) swell += state.chord[interval] * sin(across * interval * 1.1f + sway + layer * 1.7f)
-                val y = level + 0.3f + layer * 0.13f + swell * 0.045f + 0.02f * sin(across * 5f - sway * 1.3f)
-                val fold = 0.55f + 0.45f * sin(across * 23f + swell * 3f + sway * 2f + layer)
+                val y = level + 0.3f + layer * 0.13f + swell * 0.045f + 0.02f * sin(across * 5f - curl)
+                val fold = 0.55f + 0.45f * sin(across * 23f + swell * 3f + pleat + layer)
                 val length = (0.16f + 0.16f * fold + 0.1f * bump) * (0.7f + 0.3f * state.padLevel)
                 put(light, across, y, across + 0.02f * swell, y + length, 0.0075f, tint, strength * (0.12f + 0.4f * fold), 0f, 0.4f)
                 if (i > 0) {
@@ -110,13 +118,10 @@ class HorizonScene : Scene {
     private fun ground(light: Light, state: ShowState, stage: Stage) {
         findWaves(state, stage)
         skyline.fill(-9f)
-        val travel = stage.warp * 0.3f
-        val start = floor(travel / ROW_STEP) + 1
-        for (row in 0 until ROWS) {
-            val world = (start + row) * ROW_STEP
-            val z = NEAREST + world - travel
-            row(light, stage, z, world)
-        }
+        val passed = stage.warp.cycles(TRAVEL / ROW_STEP)
+        val start = floor(passed) + 1
+        for ((i, pitch) in PITCHES.withIndex()) travels[i] = stage.warp.angle(TRAVEL * pitch)
+        for (row in 0 until ROWS) row(light, stage, (start + row - passed) * ROW_STEP)
     }
 
     /** キックごとに、手前から奥へ走る波。 */
@@ -130,7 +135,10 @@ class HorizonScene : Scene {
         }
     }
 
-    private fun row(light: Light, stage: Stage, z: Float, world: Float) {
+    /** @param ahead 一番手前からの距離。 */
+    private fun row(light: Light, stage: Stage, ahead: Float) {
+        val z = NEAREST + ahead
+        val (first, second, third, fine) = FloatArray(PITCHES.size) { ahead * PITCHES[it] + travels[it] }
         var wave = 0f
         for (i in 0 until waves) {
             val away = (z - waveAt[i]) / 0.4f
@@ -150,10 +158,10 @@ class HorizonScene : Scene {
         for (i in 0..COLUMNS) {
             val x = (i * 2f / COLUMNS - 1f) * SPAN
             val place = x * z
-            val shape = sin(place * 1.1f + world * 0.9f + stage.turn) * 0.5f +
-                sin(place * 2.3f - world * 1.7f) * 0.3f + sin(place * 0.5f + world * 0.4f) * 0.6f
+            val shape = sin(place * 1.1f + first + stage.turn) * 0.5f +
+                sin(place * 2.3f - second) * 0.3f + sin(place * 0.5f + third) * 0.6f
             val height = shape * rough * (0.3f + min(abs(place) * 0.5f, 1f)) + (hills[i] + stirs[i]) * rise +
-                lift + 0.05f * stage.shake * sin(place * 19f + world * 7f + stage.flow * 40f)
+                lift + 0.05f * stage.shake * sin(place * 19f + fine + stage.flow.angle(40f))
             var y = level + (height - camera) / z * PERSPECTIVE
             val touch = nearnessToTouch(stage, x, y)
             y += touch * 0.2f
@@ -256,7 +264,7 @@ class HorizonScene : Scene {
     private fun sparks(light: Light, stage: Stage) {
         if (stage.shake < 0.05f) return
         for (i in 0 until SPARKS) {
-            val phase = (stage.flow * 1.3f + scatter(i, 0.754878f)).mod(1f)
+            val phase = (stage.flow.cycles(1.3f) + scatter(i, 0.754878f)).mod(1f)
             val x = (scatter(i, 0.569840f) * 2f - 1f) * HALF_WIDTH
             val y = level - 0.1f - 0.5f * scatter(i, 0.618034f) + phase * (0.4f + 0.5f * scatter(i, 0.754878f))
             val strength = stage.shake * (1f - phase) * 1.3f

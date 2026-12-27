@@ -13,8 +13,8 @@ class SceneTest {
 
     /** 音とソースを全部動かした、一番にぎやかな場面。 */
     private fun busyStage() = Stage().apply {
-        flow = 40f
-        warp = 60f
+        flow.advance(40f)
+        warp.advance(60f)
         warpSpeed = 8f
         senses = 11
         senseValues.fill(1f)
@@ -51,6 +51,32 @@ class SceneTest {
         light.clear()
         scene.draw(light, state, stage)
         return FloatArray(light.count * Light.FLOATS).also { light.flip().get(it) }
+    }
+
+    /** ループの録画の終わりは、始まりと同じ絵になる。 */
+    @Test
+    fun everyPictureReturnsAfterOneRound() {
+        for (picture in Picture.entries) {
+            for (length in listOf(5.05f, 20.87f)) {
+                val scene = picture.open()
+                val state = busyState()
+                val stage = busyStage().apply {
+                    nanos = 5 * SECOND
+                    shake = 0f
+                    share = 0f
+                    texture = Texture(softness = 1f, calm = 0.6f)
+                    flow.startLoop(length)
+                    warp.startLoop(length)
+                }
+                val (start, end) = listOf(0.3f, 1.3f).map { progress ->
+                    stage.flow.moveLoop(progress)
+                    stage.warp.moveLoop(progress)
+                    draw(scene, state, stage)
+                }
+                assertEquals("$picture $length", start.size, end.size)
+                for (i in start.indices) assertEquals("$picture $length: $i", start[i], end[i], 0.003f)
+            }
+        }
     }
 
     @Test

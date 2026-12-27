@@ -159,6 +159,7 @@ pub fn poly_blep(t: f32, dt: f32) -> f32 {
 }
 
 /// 確保のいらない簡単な擬似乱数(xorshift)。
+#[derive(Clone, Copy)]
 pub struct Random(u32);
 
 impl Random {

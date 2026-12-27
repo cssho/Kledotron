@@ -29,6 +29,8 @@ class KaleidoScene : Scene {
     /** 模様全体の向き。環境が動くほど速く回る。 */
     private var rotation = 0f
     private var lastFlow = Float.NaN
+    /** 環境の値で速まった分の回転。1 枚分回ると、同じ絵になる。 */
+    private val sensed = Wander(TAU / FOLDS)
 
     private val foldCos = FloatArray(FOLDS)
     private val foldSin = FloatArray(FOLDS)
@@ -60,11 +62,12 @@ class KaleidoScene : Scene {
         centerX = stage.tiltSide * 0.2f
         centerY = 0.04f + stage.tiltForward * 0.24f
         val swell = if (stage.isMoving) 0.11f * bump else 0f
-        val breath = 0.04f * stage.texture.calm * sin(stage.flow * 0.9f)
+        val breath = 0.04f * stage.texture.calm * sin(stage.flow.angle(0.9f))
         zoom = (1f + swell + breath) * (1f - 0.35f * stage.near)
-        val passed = if (lastFlow.isNaN()) 0f else (stage.flow - lastFlow).coerceIn(0f, 0.1f)
-        lastFlow = stage.flow
-        rotation = (rotation + passed * (0.05f + 0.4f * stage.environment)).mod(TAU)
+        val passed = if (lastFlow.isNaN()) 0f else (stage.flow.now - lastFlow).coerceIn(0f, 0.1f)
+        lastFlow = stage.flow.now
+        sensed.advance(passed * 0.4f * stage.environment, stage.share)
+        rotation = stage.flow.angle(0.05f) + sensed.angle
         for (i in 0 until FOLDS) {
             val angle = i * TAU / FOLDS + rotation + stage.turn + PI.toFloat() / 2
             foldCos[i] = cos(angle)
@@ -74,7 +77,7 @@ class KaleidoScene : Scene {
 
     private fun stars(light: Light, stage: Stage) {
         for (i in 0 until STARS) {
-            val depth = (scatter(i, 0.754878f) + stage.warp * 0.03f).mod(1f)
+            val depth = (scatter(i, 0.754878f) + stage.warp.cycles(0.03f)).mod(1f)
             val radius = 0.1f + depth * depth * 1.2f
             val tail = (radius - 0.02f * (stage.warpSpeed - 1f) * depth).coerceAtLeast(0.02f)
             val angle = scatter(i, 0.569840f) * WEDGE
@@ -101,14 +104,16 @@ class KaleidoScene : Scene {
 
     /** 中心から広がる花びら。鳴っている音の組み合わせで、開き方が変わる。 */
     private fun petals(light: Light, state: ShowState, stage: Stage) {
-        val sway = stage.flow * (0.8f - 0.55f * stage.texture.calm)
+        val pace = 0.8f - 0.55f * stage.texture.calm
+        val sway = stage.flow.angle(pace)
+        val opening = stage.flow.angle(pace * 0.7f)
         val level = (0.12f + 0.88f * state.padLevel) * (1f + 0.35f * stage.padBrightness)
         val width = 0.0036f * thickness(stage) * (1f + 0.6f * stage.padBrightness)
         for (petal in 0 until PETALS) {
             // 半音 2 つずつをまとめて、1 枚の花びらにする。
             val sounding = min(state.chord[petal * 2] + state.chord[petal * 2 + 1], 1f)
             val length = 0.13f + 0.075f * petal + 0.08f * sounding * state.padLevel + 0.012f * sin(sway + petal * 1.3f)
-            val spread = WEDGE * (0.35f + 0.55f * sounding + 0.1f * sin(sway * 0.7f + petal))
+            val spread = WEDGE * (0.35f + 0.55f * sounding + 0.1f * sin(opening + petal))
             // 1 枚おきに、花びらの向きを鏡の反対側にする。
             val axis = if (petal % 2 == 0) 0f else WEDGE
             val lean = if (petal % 2 == 0) 1f else -1f
@@ -213,7 +218,7 @@ class KaleidoScene : Scene {
     private fun sparks(light: Light, stage: Stage) {
         if (stage.shake < 0.05f) return
         for (i in 0 until SPARKS) {
-            val phase = (stage.flow * 1.5f + scatter(i, 0.754878f)).mod(1f)
+            val phase = (stage.flow.cycles(1.5f) + scatter(i, 0.754878f)).mod(1f)
             val radius = 0.1f + (0.3f + 0.45f * scatter(i, 0.618034f)) * phase
             val angle = scatter(i, 0.569840f) * WEDGE
             val strength = stage.shake * (1f - phase) * 1.3f

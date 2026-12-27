@@ -210,7 +210,9 @@
     <string name="take_short">15 秒</string>
     <string name="take_middle">30 秒</string>
     <string name="take_long">60 秒</string>
-    <string name="take_about">約 %1$d 秒</string>
+    <string name="take_rounds">%1$d 周(約 %2$d 秒)</string>
+    <string name="take_loop_video">録るもの: 動画</string>
+    <string name="take_loop_sound">録るもの: 音声</string>
     <string name="take_loop_on">ループ: 入</string>
     <string name="take_loop_off">ループ: 切</string>
     <string name="take_sound">音声のみ</string>

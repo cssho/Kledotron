@@ -47,7 +47,7 @@ fun sensesInto(stage: Stage, values: FloatArray, stirs: FloatArray) {
 fun touchLight(light: Light, stage: Stage) {
     light.dot(stage.touchX, stage.touchY, 0.013f, Tint.User, stage.touch * 1.3f)
     for (i in 0 until 3) {
-        val angle = stage.flow * 1.5f + i * TAU / 3
+        val angle = stage.flow.angle(1.5f) + i * TAU / 3
         val radius = 0.045f
         light.line(
             stage.touchX + cos(angle) * radius, stage.touchY + sin(angle) * radius,

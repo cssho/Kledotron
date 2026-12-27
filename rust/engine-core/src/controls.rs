@@ -27,6 +27,19 @@ pub struct Controls {
     pad_voices: [AtomicF32; MAX_PAD_VOICES],
     /// [`Part`] の番号。0 なら全部を鳴らす。
     solo: AtomicU32,
+    loop_start: AtomicU32,
+    /// 0 なら、くり返す録音をしていない。
+    loop_length: AtomicU32,
+    loop_kept: AtomicU32,
+}
+
+/// くり返し再生するための録音。頭のステップは、曲の頭から数える。
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Loop {
+    pub start: u32,
+    pub length: u32,
+    /// 両端でも効きを弱めないソース。番号のビットを立てる。
+    pub kept: u32,
 }
 
 impl Controls {
@@ -36,6 +49,9 @@ impl Controls {
             patch: PatchCell::new(),
             pad_voices: [const { AtomicF32::zero() }; MAX_PAD_VOICES],
             solo: AtomicU32::new(0),
+            loop_start: AtomicU32::new(0),
+            loop_length: AtomicU32::new(0),
+            loop_kept: AtomicU32::new(0),
         }
     }
 
@@ -55,6 +71,29 @@ impl Controls {
     pub fn set_solo(&self, part: Option<Part>) {
         self.solo
             .store(part.map_or(0, |p| p as u32), Ordering::Relaxed);
+    }
+
+    /// 曲の頭から数えて `start` から `length` ステップを、くり返しても終わりと頭がつながるように鳴らす。
+    ///
+    /// 頭の 1 小節前より早く呼ぶ。`kept` のビットが立っているソースは、両端でも効かせる。
+    pub fn set_loop(&self, start: u32, length: u32, kept: u32) {
+        self.clear_loop();
+        self.loop_start.store(start, Ordering::Relaxed);
+        self.loop_kept.store(kept, Ordering::Relaxed);
+        self.loop_length.store(length, Ordering::Release);
+    }
+
+    pub fn clear_loop(&self) {
+        self.loop_length.store(0, Ordering::Release);
+    }
+
+    pub(crate) fn current_loop(&self) -> Option<Loop> {
+        let length = self.loop_length.load(Ordering::Acquire);
+        (length > 0).then(|| Loop {
+            start: self.loop_start.load(Ordering::Relaxed),
+            length,
+            kept: self.loop_kept.load(Ordering::Relaxed),
+        })
     }
 
     pub(crate) fn solo(&self) -> Option<Part> {

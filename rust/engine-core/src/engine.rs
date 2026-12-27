@@ -1,10 +1,12 @@
 use crate::arpeggio::Arpeggio;
 use crate::bass::Bass;
 use crate::clock::Clock;
+use crate::controls::Loop;
 use crate::delay::Delay;
 use crate::dsp::{Random, Smoothed, CONTROL_FRAMES};
 use crate::harmony::{Chord, Key, MAX_PAD_VOICES, MIN_PAD_VOICES};
 use crate::limiter::Limiter;
+use crate::loop_fade;
 use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
 use crate::patch::{ArpStep, BassStep, Timbre, DRUMS};
@@ -64,6 +66,8 @@ const BASS_FILL: (f32, f32) = (0.7, 0.75);
 /// ソースの値は 50 Hz で届くので、その段差が聞こえない程度にならす。
 const CONTROL_SMOOTHING_SECONDS: f32 = 0.03;
 const TEMPO_SMOOTHING_SECONDS: f32 = 0.4;
+/// くり返す録音を途中でやめた時に、センサーの効きが戻る長さ。
+const SHARE_SECONDS: f32 = 0.2;
 
 /// 最初の音の立ち上がりを鈍らせないように、鳴り始めは短くする。
 const FADE_IN_SECONDS: f32 = 0.01;
@@ -90,6 +94,12 @@ pub struct Engine {
     /// 今のパッチが始まったステップ。
     song_start: u64,
     last_arp_index: i32,
+    /// センサーなどの効き。くり返す録音の両端でだけ、1 より小さくなる。
+    share: f32,
+    current_loop: Option<Loop>,
+    /// くり返す録音の、頭の 1 小節前での乱数。最後の 1 小節で、同じ音を鳴らすのに使う。
+    before_loop: Option<(Random, Random, i32)>,
+    sample_rate: f32,
     random: Random,
     /// ベースと、後から足した打楽器に使う。前からある曲の音が変わらないように、乱数の列を分ける。
     extra_random: Random,
@@ -130,6 +140,10 @@ impl Engine {
             is_pad_edited: false,
             song_start: 0,
             last_arp_index: 0,
+            share: 1.0,
+            current_loop: None,
+            before_loop: None,
+            sample_rate,
             random: Random::new(0x9E37_79B9),
             extra_random: Random::new(0x51ED_270B),
             pad: Pad::new(sample_rate),
@@ -200,7 +214,12 @@ impl Engine {
         if !self.playing {
             self.notes.release_all();
         }
-        let targets = Targets::read(controls);
+        self.follow_loop(controls.current_loop(), output.len() / channels.max(1));
+        let targets = Targets::read(
+            controls,
+            self.share,
+            self.current_loop.map_or(0, |l| l.kept),
+        );
         if self.fade == 0.0 {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
             if let Some(patch) = self.next_patch.take() {
@@ -224,6 +243,42 @@ impl Engine {
                     rest.fill(0.0);
                 }
                 [] => {}
+            }
+        }
+    }
+
+    fn follow_loop(&mut self, next: Option<Loop>, frames: usize) {
+        if next != self.current_loop {
+            self.before_loop = None;
+        }
+        // つまみの扱いが途中で変わらないように、効きが戻るまでは前の録音を覚えておく。
+        if next.is_some() || self.share == 1.0 {
+            self.current_loop = next;
+        }
+        let position = self.clock.position() - self.song_start as f64;
+        let target = next.map_or(1.0, |l| {
+            loop_fade::share_at(position - f64::from(l.start), f64::from(l.length))
+        });
+        let most = frames as f32 / (SHARE_SECONDS * self.sample_rate);
+        self.share += (target - self.share).clamp(-most, most);
+        if (self.share - target).abs() < 1e-6 {
+            self.share = target;
+        }
+    }
+
+    /// 乱数で決まる音も、録音の頭の直前と終わりで同じにする。
+    fn repeat_loop_end(&mut self, position: u64) {
+        let Some(current) = self.current_loop else {
+            return;
+        };
+        let lead = (loop_fade::LEAD_STEPS as u64).min(u64::from(current.length));
+        let before_start = position + lead;
+        let start = u64::from(current.start);
+        if before_start == start {
+            self.before_loop = Some((self.random, self.extra_random, self.last_arp_index));
+        } else if before_start == start + u64::from(current.length) {
+            if let Some(state) = self.before_loop.take() {
+                (self.random, self.extra_random, self.last_arp_index) = state;
             }
         }
     }
@@ -401,6 +456,7 @@ impl Engine {
             }
         }
         let position = step - self.song_start;
+        self.repeat_loop_end(position);
         if position.is_multiple_of(STEPS_PER_BEAT) {
             self.play_pad(position, targets);
         }
@@ -736,11 +792,12 @@ struct Targets {
 }
 
 impl Targets {
-    fn read(controls: &Controls) -> Self {
+    /// `share` は効き。`kept` のソースには掛けない。
+    fn read(controls: &Controls, share: f32, kept: u32) -> Self {
         let matrix: &ModMatrix = &controls.matrix;
         Self {
-            modulation: Destination::ALL.map(|d| matrix.modulation(d)),
-            pad_voices: balance_voices(controls.pad_voices()),
+            modulation: Destination::ALL.map(|d| matrix.faded(d, share, kept)),
+            pad_voices: balance_voices(fade_voices(controls.pad_voices(), share)),
             solo: controls.solo(),
         }
     }
@@ -751,6 +808,17 @@ impl Targets {
 }
 
 /// 声部の数が変わっても、和音全体の大きさが変わらないようにそろえる。
+/// 効きが弱い時は、いつもの声部に近づける。
+fn fade_voices(given: [f32; MAX_PAD_VOICES], share: f32) -> [f32; MAX_PAD_VOICES] {
+    if share == 1.0 || given.iter().all(|v| *v <= 0.0) {
+        return given;
+    }
+    std::array::from_fn(|i| {
+        let usual = if i < DEFAULT_PAD_VOICES { 1.0 } else { 0.0 };
+        given[i] * share + usual * (1.0 - share)
+    })
+}
+
 fn balance_voices(given: [f32; MAX_PAD_VOICES]) -> ([f32; MAX_PAD_VOICES], usize) {
     let (mut levels, mut count) = (given, given.iter().filter(|v| **v > 0.0).count());
     if count == 0 {

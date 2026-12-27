@@ -146,10 +146,11 @@ fun ShowScreen(
                 recording is Recording.Running -> StopButton(renderer)
                 recording == Recording.Saving -> ShowButton(R.string.record_saving) {}
                 choosesTake -> {
-                    TakeChoices(holder, settings.loopsVideo) { take, loop ->
+                    val choose = { take: Take, loop: Loop? ->
                         choosesTake = false
                         renderer.record(take, loop)
                     }
+                    if (settings.loopsVideo) LoopChoices(holder, choose) else TakeChoices { choose(it, null) }
                     ShowButton(if (settings.loopsVideo) R.string.take_loop_on else R.string.take_loop_off) {
                         settings.loopVideo(!settings.loopsVideo)
                     }
@@ -186,24 +187,27 @@ fun ShowScreen(
     }
 }
 
-/** 録る長さを選ぶ。くり返す時は、曲の 1 周に合わせた長さを見せる。 */
+/** 録る長さを選ぶ。 */
 @Composable
-private fun TakeChoices(holder: PatchHolder, loops: Boolean, onChoose: (Take, Loop?) -> Unit) {
+private fun TakeChoices(onChoose: (Take) -> Unit) {
+    for (take in Take.entries) ShowButton(take.label) { onChoose(take) }
+}
+
+/** ループでは、曲を何周録るかを選ぶ。動画と音声のどちらも、同じように選べる。 */
+@Composable
+private fun LoopChoices(holder: PatchHolder, onChoose: (Take, Loop) -> Unit) {
+    var hasPicture by rememberSaveable { mutableStateOf(true) }
     val theory = holder.theory
     // つまみなどでテンポが変わっていることもあるので、今の速さで計算する。
     val pace = remember { NativeEngine.stepsPerSecond() }.takeIf { it > 0f } ?: (theory.tempo * STEPS_PER_MINUTE_BEAT)
-    val loopSteps = theory.loopSteps
-    val choices = Take.entries.map { take ->
-        take to if (loops && take.hasPicture) Loop(loopSteps, loopStepsFor(take, loopSteps, pace)) else null
-    }
-    // 短い長さは、どれも 1 周になることがある。同じ長さは 1 つだけ見せる。
-    for ((take, loop) in choices.distinctBy { (take, loop) -> loop ?: take }) {
-        // 入と切で数が変わるので、ボタンの中身が入れ替わらないようにする。
-        key(take, loop) {
-            val label = if (loop == null) stringResource(take.label) else stringResource(R.string.take_about, (loop.length / pace).roundToInt())
-            ShowButton(label) { onChoose(take, loop) }
+    val period = theory.loopSteps
+    for (rounds in roundsFor(period, pace, hasPicture)) {
+        key(rounds) {
+            val label = stringResource(R.string.take_rounds, rounds, (rounds * period / pace).roundToInt())
+            ShowButton(label) { onChoose(if (hasPicture) Take.LONG else Take.SOUND, Loop(period, rounds)) }
         }
     }
+    ShowButton(if (hasPicture) R.string.take_loop_video else R.string.take_loop_sound) { hasPicture = !hasPicture }
 }
 
 /** ループにする時は、曲の頭に戻るまで待つことがあるので、残り時間を見せる。 */

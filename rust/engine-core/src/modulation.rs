@@ -93,10 +93,19 @@ impl ModMatrix {
 
     /// 送り先に届く変調の合計(-1〜+1)。
     pub fn modulation(&self, destination: Destination) -> f32 {
+        self.faded(destination, 1.0, 0)
+    }
+
+    /// `share` 倍に弱めた変調。`kept` のビットが立っているソースは、弱めない。
+    pub(crate) fn faded(&self, destination: Destination, share: f32, kept: u32) -> f32 {
         self.contributions
             .iter()
             .zip(&self.amounts)
-            .map(|(value, row)| value.load() * row[destination as usize].load())
+            .enumerate()
+            .map(|(source, (value, row))| {
+                let share = if kept >> source & 1 == 1 { 1.0 } else { share };
+                value.load() * row[destination as usize].load() * share
+            })
             .sum::<f32>()
             .clamp(-1.0, 1.0)
     }

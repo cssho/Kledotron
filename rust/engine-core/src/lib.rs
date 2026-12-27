@@ -9,6 +9,7 @@ mod dsp;
 mod engine;
 mod harmony;
 mod limiter;
+mod loop_fade;
 mod modulation;
 mod note_queue;
 mod notes;

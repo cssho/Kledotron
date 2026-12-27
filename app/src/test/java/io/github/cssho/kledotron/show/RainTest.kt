@@ -17,7 +17,7 @@ class RainTest {
         val stage = Stage().apply {
             rain = amount
             rainForce = force
-            flow = 100f
+            flow.advance(100f)
         }
         var count = 0
         drops(stage) { place, other, age, strength ->

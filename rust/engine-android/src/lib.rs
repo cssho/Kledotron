@@ -114,6 +114,22 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_takeNot
         .resolve::<LogErrorAndDefault>()
 }
 
+/// くり返す録音の範囲を、曲の頭から数えたステップで伝える。`length` が 0 なら、やめる。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setLoop<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    start: jint,
+    length: jint,
+    kept_sources: jint,
+) {
+    if length > 0 {
+        output::CONTROLS.set_loop(start.max(0) as u32, length as u32, kept_sources as u32);
+    } else {
+        output::CONTROLS.clear_loop();
+    }
+}
+
 /// ショー画面が音を読むかどうかを伝える。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setShowsNotes<'local>(

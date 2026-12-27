@@ -71,7 +71,7 @@ class OrbitScene : Scene {
     /** 奥から手前へ流れる点。端末が忙しいほど速く、長い筋になる。 */
     private fun stars(light: Light, stage: Stage) {
         for (i in 0 until STARS) {
-            val depth = (scatter(i, 0.754878f) + stage.warp * 0.03f).mod(1f)
+            val depth = (scatter(i, 0.754878f) + stage.warp.cycles(0.03f)).mod(1f)
             val angle = scatter(i, 0.569840f) * TAU
             val radius = 0.12f + depth * depth * 1.25f
             val strength = (0.1f + 0.5f * stage.environment) * depth
@@ -88,7 +88,7 @@ class OrbitScene : Scene {
         for (i in 0 until 5) {
             val radius = 0.62f + i * 0.085f
             val speed = (if (i % 2 == 0) 0.11f else -0.08f) * (1f + i * 0.2f)
-            val start = stage.flow * speed + i * 1.9f
+            val start = stage.flow.angle(speed) + i * 1.9f
             val sweep = 0.5f + 1.3f * stage.environment
             val strength = 0.15f + 0.6f * stage.environment
             for (side in 0 until 2) {
@@ -105,7 +105,7 @@ class OrbitScene : Scene {
             val place = (i + 0.5f) / CROWN_BARS * PI.toFloat()
             val height = crownValues[i]
             val stir = crownStirs[i]
-            val ripple = 0.75f + 0.25f * sin(stage.flow * 2.2f + i * 0.9f)
+            val ripple = 0.75f + 0.25f * sin(stage.flow.angle(2.2f) + i * 0.9f)
             val outer = CROWN_RADIUS + 0.012f + (0.13f * height + 0.16f * stir) * ripple
             val strength = (0.22f + 0.6f * height + 1.1f * stir).coerceAtMost(1.6f)
             val tint = Tint.Environment.toward(Tint.White, 0.5f * stir.coerceAtMost(1f))
@@ -143,11 +143,11 @@ class OrbitScene : Scene {
     private fun rays(light: Light, state: ShowState, stage: Stage) {
         val level = state.padLevel * (0.8f + 0.4f * stage.padBrightness) + 0.5f * bump
         if (level <= 0.01f) return
-        val slow = state.root / 12f * TAU + stage.flow * 0.07f
+        val slow = state.root / 12f * TAU + stage.flow.angle(0.07f)
         for (i in 0 until RAYS) {
             val angle = i * TAU / RAYS
             var swell = 0f
-            for (interval in 3 until 12) swell += state.chord[interval] * cos(angle * interval + stage.flow * 0.5f)
+            for (interval in 3 until 12) swell += state.chord[interval] * cos(angle * interval + stage.flow.angle(0.5f))
             val length = (0.1f + 0.05f * swell + 0.1f * bump) * (0.6f + 0.8f * scatter(i, 0.618034f)) * level
             val inner = RING_RADIUS * 1.12f
             light.line(
@@ -161,7 +161,7 @@ class OrbitScene : Scene {
     private fun sparks(light: Light, stage: Stage) {
         if (stage.shake < 0.05f) return
         for (i in 0 until SPARKS) {
-            val phase = (stage.flow * 1.5f + scatter(i, 0.754878f)).mod(1f)
+            val phase = (stage.flow.cycles(1.5f) + scatter(i, 0.754878f)).mod(1f)
             val angle = scatter(i, 0.569840f) * TAU + phase * 0.5f
             val radius = RING_RADIUS + (0.25f + 0.45f * scatter(i, 0.618034f)) * phase
             val strength = stage.shake * (1f - phase) * 1.3f
@@ -176,15 +176,15 @@ class OrbitScene : Scene {
     private fun ring(light: Light, state: ShowState, stage: Stage) {
         // ゆるやかな曲ほど、大きくゆっくり息をする。
         val calm = stage.texture.calm
-        val breath = 0.07f * calm * sin(stage.flow * 0.9f)
+        val breath = 0.07f * calm * sin(stage.flow.angle(0.9f))
         val base = RING_RADIUS * (1f + 0.14f * bump + breath)
         val speed = 0.9f - 0.65f * calm
         val level = (0.12f + 0.88f * state.padLevel) * (1f + 0.4f * stage.padBrightness)
         val width = 0.0042f * thickness(stage) * (1f + 0.6f * stage.padBrightness)
         for (layer in 0 until 4) {
-            val swing = stage.flow * speed + layer * 0.5f
+            val swing = stage.flow.angle(speed) + layer * 0.5f
             val scale = 1f + (layer - 1) * 0.13f
-            val turn = state.root / 12f * TAU + stage.flow * (0.12f - 0.05f * layer)
+            val turn = state.root / 12f * TAU + stage.flow.angle(0.12f - 0.05f * layer)
             val strength = level * if (layer == 1) 0.95f else 0.3f
             val tint = if (layer == 1) stage.tint.toward(Tint.White, 0.35f) else stage.tint.toward(stage.second, layer / 3f)
             var beforeX = 0f
@@ -195,7 +195,7 @@ class OrbitScene : Scene {
                 for (interval in 3 until 12) {
                     swell += state.chord[interval] * cos(angle * interval + swing)
                 }
-                val tremble = 0.07f * stage.shake * sin(angle * 17 + stage.flow * 40f)
+                val tremble = 0.07f * stage.shake * sin(angle * 17 + stage.flow.angle(40f))
                 val radius = base * scale * (1f + swell * 0.085f * (0.4f + 0.6f * state.padLevel) + tremble)
                 val nowX = x(angle + turn, radius)
                 val nowY = y(angle + turn, radius)

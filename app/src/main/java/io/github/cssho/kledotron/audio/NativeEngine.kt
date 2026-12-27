@@ -49,6 +49,14 @@ object NativeEngine {
     /** [takeNotes] と同じ形で、ショー画面のための音を書く。1 つのスレッドだけから呼ぶ。 */
     external fun takeShowNotes(buffer: LongArray): Int
 
+    /**
+     * 曲の頭から数えた [start] から [length] ステップを、くり返しても終わりと頭がつながるように鳴らす。
+     *
+     * 頭の 1 小節前より早く呼ぶ。[length] が 0 なら、やめる。
+     * @param keptSources 両端でも効きを弱めないソース。番号のビットを立てる。
+     */
+    external fun setLoop(start: Int, length: Int, keptSources: Int)
+
     /** 録音する間だけ、鳴らした音を [takeSamples] で読めるようにためておく。 */
     external fun setRecording(isRecording: Boolean)
 
