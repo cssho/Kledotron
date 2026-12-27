@@ -72,7 +72,7 @@ class MidiOutput(context: Context, private val settings: Settings) {
         }
     }
 
-    /** 画面が見えている間だけ、機器とつながる。 */
+    /** 画面が見えている間と、演奏している間だけ、機器とつながる。 */
     @Suppress("DEPRECATION") // 代わりの関数は Android 13 から。
     fun start() {
         if (isActive) return

@@ -45,4 +45,4 @@ fun MidiSection(midi: MidiOutput) {
 }
 
 @Composable
-private fun Hint(text: String) = Text(text, color = QuietText, style = MaterialTheme.typography.bodySmall)
+internal fun Hint(text: String) = Text(text, color = QuietText, style = MaterialTheme.typography.bodySmall)

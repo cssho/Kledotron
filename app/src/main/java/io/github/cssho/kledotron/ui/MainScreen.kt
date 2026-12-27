@@ -53,6 +53,7 @@ import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Section
 import io.github.cssho.kledotron.patch.sectionLevel
+import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.show.Picture
 import io.github.cssho.kledotron.show.Recording
@@ -91,19 +92,21 @@ private enum class Page(@param:StringRes val label: Int) {
 
 @Composable
 fun MainScreen(
-    isPlaying: Boolean,
-    hasError: Boolean,
+    playback: Playback,
     sources: SourceRegistry,
     patchHolder: PatchHolder,
     settings: Settings,
     midi: MidiOutput,
     sound: SoundRecording,
-    onToggle: () -> Unit,
+    onShowing: (Boolean) -> Unit,
     onEnableWifiScan: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.PLAY) }
     var isShowing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isShowing) { onShowing(isShowing) }
     var picture by rememberSaveable { mutableStateOf(Picture.ORBIT) }
+    val isPlaying = playback.isPlaying
+    val onToggle = playback::toggle
     val recorded = sound.state
     if (recorded is Recording.Saved) {
         Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
@@ -142,7 +145,7 @@ fun MainScreen(
                 tabs = if (isWide) ({ Tabs(page, onSelect = { page = it }) }) else null,
             )
             RecordingMessage(recorded, sound::dismiss)
-            if (hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
+            if (playback.hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
             if (!isWide) Tabs(page, onSelect = { page = it })
             when (page) {
                 Page.PLAY -> {
@@ -184,7 +187,7 @@ fun MainScreen(
                     patchHolder,
                     settings,
                     midi,
-                    isPlaying,
+                    playback,
                     frame,
                     isWide,
                     onEnableWifiScan,

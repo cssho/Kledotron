@@ -120,6 +120,10 @@
     <string name="track_snare">スネア</string>
     <string name="track_hat">ハイハット</string>
 
+    <string name="playback_channel">演奏</string>
+    <string name="playback_title">再生</string>
+    <string name="playback_away">画面を離れても続ける</string>
+    <string name="playback_away_hint">ホームに戻っても、画面を消しても鳴り続けます。通知から止められます。</string>
     <string name="midi_title">MIDI の送り先</string>
     <string name="midi_no_device">USB で MIDI 機器をつなぐと、ここに出ます。</string>
     <string name="midi_failed">つなげませんでした。切ってから入れ直してください。</string>

@@ -133,9 +133,10 @@ class SourceRegistry(
     )
     private val contributions = FloatArray(all.size)
     private var lastTickMillis = 0L
-    // 以下の 2 つは、ソース用のスレッドだけが触る。
+    // 以下の 3 つは、ソース用のスレッドだけが触る。
     private var isStarted = false
     private var isChecking = false
+    private var isAway = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -164,6 +165,16 @@ class SourceRegistry(
             isStarted = false
             handler.removeCallbacks(tick)
             for (source in all) if (isNeeded(source)) source.stop()
+        }
+    }
+
+    /** 画面を離れている間は、位置情報の許可が効かないので、周辺 WiFi は最後の値を保つ。 */
+    fun setAway(away: Boolean) {
+        handler.post {
+            if (isAway == away) return@post
+            if (isStarted && away && isNeeded(wifiScan)) wifiScan.stop()
+            isAway = away
+            if (isStarted && !away && isNeeded(wifiScan)) wifiScan.start(handler)
         }
     }
 
@@ -205,7 +216,8 @@ class SourceRegistry(
         }
     }
 
-    private fun isNeeded(source: Source) = source.isUsed || isChecking
+    private fun isNeeded(source: Source) =
+        (source.isUsed || isChecking) && !(isAway && source === wifiScan)
 
     private fun passWifiLevels(levels: FloatArray) {
         if (wifiScan.isUsed) onWifiLevels(levels)

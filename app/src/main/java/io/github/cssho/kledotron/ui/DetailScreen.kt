@@ -28,22 +28,24 @@ import io.github.cssho.kledotron.patch.SWINGS
 import io.github.cssho.kledotron.patch.ScaleType
 import io.github.cssho.kledotron.patch.TEMPOS
 import io.github.cssho.kledotron.patch.rootName
+import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlin.math.roundToInt
 
-/** 曲の骨組み(キー、進行、リズム)と音色を編集し、MIDI の送り先を選ぶ画面。 */
+/** 曲の骨組み(キー、進行、リズム)と音色を編集し、演奏の続け方と MIDI の送り先を選ぶ画面。 */
 @Composable
 fun DetailScreen(
     sources: SourceRegistry,
     holder: PatchHolder,
     settings: Settings,
     midi: MidiOutput,
-    isPlaying: Boolean,
+    playback: Playback,
     frame: LongState,
     isWide: Boolean,
     onEnableWifiScan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isPlaying = playback.isPlaying
     val songStep = remember(isPlaying) {
         derivedStateOf {
             frame.longValue
@@ -56,6 +58,7 @@ fun DetailScreen(
     }
     val rhythm = @Composable {
         RhythmEditor(holder, songStep)
+        PlaybackSection(settings.continuesAway, playback::setContinuesAway)
         MidiSection(midi)
     }
     var part by rememberSaveable { mutableStateOf(DetailPart.SONG) }
