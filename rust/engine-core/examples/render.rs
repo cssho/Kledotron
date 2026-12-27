@@ -2,7 +2,7 @@
 //!
 //! `cargo run --release -p engine-core --example render -- <パッチの JSON>... [--raw <出力先>]`
 //! `--raw` を付けると、最後のパッチを 48 kHz、32 bit 浮動小数、ステレオで書き出す。
-//! パッチのサンプルは、環境変数 `SAMPLES` のフォルダにある `<名前>.raw`(48 kHz、32 bit 浮動小数、モノラル)から読む。
+//! パッチのサンプルは、環境変数 `SAMPLES` のフォルダ(`app/src/main/assets/samples` など)の WAV から読む。
 
 use engine_core::{Controls, Destination, Engine, Patch};
 use std::time::Instant;
@@ -61,16 +61,18 @@ fn load_samples(controls: &Controls) {
     };
     for file in std::fs::read_dir(folder).expect("a folder").flatten() {
         let path = file.path();
-        if path.extension().is_some_and(|e| e == "raw") {
+        if path.extension().is_some_and(|e| e == "wav") {
             let bytes = std::fs::read(&path).expect("a readable sample");
-            let samples: Vec<f32> = bytes
-                .as_chunks::<4>()
+            // 頭の 44 バイトは、形式を書いた部分。どれも 16 ビット、モノラル。
+            let rate = u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]);
+            let samples: Vec<f32> = bytes[44..]
+                .as_chunks::<2>()
                 .0
                 .iter()
-                .map(|b| f32::from_le_bytes(*b))
+                .map(|b| f32::from(i16::from_le_bytes(*b)) / 32_767.0)
                 .collect();
             let name = path.file_stem().unwrap_or_default().to_string_lossy();
-            controls.samples.load(&name, &samples, RATE as u32);
+            controls.samples.load(&name, &samples, rate);
         }
     }
 }

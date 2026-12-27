@@ -1,0 +1,236 @@
+{
+  "version": 2,
+  "name": "潮騒",
+  "color": "#38D6FF",
+  "sound": {
+    "tempo": 84,
+    "swing": 0.12,
+    "root": "E",
+    "mode": "ionian",
+    "chords": [
+      {
+        "degree": 1,
+        "tones": 5,
+        "bars": 2
+      },
+      {
+        "degree": 6,
+        "tones": 4,
+        "bars": 2
+      },
+      {
+        "degree": 4,
+        "tones": 4,
+        "bars": 2
+      },
+      {
+        "degree": 5,
+        "tones": 3,
+        "bars": 2
+      }
+    ],
+    "patterns": {
+      "arp": ". . 2 . . 3 . . 4 . . 2 . 3 . . . . 2 . . 4 . . 5 . . 3+ . 3 . .",
+      "bass": "0 - - - - - . . . . 0 - - - 4 -",
+      "kick": "X.........x.....",
+      "hat": "..o...o...o..oo.",
+      "clap": "........o.......",
+      "sample_1": "X...........x.........x........."
+    },
+    "pad": {
+      "level": 0.5,
+      "attack": 0.7,
+      "release": 2.4,
+      "cutoff": 950,
+      "damping": 1.0,
+      "register": 57,
+      "detune": 0.16,
+      "soft": 0.45,
+      "delay": 0.1,
+      "reverb": 0.5
+    },
+    "arp": {
+      "level": 0.5,
+      "attack": 0.004,
+      "decay": 0.45,
+      "cutoff": 900,
+      "sweep": 2600,
+      "register": 64,
+      "soft": 0.35,
+      "pluck": 0.6,
+      "width": 0.8,
+      "delay": 0.45,
+      "reverb": 0.4
+    },
+    "drums": {
+      "level": 0.6,
+      "cutoff": 7000,
+      "kick": 0.8,
+      "hat": 0.35,
+      "clap": 0.4,
+      "kick_decay": 0.25,
+      "hat_decay": 0.05,
+      "clap_decay": 0.16,
+      "delay": 0.1,
+      "reverb": 0.3
+    },
+    "bass": {
+      "level": 0.5,
+      "decay": 1.2,
+      "sustain": 0.5,
+      "release": 0.15,
+      "cutoff": 320,
+      "sweep": 300,
+      "soft": 0.6,
+      "sub": 0.6,
+      "register": 28
+    },
+    "samples": [
+      {
+        "name": "choir",
+        "label": "声",
+        "mode": "sing",
+        "sound": {
+          "root": 57,
+          "level": 0.55,
+          "cutoff": 7000,
+          "delay": 0.25,
+          "reverb": 0.6
+        }
+      },
+      {
+        "name": "shore",
+        "label": "波",
+        "mode": "flow",
+        "sound": {
+          "level": 0.35,
+          "reverb": 0.1
+        }
+      }
+    ],
+    "effects": {
+      "delay_steps": 3,
+      "delay_feedback": 0.45,
+      "delay_cutoff": 3200,
+      "reverb_level": 0.7,
+      "reverb_seconds": 4.5,
+      "reverb_cutoff": 4800
+    }
+  },
+  "macros": [
+    {
+      "name": "波",
+      "position": 0.5
+    },
+    {
+      "name": "歌声",
+      "position": 0.5
+    },
+    {
+      "name": "沖",
+      "position": 0.5
+    }
+  ],
+  "connections": [
+    {
+      "source": "macro_1",
+      "destination": "sample_volume",
+      "amount": 0.7
+    },
+    {
+      "source": "macro_1",
+      "destination": "pad_brightness",
+      "amount": 0.7
+    },
+    {
+      "source": "macro_1",
+      "destination": "arp_brightness",
+      "amount": 0.5
+    },
+    {
+      "source": "macro_2",
+      "destination": "sample_density",
+      "amount": 1.0
+    },
+    {
+      "source": "macro_2",
+      "destination": "arp_density",
+      "amount": 0.8
+    },
+    {
+      "source": "macro_2",
+      "destination": "drum_density",
+      "amount": 0.7
+    },
+    {
+      "source": "macro_3",
+      "destination": "reverb_depth",
+      "amount": 0.9
+    },
+    {
+      "source": "macro_3",
+      "destination": "arp_send",
+      "amount": 0.8
+    },
+    {
+      "source": "macro_3",
+      "destination": "pad_send",
+      "amount": 0.7
+    },
+    {
+      "source": "touch_x",
+      "destination": "arp_pitch",
+      "amount": 1.0
+    },
+    {
+      "source": "touch_y",
+      "destination": "sample_brightness",
+      "amount": 0.8
+    },
+    {
+      "source": "touch_y",
+      "destination": "arp_brightness",
+      "amount": 0.7
+    },
+    {
+      "source": "shake",
+      "destination": "arp_density",
+      "amount": 0.9
+    },
+    {
+      "source": "tilt_side",
+      "destination": "sample_brightness",
+      "amount": 0.6
+    },
+    {
+      "source": "tilt_forward",
+      "destination": "arp_send",
+      "amount": 0.6
+    },
+    {
+      "source": "light",
+      "destination": "pad_brightness",
+      "amount": 0.5
+    },
+    {
+      "source": "wifi_signal",
+      "destination": "sample_volume",
+      "amount": 0.35
+    },
+    {
+      "source": "load",
+      "destination": "drum_density",
+      "amount": 0.4
+    },
+    {
+      "source": "battery",
+      "destination": "arp_density",
+      "amount": 0.35
+    },
+    {
+      "source": "memory",
+      "destination": "arp_pitch",
+      "amount": -0.4
+    }
+  ]
+}

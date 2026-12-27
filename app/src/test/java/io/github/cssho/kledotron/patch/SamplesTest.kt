@@ -1,8 +1,11 @@
 package io.github.cssho.kledotron.patch
 
+import io.github.cssho.kledotron.sample.Pcm
+import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val SOUND = """{"tempo":90,"patterns":{"kick":"x..."}}"""
@@ -31,6 +34,20 @@ class SamplesTest {
         val removed = JSONObject(withoutSample(replaced, 1))
         assertEquals(setOf("tempo", "patterns"), removed.keys().asSequence().toSet())
         assertEquals(setOf("kick"), removed.getJSONObject("patterns").keys().asSequence().toSet())
+    }
+
+    /** 同梱する曲が使う音は、必ず一緒に入れる。 */
+    @Test
+    fun presetSamplesAreBundled() {
+        val names = PatchLibrary.PRESETS.flatMap { file ->
+            val json = JSONObject(File("src/main/assets/presets/$file.json").readText())
+            samplesOf(json.getJSONObject("sound").toString()).mapNotNull { it?.name }
+        }
+        assertEquals(setOf("choir", "shore"), names.toSet())
+        for (name in names) {
+            val pcm = checkNotNull(Pcm.fromWav(File("src/main/assets/samples/$name.wav").readBytes()))
+            assertTrue(name, pcm.seconds in 1f..8f && pcm.peaks(1)[0] > 0.5f)
+        }
     }
 
     @Test
