@@ -68,6 +68,9 @@
     <string name="timbre_delay_cutoff">ディレイの明るさ</string>
     <string name="timbre_reverb_level">残響の量</string>
     <string name="timbre_reverb_seconds">残響の長さ</string>
+    <string name="timbre_vocoder">ボコーダー(声を歌わせる)</string>
+    <string name="vocoder_enable">マイクを有効にする</string>
+    <string name="vocoder_note">マイクに向かって話すと、声が曲のコードで歌います。録音と録画にも、その声が入ります。</string>
     <string name="timbre_reverb_cutoff">残響の明るさ</string>
     <string name="unit_percent">%1$d%%</string>
     <string name="unit_seconds">%1$s 秒</string>

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -38,6 +39,8 @@ import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.TimbreScale
+import io.github.cssho.kledotron.source.Source
+import io.github.cssho.kledotron.source.SourceRegistry
 import java.math.BigDecimal
 import java.math.MathContext
 import kotlin.math.roundToInt
@@ -46,7 +49,7 @@ private val NOTE_NAMES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G",
 
 /** ボイスとエフェクトの音色を編集する。項目は [TimbreItem] の表から並べる。 */
 @Composable
-fun TimbreEditor(holder: PatchHolder, isWide: Boolean) {
+fun TimbreEditor(holder: PatchHolder, sources: SourceRegistry, isWide: Boolean, onEnable: (Source) -> Unit) {
     var part by rememberSaveable { mutableStateOf(TimbrePart.PAD) }
     var showsAll by rememberSaveable { mutableStateOf(false) }
     // 消したままのパートに気づかず、音が出ないと迷わせない。
@@ -66,6 +69,7 @@ fun TimbreEditor(holder: PatchHolder, isWide: Boolean) {
     val columns = if (isWide) 2 else 1
     val (basic, others) = remember(part) { TimbreItem.entries.filter { it.part == part }.partition { it.isBasic } }
     Items(holder, basic, columns)
+    if (part == TimbrePart.EFFECTS) VoiceNote(holder, sources, onEnable)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         ChoiceCell(
             stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more),
@@ -85,6 +89,18 @@ fun TimbreEditor(holder: PatchHolder, isWide: Boolean) {
         }
     }
     if (showsAll) Items(holder, others, columns)
+}
+
+/** ボコーダーを使う時の、マイクの許可と注意。 */
+@Composable
+private fun VoiceNote(holder: PatchHolder, sources: SourceRegistry, onEnable: (Source) -> Unit) {
+    val isUsed by remember(holder) { derivedStateOf { holder.timbre[TimbreItem.VOCODER] > 0f } }
+    if (!isUsed) return
+    if (sources.singing.needsPermission) {
+        TextButton({ onEnable(sources.microphones.first()) }) { Text(stringResource(R.string.vocoder_enable)) }
+    } else {
+        Text(stringResource(R.string.vocoder_note), color = QuietText, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
@@ -284,5 +300,6 @@ private val TimbreItem.label
         TimbreItem.DELAY_CUTOFF -> R.string.timbre_delay_cutoff
         TimbreItem.REVERB_LEVEL -> R.string.timbre_reverb_level
         TimbreItem.REVERB_SECONDS -> R.string.timbre_reverb_seconds
+        TimbreItem.VOCODER -> R.string.timbre_vocoder
         TimbreItem.REVERB_CUTOFF -> R.string.timbre_reverb_cutoff
     }

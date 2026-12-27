@@ -65,6 +65,8 @@ class SourceRegistry(
 
     private val microphone = Microphone(context)
 
+    val singing = SingingVoice(microphone)
+
     /** 大きさ、明るさの順。 */
     val microphones = listOf(
         MicrophoneSource(
@@ -87,7 +89,7 @@ class SourceRegistry(
     )
 
     /** マイクの音で演奏が動いているか。画面のスナップショットとして読める。 */
-    val isListening get() = microphones.any { it.isUsed && it.availability == Availability.ACTIVE }
+    val isListening get() = singing.isActive || microphones.any { it.isUsed && it.availability == Availability.ACTIVE }
 
     private val loads = listOf(
         load("cpu", R.string.source_cpu, minSpan = 0.2f, read = CpuFrequencyReader()),
@@ -187,6 +189,7 @@ class SourceRegistry(
         handler.post {
             isStarted = true
             for (source in all) if (isNeeded(source)) source.start(handler)
+            singing.start()
             tick.run()
         }
     }
@@ -196,6 +199,7 @@ class SourceRegistry(
             isStarted = false
             handler.removeCallbacks(tick)
             for (source in all) if (isNeeded(source)) source.stop()
+            singing.stop()
         }
     }
 
@@ -207,6 +211,17 @@ class SourceRegistry(
             isAway = away
             if (isStarted && !away && isNeeded(wifiScan)) wifiScan.start(handler)
         }
+    }
+
+    /** パッチが、マイクの声を歌わせるか。 */
+    fun useVoice(isUsed: Boolean) {
+        handler.post { singing.want(isUsed) }
+    }
+
+    /** マイクの許可をもらった後に呼ぶ。 */
+    fun restartMicrophone() {
+        microphones.forEach(::restart)
+        handler.post { if (isStarted) singing.start() }
     }
 
     /** 許可の状態が変わった後に呼ぶ。 */

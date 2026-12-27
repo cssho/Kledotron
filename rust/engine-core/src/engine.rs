@@ -4,6 +4,7 @@ use crate::clock::Clock;
 use crate::controls::Loop;
 use crate::delay::Delay;
 use crate::dsp::{Random, Smoothed, CONTROL_FRAMES};
+use crate::ear::Ear;
 use crate::harmony::{Chord, Key, MAX_PAD_VOICES, MIN_PAD_VOICES};
 use crate::limiter::Limiter;
 use crate::loop_fade;
@@ -15,6 +16,7 @@ use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
 use crate::reverb::Reverb;
 use crate::variation::{lap_beats, Variation};
+use crate::vocoder::Vocoder;
 use crate::{Controls, Destination, ModMatrix, Part, Patch};
 
 const STEPS_PER_BEAT: u64 = 4;
@@ -25,6 +27,8 @@ const ARP_GAIN: f32 = 0.5;
 const DRUM_GAIN: f32 = 0.7;
 const BASS_GAIN: f32 = 0.6;
 const REVERB_GAIN: f32 = 0.5;
+const VOCODER_GAIN: f32 = 2.0;
+const VOCODER_REVERB: f32 = 0.25;
 
 const TEMPO_DOWN: f32 = 0.4;
 const TEMPO_UP: f32 = 0.6;
@@ -120,6 +124,8 @@ pub struct Engine {
     arpeggio: Arpeggio,
     percussion: Percussion,
     rain: Rain,
+    ear: Ear,
+    vocoder: Vocoder,
     delay: Delay,
     reverb: Reverb,
     limiter: Limiter,
@@ -166,6 +172,8 @@ impl Engine {
             arpeggio: Arpeggio::new(sample_rate),
             percussion: Percussion::new(sample_rate),
             rain: Rain::new(sample_rate),
+            ear: Ear::new(sample_rate),
+            vocoder: Vocoder::new(sample_rate),
             delay: Delay::new(sample_rate),
             reverb: Reverb::new(sample_rate),
             limiter: Limiter::new(sample_rate),
@@ -250,8 +258,14 @@ impl Engine {
             self.mix.each(&self.patch, &targets, Smoothed::jump_to);
             self.tempo.jump_to(targets.get(Destination::Tempo));
         }
+        let sings = self.patch.effects.vocoder > 0.0 || !self.vocoder.is_silent();
+        if sings {
+            let frames = output.len() / channels.max(1);
+            self.ear.prepare(&controls.voice, frames);
+        }
         for frame in output.chunks_mut(channels) {
-            let [left, right] = self.next_frame(&targets);
+            let voice = sings.then(|| self.ear.next(&controls.voice));
+            let [left, right] = self.next_frame(&targets, voice);
             self.notes.advance();
             match frame {
                 [mono] => *mono = (left + right) * 0.5,
@@ -331,7 +345,7 @@ impl Engine {
         }
     }
 
-    fn next_frame(&mut self, targets: &Targets) -> [f32; 2] {
+    fn next_frame(&mut self, targets: &Targets, voice: Option<f32>) -> [f32; 2] {
         if self.playing {
             self.fade = (self.fade + self.fade_in_step).min(1.0);
         } else {
@@ -352,7 +366,7 @@ impl Engine {
             }
         }
 
-        let frame = self.mix_voices();
+        let frame = self.mix_voices(voice);
         // 両端の傾きが 0 の曲線で、消え際の角をなくす。
         let fade = self.fade * self.fade * (3.0 - 2.0 * self.fade);
         self.limiter.process(frame).map(|sample| sample * fade)
@@ -382,6 +396,9 @@ impl Engine {
         );
         self.percussion.control(mix.drum_cutoff.value().exp2());
         self.rain.control(mix.rain_strength.value());
+        let is_heard = targets.solo.is_none();
+        self.vocoder
+            .control(if is_heard { effects.vocoder } else { 0.0 });
         self.delay.follow(self.delay_frames());
         self.delay
             .control(mix.feedback.value(), effects.delay_cutoff);
@@ -394,7 +411,7 @@ impl Engine {
         self.patch.effects.delay_steps * self.clock.frames_per_step() as f32
     }
 
-    fn mix_voices(&mut self) -> [f32; 2] {
+    fn mix_voices(&mut self, voice: Option<f32>) -> [f32; 2] {
         let mix = &mut self.mix;
         mix.advance();
         let sound = &self.patch.pad_sound;
@@ -433,9 +450,19 @@ impl Engine {
             // くり返しの音も少し響かせて、原音となじませる。
             *input += echo * 0.25;
         }
+        // くり返す録音の両端では、つながるように声も消す。
+        let sung = voice.map_or(0.0, |voice| {
+            self.vocoder.next_sample(voice) * VOCODER_GAIN * self.share
+        });
+        if voice.is_some() {
+            to_reverb = to_reverb.map(|input| input + sung * VOCODER_REVERB);
+        }
         let tail = self.reverb.process(to_reverb);
         [0, 1].map(|i| {
-            let dry = pad[i] + arp[i] + drums[i] + echo[i] + bass;
+            let mut dry = pad[i] + arp[i] + drums[i] + echo[i] + bass;
+            if voice.is_some() {
+                dry += sung;
+            }
             dry * mix.dry_level.value() + tail[i] * mix.reverb_level.value()
         })
     }
@@ -517,6 +544,7 @@ impl Engine {
         if position.is_multiple_of(STEPS_PER_BEAT) {
             self.vary(position);
             self.play_pad(position, targets);
+            self.vocoder.sing(&self.chord);
         }
         self.play_arpeggio(position, targets);
         self.play_bass(position, targets);

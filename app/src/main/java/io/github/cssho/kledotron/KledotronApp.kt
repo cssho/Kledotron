@@ -12,6 +12,8 @@ import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.PatchLibrary
 import io.github.cssho.kledotron.patch.PatchOutput
 import io.github.cssho.kledotron.patch.Route
+import io.github.cssho.kledotron.patch.Timbre
+import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
@@ -44,9 +46,11 @@ class KledotronApp : Application() {
 }
 
 private class EngineOutput(private val sources: SourceRegistry, private val sourceIds: List<String>) : PatchOutput {
-    override fun setSound(json: String) = NativeEngine.setSound(json, restarts = true)
+    override fun setSound(json: String) = NativeEngine.setSound(json, restarts = true).also { listenFor(json) }
 
-    override fun editSound(json: String) = NativeEngine.setSound(json, restarts = false)
+    override fun editSound(json: String) = NativeEngine.setSound(json, restarts = false).also { listenFor(json) }
+
+    private fun listenFor(json: String) = sources.useVoice(Timbre.from(json)[TimbreItem.VOCODER] > 0f)
 
     override fun setAmount(route: Route, amount: Float) =
         NativeEngine.setAmount(sourceIds.indexOf(route.sourceId), route.destination.ordinal, amount)

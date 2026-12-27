@@ -137,6 +137,7 @@ enum class TimbreItem(
     DELAY_FEEDBACK(TimbrePart.EFFECTS, "delay_feedback", TimbreScale.SHARE, 0.4f, 0f, 0.85f, true),
     REVERB_LEVEL(TimbrePart.EFFECTS, "reverb_level", TimbreScale.SHARE, 0.6f, 0f, 1f, true),
     REVERB_SECONDS(TimbrePart.EFFECTS, "reverb_seconds", TimbreScale.SECONDS, 2.5f, 0.3f, 12f, true),
+    VOCODER(TimbrePart.EFFECTS, "vocoder", TimbreScale.SHARE, 0f, 0f, 1f, true),
     DELAY_CUTOFF(TimbrePart.EFFECTS, "delay_cutoff", TimbreScale.HERTZ, 3500f, 300f, 16_000f),
     REVERB_CUTOFF(TimbrePart.EFFECTS, "reverb_cutoff", TimbreScale.HERTZ, 5000f, 500f, 16_000f),
     ;

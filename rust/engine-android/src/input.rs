@@ -102,6 +102,7 @@ fn open() -> Result<Input, cpal::Error> {
         config,
         move |samples: &[f32], _| {
             listener.hear(samples);
+            crate::output::CONTROLS.voice.push(samples, sample_rate);
             LEVEL.store(listener.level().to_bits(), Ordering::Relaxed);
             TONE.store(listener.tone().to_bits(), Ordering::Relaxed);
         },

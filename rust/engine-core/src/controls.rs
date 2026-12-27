@@ -1,5 +1,6 @@
 //! 画面側が書き、音声側が読む値。音声側はロックを取らず、待たされることもない。
 
+use crate::ear::VoiceRing;
 use crate::harmony::MAX_PAD_VOICES;
 use crate::modulation::AtomicF32;
 use crate::{ModMatrix, Patch};
@@ -23,6 +24,8 @@ impl Part {
 
 pub struct Controls {
     pub matrix: ModMatrix,
+    /// マイクの音。ボコーダーが歌う。
+    pub voice: VoiceRing,
     pub(crate) patch: PatchCell,
     pad_voices: [AtomicF32; MAX_PAD_VOICES],
     /// [`Part`] の番号。0 なら全部を鳴らす。
@@ -46,6 +49,7 @@ impl Controls {
     pub const fn new() -> Self {
         Self {
             matrix: ModMatrix::new(),
+            voice: VoiceRing::new(),
             patch: PatchCell::new(),
             pad_voices: [const { AtomicF32::zero() }; MAX_PAD_VOICES],
             solo: AtomicU32::new(0),

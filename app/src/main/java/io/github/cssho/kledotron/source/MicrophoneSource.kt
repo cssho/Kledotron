@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.audio.NativeEngine
 
 private const val PERIOD_MILLIS = 20L
@@ -12,12 +15,12 @@ private const val PERIOD_MILLIS = 20L
 /** 開いてからこれだけ値が来なければ、使えないとみなす。来るまで待ち続ける。 */
 private const val PATIENCE_MILLIS = 3_000L
 
-/** マイクを使うソースがある間だけ、マイクを開く。ソース用のスレッドだけが触る。 */
+/** 使う人がいる間だけ、マイクを開く。ソース用のスレッドだけが触る。 */
 class Microphone(private val context: Context) {
-    private val users = mutableSetOf<Source>()
+    private val users = mutableSetOf<Any>()
 
     /** @return 許可がなければ false。 */
-    fun open(user: Source): Boolean {
+    fun open(user: Any): Boolean {
         val permission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
         if (permission != PackageManager.PERMISSION_GRANTED) return false
         if (users.isEmpty()) NativeEngine.listen(true)
@@ -25,8 +28,42 @@ class Microphone(private val context: Context) {
         return true
     }
 
-    fun close(user: Source) {
+    fun close(user: Any) {
         if (users.remove(user) && users.isEmpty()) NativeEngine.listen(false)
+    }
+}
+
+/** ボコーダーがマイクを使うかどうか。パッチがボコーダーを使う間だけ開く。[start] からの 3 つは、ソース用のスレッドから呼ぶ。 */
+class SingingVoice(private val microphone: Microphone) {
+    private var isRunning = false
+    private var isWanted = false
+
+    var isActive by mutableStateOf(false)
+        private set
+    var needsPermission by mutableStateOf(false)
+        private set
+
+    fun start() {
+        isRunning = true
+        apply()
+    }
+
+    fun stop() {
+        isRunning = false
+        apply()
+    }
+
+    fun want(wanted: Boolean) {
+        isWanted = wanted
+        apply()
+    }
+
+    private fun apply() {
+        val opens = isRunning && isWanted
+        if (!opens) microphone.close(this)
+        isActive = opens && microphone.open(this)
+        // 止まっている間は確かめられないので、前の答えを残す。
+        if (opens || !isWanted) needsPermission = opens && !isActive
     }
 }
 

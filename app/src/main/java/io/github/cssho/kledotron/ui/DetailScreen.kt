@@ -72,7 +72,7 @@ fun DetailScreen(
         val rest = Modifier.weight(1f)
         when (part) {
             DetailPart.SONG -> Song(isWide, harmony, rhythm, rest)
-            DetailPart.TIMBRE -> ScrollingColumn(rest) { TimbreEditor(holder, isWide) }
+            DetailPart.TIMBRE -> ScrollingColumn(rest) { TimbreEditor(holder, sources, isWide, onEnable) }
             DetailPart.SENSORS -> ScrollingColumn(rest) {
                 SensorSection(sources, settings, frame, isWide, onEnable)
             }
