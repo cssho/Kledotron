@@ -80,7 +80,6 @@ class PlaybackService : Service() {
         update()
         playback.onServiceStarted(this)
         scope.launch { snapshotFlow { listOf(patches.patch.name, sources.isListening, caster.deviceName, caster.isRejoining) }.collect { update() } }
-        scope.launch { snapshotFlow { patches.patch.name }.collect { caster.retitle() } }
         scope.launch { snapshotFlow { caster.isOn }.collect(::routeVolume) }
         scope.launch { snapshotFlow { caster.volume }.collect { remote?.currentVolume = volumeStep(it) } }
     }

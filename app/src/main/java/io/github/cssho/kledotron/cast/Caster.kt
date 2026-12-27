@@ -18,7 +18,6 @@ import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaStatus
-import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -50,12 +49,8 @@ data class CastDevice(val id: String, val name: String, val isOn: Boolean)
 fun inShownOrder(shown: List<String>, found: List<CastDevice>) =
     found.sortedWith(compareBy({ shown.indexOf(it.id).takeIf { place -> place >= 0 } ?: shown.size }, { it.name }))
 
-/**
- * 同じネットワークの Cast 機器を探し、選んだ機器で演奏中の音を鳴らす。画面のスレッドで使う。
- *
- * @param title 今の曲名。機器の画面に出す。
- */
-class Caster(private val context: Context, private val worker: Executor, private val title: () -> String) {
+/** 同じネットワークの Cast 機器を探し、選んだ機器で演奏中の音を鳴らす。画面のスレッドで使う。 */
+class Caster(private val context: Context, private val worker: Executor) {
     private val picture by lazy { context.resources.openRawResource(R.raw.cast_picture).use { it.readBytes() } }
 
     val devices = mutableStateListOf<CastDevice>()
@@ -245,22 +240,9 @@ class Caster(private val context: Context, private val worker: Executor, private
         }
     }
 
-    /** 曲を変えた時に、鳴らしたまま、機器の画面の曲名を直す。 */
-    fun retitle() {
-        val stream = stream ?: return
-        val client = client ?: return
-        val item = client.currentItem ?: return
-        val media = item.media ?: return
-        if (media.metadata?.getString(MediaMetadata.KEY_TITLE) == title()) return
-        media.writer.setMetadata(about(stream))
-        client.queueUpdateItems(arrayOf(MediaQueueItem.Builder(item).build()), null).setResultCallback { result ->
-            if (!result.status.isSuccess) Log.w("Kledotron", "cast: title failed: ${result.status.statusCode}")
-        }
-    }
-
+    /** 曲名は入れない。鳴らしたまま曲を変えても、機器の画面では直せず、古い名前が残ってしまう。 */
     private fun about(stream: CastStream) = MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK).apply {
-        putString(MediaMetadata.KEY_TITLE, title())
-        putString(MediaMetadata.KEY_ARTIST, context.getString(R.string.app_name))
+        putString(MediaMetadata.KEY_TITLE, context.getString(R.string.app_name))
         addImage(WebImage(stream.pictureUrl.toUri()))
     }
 
