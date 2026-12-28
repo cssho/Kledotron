@@ -60,6 +60,13 @@
     <string name="timbre_sub">1 オクターブ下の音</string>
     <string name="timbre_width">左右の広がり</string>
     <string name="timbre_drum_level">全体の音量</string>
+    <string name="timbre_drums_common">打楽器全体</string>
+    <string name="timbre_open_hat">オープンハット</string>
+    <string name="timbre_drum_levels">楽器ごとの音量</string>
+    <string name="timbre_pitch">高さ</string>
+    <string name="timbre_attack_pitch">出だしの高さ</string>
+    <string name="timbre_ring">胴鳴り</string>
+    <string name="timbre_metal">金属感</string>
     <string name="timbre_kick">キック</string>
     <string name="timbre_snare">スネア</string>
     <string name="timbre_hat">ハイハット</string>

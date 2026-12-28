@@ -2,6 +2,7 @@ package io.github.cssho.kledotron.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -10,9 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -67,6 +71,8 @@ fun TimbreEditor(part: TimbrePart, onPart: (TimbrePart) -> Unit, holder: PatchHo
             Items(holder, basic.filter { it.isUsedIn(holder) }, columns)
         }
         if (holder.samples[part.slot] == null) return
+    } else if (part == TimbrePart.DRUMS) {
+        DrumItems(holder, showsAll, columns)
     } else {
         Items(holder, basic, columns)
     }
@@ -75,7 +81,53 @@ fun TimbreEditor(part: TimbrePart, onPart: (TimbrePart) -> Unit, holder: PatchHo
         Text(stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more))
     }
     // 逆再生は、オンとオフだけのボタンが別にある。
-    if (showsAll) Items(holder, others.filter { it.id != "reverse" }, columns)
+    if (showsAll && part != TimbrePart.DRUMS) Items(holder, others.filter { it.id != "reverse" }, columns)
+}
+
+/** 打楽器のうち、1 つの楽器だけに効く項目。先頭は音量。 */
+private enum class Drum(vararg val items: TimbreItem) {
+    KICK(TimbreItem.DRUM_KICK, TimbreItem.DRUM_KICK_DECAY, TimbreItem.DRUM_KICK_TONE, TimbreItem.DRUM_KICK_SWEEP),
+    SNARE(TimbreItem.DRUM_SNARE, TimbreItem.DRUM_SNARE_DECAY, TimbreItem.DRUM_SNARE_RING),
+    HAT(TimbreItem.DRUM_HAT, TimbreItem.DRUM_HAT_DECAY, TimbreItem.DRUM_HAT_METAL),
+    OPEN_HAT(TimbreItem.DRUM_OPEN_HAT, TimbreItem.DRUM_OPEN_HAT_DECAY),
+    CLAP(TimbreItem.DRUM_CLAP, TimbreItem.DRUM_CLAP_DECAY),
+    COWBELL(TimbreItem.DRUM_COWBELL, TimbreItem.DRUM_COWBELL_DECAY, TimbreItem.DRUM_COWBELL_TONE),
+    RAIN(TimbreItem.DRUM_RAIN),
+}
+
+/** どの楽器にも属さない、打楽器全体の項目。 */
+private val DRUMS_IN_COMMON =
+    TimbreItem.entries.filter { it.part == TimbrePart.DRUMS } - Drum.entries.flatMap { it.items.asList() }.toSet()
+
+/** 打楽器は、全体に効く項目と楽器ごとの項目を分けて並べる。 */
+@Composable
+private fun DrumItems(holder: PatchHolder, showsAll: Boolean, columns: Int) {
+    Group(stringResource(R.string.timbre_drums_common)) {
+        Items(holder, DRUMS_IN_COMMON.filter { showsAll || it.isBasic }, columns) { it.shortLabel }
+    }
+    if (showsAll) {
+        for (drum in Drum.entries) {
+            Group(stringResource(drum.items.first().label)) {
+                Items(holder, drum.items.asList(), columns) { it.shortLabel }
+            }
+        }
+    } else {
+        Group(stringResource(R.string.timbre_drum_levels)) {
+            Items(holder, Drum.entries.map { it.items.first() }, columns)
+        }
+    }
+}
+
+/** 見出しの付いた、ひとまとまりの項目。 */
+@Composable
+private fun Group(title: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, QuietLine, RoundedCornerShape(10.dp)).padding(12.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, Modifier.semantics { heading() }, Color.White, style = MaterialTheme.typography.titleSmall)
+        content()
+    }
 }
 
 /** 今の鳴らし方で効く項目か。 */
@@ -102,11 +154,11 @@ private fun VoiceNote(holder: PatchHolder, sources: SourceRegistry) {
 }
 
 @Composable
-private fun Items(holder: PatchHolder, items: List<TimbreItem>, columns: Int) {
+private fun Items(holder: PatchHolder, items: List<TimbreItem>, columns: Int, title: (TimbreItem) -> Int = { it.label }) {
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         for (row in items.chunked(columns)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
-                for (item in row) Item(holder, item, Modifier.weight(1f))
+                for (item in row) Item(holder, item, title(item), Modifier.weight(1f))
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -114,7 +166,7 @@ private fun Items(holder: PatchHolder, items: List<TimbreItem>, columns: Int) {
 }
 
 @Composable
-private fun Item(holder: PatchHolder, item: TimbreItem, modifier: Modifier) {
+private fun Item(holder: PatchHolder, item: TimbreItem, @StringRes title: Int, modifier: Modifier) {
     // ほかの項目を動かしている間は、作り直さない。
     val value by remember(holder, item) { derivedStateOf { holder.timbre[item] } }
     val original by remember(holder, item) { derivedStateOf { holder.savedTimbre[item] } }
@@ -135,6 +187,7 @@ private fun Item(holder: PatchHolder, item: TimbreItem, modifier: Modifier) {
     } else {
         TimbreSlider(
             label,
+            stringResource(title),
             item.format(value),
             item.positionOf(value),
             item.positionOf(original),
@@ -151,10 +204,14 @@ private fun Item(holder: PatchHolder, item: TimbreItem, modifier: Modifier) {
  * 横になぞって動かし、2 回タップすると元の値([original] の印)に戻る。
  *
  * 触れただけでは動かないので、縦のスクロールの途中で値が変わることはない。
+ *
+ * @param label 読み上げる名前。
+ * @param title 表示する名前。見出しの下では、楽器の名前を省く。
  */
 @Composable
 private fun TimbreSlider(
     label: String,
+    title: String,
     text: String,
     position: Float,
     original: Float,
@@ -198,7 +255,7 @@ private fun TimbreSlider(
             },
     ) {
         Row(Modifier.fillMaxWidth()) {
-            Text(label, Modifier.weight(1f), QuietText, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+            Text(title, Modifier.weight(1f), QuietText, maxLines = 1, style = MaterialTheme.typography.labelMedium)
             Text(text, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelMedium)
         }
         Canvas(Modifier.fillMaxWidth().height(32.dp)) {
@@ -251,6 +308,32 @@ private val TimbrePart.label
         TimbrePart.EFFECTS -> R.string.timbre_effects
     }
 
+/** 楽器の見出しの下で使う、楽器の名前を省いた名前。 */
+private val TimbreItem.shortLabel
+    @StringRes get() = when (this) {
+        TimbreItem.DRUM_LEVEL,
+        TimbreItem.DRUM_KICK,
+        TimbreItem.DRUM_SNARE,
+        TimbreItem.DRUM_HAT,
+        TimbreItem.DRUM_OPEN_HAT,
+        TimbreItem.DRUM_CLAP,
+        TimbreItem.DRUM_COWBELL,
+        TimbreItem.DRUM_RAIN,
+        -> R.string.timbre_level
+        TimbreItem.DRUM_KICK_DECAY,
+        TimbreItem.DRUM_SNARE_DECAY,
+        TimbreItem.DRUM_HAT_DECAY,
+        TimbreItem.DRUM_OPEN_HAT_DECAY,
+        TimbreItem.DRUM_CLAP_DECAY,
+        TimbreItem.DRUM_COWBELL_DECAY,
+        -> R.string.timbre_decay
+        TimbreItem.DRUM_KICK_TONE, TimbreItem.DRUM_COWBELL_TONE -> R.string.timbre_pitch
+        TimbreItem.DRUM_KICK_SWEEP -> R.string.timbre_attack_pitch
+        TimbreItem.DRUM_SNARE_RING -> R.string.timbre_ring
+        TimbreItem.DRUM_HAT_METAL -> R.string.timbre_metal
+        else -> label
+    }
+
 private val TimbreItem.label
     @StringRes get() = when (this) {
         TimbreItem.SAMPLE_1_LEVEL, TimbreItem.SAMPLE_2_LEVEL -> R.string.timbre_level
@@ -283,7 +366,7 @@ private val TimbreItem.label
         TimbreItem.DRUM_SNARE -> R.string.timbre_snare
         TimbreItem.DRUM_HAT -> R.string.timbre_hat
         TimbreItem.DRUM_CLAP -> R.string.track_clap
-        TimbreItem.DRUM_OPEN_HAT -> R.string.track_open_hat
+        TimbreItem.DRUM_OPEN_HAT -> R.string.timbre_open_hat
         TimbreItem.DRUM_COWBELL -> R.string.track_cowbell
         TimbreItem.DRUM_CLAP_DECAY -> R.string.timbre_clap_decay
         TimbreItem.DRUM_OPEN_HAT_DECAY -> R.string.timbre_open_hat_decay

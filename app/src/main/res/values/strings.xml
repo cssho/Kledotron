@@ -62,6 +62,13 @@
     <string name="timbre_sub">Sub octave</string>
     <string name="timbre_width">Stereo width</string>
     <string name="timbre_drum_level">Overall volume</string>
+    <string name="timbre_drums_common">All drums</string>
+    <string name="timbre_open_hat">Open hat</string>
+    <string name="timbre_drum_levels">Volume by drum</string>
+    <string name="timbre_pitch">Pitch</string>
+    <string name="timbre_attack_pitch">Attack pitch</string>
+    <string name="timbre_ring">Ring</string>
+    <string name="timbre_metal">Metal</string>
     <string name="timbre_kick">Kick</string>
     <string name="timbre_snare">Snare</string>
     <string name="timbre_hat">Hi-hat</string>
