@@ -32,7 +32,7 @@
     <string name="destination_reverb_depth">リバーブの深さ</string>
     <string name="section_pad">パッド</string>
     <string name="section_arpeggio">アルペジオ</string>
-    <string name="section_drums">打楽器</string>
+    <string name="section_drums">ドラム</string>
     <string name="section_global">全体</string>
 
     <string name="less">%1$sを減らす</string>
@@ -63,7 +63,7 @@
     <string name="timbre_sub">1 オクターブ下の音</string>
     <string name="timbre_width">左右の広がり</string>
     <string name="timbre_drum_level">全体の音量</string>
-    <string name="timbre_drums_common">打楽器全体</string>
+    <string name="timbre_drums_common">ドラム全体</string>
     <string name="timbre_open_hat">オープンハット</string>
     <string name="timbre_drum_levels">楽器ごとの音量</string>
     <string name="timbre_pitch">高さ</string>
