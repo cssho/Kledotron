@@ -51,7 +51,10 @@ class KledotronApp : Application() {
             PreferencesState(getSharedPreferences("patch", MODE_PRIVATE)),
             EngineOutput(sources, sourceIds, samples),
             sourceIds.toSet(),
-        ).also { holder -> holder.usedSamples()?.let(samples::sweep) }
+        ).also { holder ->
+            holder.usedSamples()?.let(samples::sweep)
+            holder.onCopied = settings::copyArrangement
+        }
     }
 
     override fun onCreate() {

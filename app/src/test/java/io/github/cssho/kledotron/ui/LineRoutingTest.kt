@@ -68,51 +68,41 @@ class LineRoutingTest {
     }
 
     @Test
-    fun raisedSourcesReachThePortsFromAbove() {
-        val starts = listOf(start("a", 20f, Section.DRUMS, y = -60f), start("b", 300f, Section.PAD, y = -60f))
-        val routes = routeDownToPorts(starts, ports, -50f..-10f, spacing = 12f, corner = 5f)
-        for ((start, route) in starts zip routes.sortedBy { it.link.sourceId }) {
-            assertTrue(route.isRaised)
-            assertEquals(start.from, route.points.first())
+    fun eachKnobRunsAlongOneLaneAndDropsIntoItsPorts() {
+        val starts = listOf(
+            start("a", 80f, Section.ARPEGGIO, Section.DRUMS, y = -60f),
+            start("b", 250f, Section.DRUMS, Section.GLOBAL, y = -60f),
+            start("c", 420f, Section.ARPEGGIO, Section.DRUMS, Section.GLOBAL, y = -60f),
+        )
+        val routes = routeFromKnobs(starts, ports, -50f..-10f, spacing = 12f, corner = 5f)
+        assertEquals(7, routes.size)
+        for (route in routes) {
+            assertTrue(route.isFromKnob)
+            assertEquals(starts.first { it.sourceId == route.link.sourceId }.from, route.points.first())
             assertEquals(0f, route.points.last().y, 1e-3f)
-            assertTrue(route.points.all { it.y in -60f..0f })
+            val port = ports.getValue(route.link.section)
+            assertTrue(route.points.last().x in port.left..port.right)
+        }
+        // 横の線は、つまみごとに 1 本で、重ならない。
+        val lanes = routes.groupBy { it.link.sourceId }.mapValues { (_, own) ->
+            own.flatMap { it.points.zipWithNext() }.filter { (a, b) -> a.y == b.y && a.x != b.x }.map { it.first.y }.toSet()
+        }
+        assertTrue(lanes.values.all { it.size == 1 })
+        assertEquals(3, lanes.values.flatten().toSet().size)
+    }
+
+    @Test
+    fun knobLanesAreStackedToAvoidCrossings() {
+        // 左のつまみの線を下に通せば、交わらない。
+        val starts = listOf(start("left", 0f, Section.GLOBAL, y = -60f), start("right", 100f, Section.GLOBAL, y = -60f))
+        for (order in listOf(starts, starts.reversed())) {
+            val routes = routeFromKnobs(order, ports, -50f..-10f, spacing = 12f, corner = 5f)
+            assertFalse(crosses(routes[0], routes[1]))
         }
     }
 
     @Test
-    fun linesFromBackRowsPassBetweenTheCells() {
-        val cells = (0 until 15).associate { i ->
-            val (left, top) = i % 5 * 70f to i / 5 * 80f
-            "$i" to Rect(left, top, left + 70f, top + 72f)
-        }
-        // どの段からも、左右の両方へ向かわせる。
-        val paths = pathsBetweenCells(cells, cells.keys.associateWith { if (it.toInt() % 2 == 0) 0f else 350f }, end = 232f, spacing = 5f, gap = 3f)
-        assertEquals(cells.keys, paths.keys)
-        for ((id, path) in paths) {
-            assertEquals(cells.getValue(id).center.x, path.first().x, 1e-3f)
-            // 円と名前がある、枠の真ん中を通らない。
-            for ((a, b) in path.zipWithNext()) for ((other, cell) in cells) {
-                val isInside = maxOf(a.x, b.x) > cell.left + 12f && minOf(a.x, b.x) < cell.right - 12f && maxOf(a.y, b.y) > cell.top && minOf(a.y, b.y) < cell.bottom
-                assertFalse("$id は $other の上を通る", isInside)
-            }
-        }
-        val routes = paths.map { (id, path) -> LineRoute(path, Link(id, Section.PAD), Origin.USER) }
-        for (a in routes) for (b in routes) if (a !== b) assertFalse("${a.link} ${b.link}", crosses(a, b))
-    }
-
-    @Test
-    fun connectedSourcesStandAboveTheirPorts() {
-        val items = listOf("x", "y", "a", "b", "c")
-        // 真ん中の受け口を取り合う 2 つは、隣り合う。
-        val middle = placeAbovePorts(items, mapOf("x" to 0.5f, "y" to 0.5f), 5)
-        assertEquals(items.toSet(), middle.toSet())
-        assertTrue("x" == middle[2] || "y" == middle[2])
-        assertEquals(1, middle.indexOf("y") - middle.indexOf("x"))
-        // 左右の順は、つなぎ先の順。
-        assertEquals(listOf("y", "a", "b", "c", "x"), placeAbovePorts(items, mapOf("x" to 0.9f, "y" to 0.1f), 5))
-        assertEquals(listOf("a", null, "x"), placeAbovePorts(listOf("x", "a"), mapOf("x" to 1f), 3))
-        assertEquals(items, placeAbovePorts(items, emptyMap(), 5))
-    }
+    fun knobsWithoutConnectionsDrawNothing() = assertTrue(routeFromKnobs(emptyList(), ports, -50f..-10f, 12f, 5f).isEmpty())
 
     @Test
     fun cornersAreCutWithoutMovingTheEnds() {

@@ -8,8 +8,13 @@
     <string name="audio_error">Could not output sound. Play again.</string>
 
     <string name="bpm">%1$d BPM</string>
-    <string name="sources_more">Show other sources</string>
-    <string name="sources_less">Hide other sources</string>
+    <string name="source_add">Add a sensor</string>
+    <string name="source_hide">Hide</string>
+    <string name="source_unplug_hide">Disconnect and hide</string>
+    <string name="move_earlier">Move earlier</string>
+    <string name="move_later">Move later</string>
+    <string name="source_order_reset">Reset order</string>
+    <string name="source_page">Page %1$d of %2$d</string>
     <string name="tab_settings">Settings</string>
 
     <string name="connect_unavailable">No value right now, so the sound will not move</string>

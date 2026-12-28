@@ -41,6 +41,9 @@ class PatchHolder(
     var entries by mutableStateOf(library.entries())
         private set
 
+    /** 今のパッチから、別のパッチを作った時に呼ぶ。元と新しいパッチの ID を渡す。 */
+    var onCopied: (String, String) -> Unit = { _, _ -> }
+
     /** 今のパッチの元になった項目。削除された後は null。 */
     var currentId by mutableStateOf<String?>(PatchLibrary.FIRST)
         private set
@@ -188,6 +191,7 @@ class PatchHolder(
     fun saveAs(name: String): Boolean {
         val named = patch.copy(name = name)
         val id = library.add(named) ?: return false
+        onCopied(currentId.orEmpty(), id)
         currentId = id
         markSaved(named)
         return true

@@ -15,11 +15,8 @@ sealed interface Part {
     /** ラインを描く範囲。ほかの部品の位置は、ここの左上から数える。 */
     data object Surface : Part
 
-    /** ソースが並ぶ、スクロールする範囲。 */
+    /** センサーが並ぶ、ページをめくる範囲。 */
     data object SourceArea : Part
-
-    /** 受け口より上に、広げて並べたソースの範囲。 */
-    data object RaisedArea : Part
 
     data class Dial(val sourceId: String) : Part
 

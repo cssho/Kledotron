@@ -4,6 +4,7 @@ package io.github.cssho.kledotron.patch
  * 内蔵の曲、つまみ、サンプルの英語名。
  *
  * パッチには日本語の名前だけを入れ、見せる時に置き換える。表にない名前は、使う人が付けたものなので変えない。
+ * 曲名は、どの言語でも英語で見せる。つまみは、回すと何が変わるかを伝える言葉なので、画面の言語に合わせる。
  */
 val ENGLISH_NAMES = mapOf(
     "ネオン" to "Neon", "きらめき" to "Sparkle", "にぎやかさ" to "Bustle", "奥行き" to "Depth",
@@ -25,6 +26,7 @@ val ENGLISH_NAMES = mapOf(
 fun localName(name: String, language: String): String =
     if (language == "ja") name else ENGLISH_NAMES[name] ?: name
 
-/** 自分で保存したパッチの名前は、内蔵の曲と同じでも変えない。 */
-fun PatchHolder.localPatchName(language: String): String =
-    if (canOverwrite) patch.name else localName(patch.name, language)
+fun songName(name: String): String = ENGLISH_NAMES[name] ?: name
+
+/** 今の曲名。自分で保存したパッチの名前は、内蔵の曲と同じでも変えない。 */
+val PatchHolder.shownName: String get() = if (canOverwrite) patch.name else songName(patch.name)

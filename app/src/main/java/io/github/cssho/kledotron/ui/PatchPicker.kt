@@ -49,8 +49,8 @@ import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchEntry
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.label
-import io.github.cssho.kledotron.patch.localName
-import io.github.cssho.kledotron.patch.localPatchName
+import io.github.cssho.kledotron.patch.songName
+import io.github.cssho.kledotron.patch.shownName
 import io.github.cssho.kledotron.show.showColors
 import io.github.cssho.kledotron.ui.DialogFrame
 import io.github.cssho.kledotron.ui.TextAction
@@ -151,7 +151,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
             PatchDot(holder.color, holder.theory.root)
             Column(Modifier.weight(1f, fill = false)) {
                 Text(
-                    holder.localPatchName(stringResource(R.string.language)),
+                    holder.shownName,
                     color = Color.White,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
@@ -188,7 +188,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
         )
         is PickerDialog.SaveAs -> NameDialog(
             title = R.string.patch_save_as,
-            initial = holder.localPatchName(stringResource(R.string.language)),
+            initial = holder.shownName,
             onDone = { finishSaving(holder.saveAs(it), current.then) },
             onCancel = close,
         )
@@ -214,7 +214,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
             onDismissRequest = close,
             modifier = DialogFrame,
             title = { Text(stringResource(R.string.patch_unsaved_title)) },
-            text = { Text(stringResource(R.string.patch_unsaved, holder.localPatchName(stringResource(R.string.language)))) },
+            text = { Text(stringResource(R.string.patch_unsaved, holder.shownName)) },
             confirmButton = {
                 DialogButton(R.string.patch_save) {
                     if (holder.canOverwrite) {
@@ -305,7 +305,7 @@ private fun PatchName(entry: PatchEntry, currentId: String?, modifier: Modifier,
     ) {
         PatchDot(entry.color, entry.root)
         Text(
-            if (entry.isPreset) localName(entry.name, stringResource(R.string.language)) else entry.name,
+            if (entry.isPreset) songName(entry.name) else entry.name,
             Modifier.weight(1f),
             color = Color.White,
             style = MaterialTheme.typography.bodyLarge,

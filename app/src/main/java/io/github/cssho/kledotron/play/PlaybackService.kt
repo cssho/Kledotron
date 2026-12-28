@@ -30,7 +30,7 @@ import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.cast.VOLUME_STEPS
 import io.github.cssho.kledotron.cast.volumeStep
 import io.github.cssho.kledotron.inLanguage
-import io.github.cssho.kledotron.patch.localPatchName
+import io.github.cssho.kledotron.patch.shownName
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -45,7 +45,7 @@ class PlaybackService : Service() {
     private val playback get() = (application as KledotronApp).playback
     private val patches get() = (application as KledotronApp).patchHolder
     private val words get() = inLanguage((application as KledotronApp).settings.language)
-    private val title get() = patches.localPatchName(words.getString(R.string.language))
+    private val title get() = patches.shownName
     private val sources get() = (application as KledotronApp).sources
     private val caster get() = (application as KledotronApp).caster
     private val scope = MainScope()

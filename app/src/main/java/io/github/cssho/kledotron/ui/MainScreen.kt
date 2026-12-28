@@ -57,7 +57,7 @@ import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
-import io.github.cssho.kledotron.patch.localPatchName
+import io.github.cssho.kledotron.patch.shownName
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.sample.SampleStore
@@ -153,7 +153,7 @@ fun MainScreen(
     val isResting = rest.isResting
     if (isResting) HideSystemBars()
     val appName = stringResource(R.string.app_name)
-    val patchName = patchHolder.localPatchName(stringResource(R.string.language))
+    val patchName = patchHolder.shownName
     LaunchedEffect(isResting, patchName, hasCaption) { renderer.setCaption(if (isResting && hasCaption) captionImage(appName, patchName) else null) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).then(rest.watching)) {
@@ -185,9 +185,9 @@ fun MainScreen(
                 Box(place) {
                     Resting(!isResting) {
                         val scroll = rememberScrollState()
-                        // 画面に収まらない時も、つなぐ面の一番下まで見せる。引いている間は、狙っているパートを動かさない。
+                        // 画面に収まらない時も、つなぐ面を見せる。引いている間は、狙っているパートを動かさない。
                         val showsPanel = wiring.isOpen && wiring.pointer == null
-                        LaunchedEffect(showsPanel) { if (showsPanel) scroll.animateScrollTo(scroll.maxValue) }
+                        LaunchedEffect(showsPanel) { if (showsPanel) scroll.animateScrollTo(if (sources.macros.any { it.id == wiring.sourceId }) scroll.maxValue else 0) }
                         Column(
                             Modifier
                                 .onGloballyPositioned {
@@ -201,6 +201,7 @@ fun MainScreen(
                             PlayControls(
                                 sources,
                                 patchHolder,
+                                settings,
                                 wiring,
                                 drawer,
                                 available,

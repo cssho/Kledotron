@@ -6,8 +6,13 @@
     <string name="audio_error">音声を出力できません。もう一度再生してください。</string>
 
     <string name="bpm">%1$d BPM</string>
-    <string name="sources_more">ほかのソースを出す</string>
-    <string name="sources_less">ほかのソースをしまう</string>
+    <string name="source_add">センサーを足す</string>
+    <string name="source_hide">隠す</string>
+    <string name="source_unplug_hide">外して隠す</string>
+    <string name="move_earlier">前へ移す</string>
+    <string name="move_later">後ろへ移す</string>
+    <string name="source_order_reset">元の並びに戻す</string>
+    <string name="source_page">%2$d ページ中 %1$d ページ</string>
     <string name="tab_settings">設定</string>
 
     <string name="connect_unavailable">今は値を取れないため、音は動きません</string>

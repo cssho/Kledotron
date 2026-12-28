@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import io.github.cssho.kledotron.show.Picture
+import org.json.JSONArray
+import org.json.JSONObject
 
 private const val OUTSIDE_CHORDS = "outside_chords"
 private const val CONTINUES_AWAY = "continues_away"
@@ -17,6 +19,7 @@ private const val HAS_SEEN_GUIDE = "has_seen_guide"
 private const val HEARS_ROOM = "hears_room"
 private const val MIDI_DESTINATIONS = "midi_destinations"
 private const val UNUSED_SOURCES = "unused_sources"
+private const val ARRANGEMENTS = "arrangements"
 
 /** 触らない時に絵だけにするまでの、選べる秒数。0 は、絵だけにしない。 */
 val REST_CHOICES = listOf(5, 10, 30, 60, 0)
@@ -55,6 +58,10 @@ class Settings(private val preferences: SharedPreferences) {
     var unusedSources: Set<String> = preferences.getStringSet(UNUSED_SOURCES, null).orEmpty().toSet()
         private set
 
+    /** 曲ごとに決めた、センサーの並び。決めていない曲は入っていない。 */
+    var arrangements: Map<String, List<String>> by mutableStateOf(arrangementsOf(preferences.getString(ARRANGEMENTS, null)))
+        private set
+
     /** 「まわりの音」を有効にしたか。ソース用のスレッドからも読む。 */
     @Volatile
     var hearsRoom = preferences.getBoolean(HEARS_ROOM, false)
@@ -68,6 +75,18 @@ class Settings(private val preferences: SharedPreferences) {
     fun setSourceUsed(id: String, isUsed: Boolean) {
         unusedSources = if (isUsed) unusedSources - id else unusedSources + id
         preferences.edit { putStringSet(UNUSED_SOURCES, unusedSources) }
+    }
+
+    /** @param order null なら、決めていないことにする。 */
+    fun arrange(song: String, order: List<String>?) {
+        arrangements = if (order != null) arrangements + (song to order) else arrangements - song
+        val json = JSONObject(arrangements.mapValues { JSONArray(it.value) })
+        preferences.edit { putString(ARRANGEMENTS, json.toString()) }
+    }
+
+    /** 別の名前で保存した時に、並びも引き継ぐ。 */
+    fun copyArrangement(from: String, to: String) {
+        arrangements[from]?.let { arrange(to, it) }
     }
 
     fun setMidiOn(name: String, isOn: Boolean) {
@@ -104,4 +123,9 @@ class Settings(private val preferences: SharedPreferences) {
         showsOutsideChords = shows
         preferences.edit { putBoolean(OUTSIDE_CHORDS, shows) }
     }
+}
+
+private fun arrangementsOf(saved: String?): Map<String, List<String>> {
+    val json = JSONObject(saved ?: return emptyMap())
+    return json.keys().asSequence().associateWith { song -> json.getJSONArray(song).let { ids -> List(ids.length(), ids::getString) } }
 }

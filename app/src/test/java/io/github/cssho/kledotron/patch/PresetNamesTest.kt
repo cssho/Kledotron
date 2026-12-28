@@ -19,7 +19,7 @@ class PresetNamesTest {
     @Test
     fun songsKeepDifferentNames() {
         val songs = PatchLibrary.PRESETS.map {
-            localName(JSONObject(File("src/main/assets/presets/$it.json").readText()).getString("name"), "en")
+            songName(JSONObject(File("src/main/assets/presets/$it.json").readText()).getString("name"))
         }
         assertEquals(songs.size, songs.toSet().size)
     }
