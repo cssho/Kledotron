@@ -21,6 +21,9 @@ object NativeEngine {
 
     external fun stop()
 
+    /** 反応の速さより、途切れにくさを優先するか。触って演奏しない間に使う。替える時に、音が一瞬だけ下がる。 */
+    external fun setRelaxed(isRelaxed: Boolean)
+
     /** 起動してから音が途切れた回数。 */
     external fun xrunCount(): Int
 

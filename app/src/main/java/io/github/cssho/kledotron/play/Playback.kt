@@ -147,12 +147,14 @@ class Playback(
     fun startBgm(plan: BgmPlan) {
         bgm.start(plan, isSounding)
         if (!bgm.isOn) return
+        NativeEngine.setRelaxed(true)
         if (isPlaying) countBgm.begin() else play()
         service?.update()
     }
 
     fun endBgm() {
         bgm.stop()
+        NativeEngine.setRelaxed(false)
         service?.update()
     }
 
@@ -168,6 +170,7 @@ class Playback(
     /** 最近のアプリの一覧から消された。 */
     fun quit() {
         bgm.stop()
+        NativeEngine.setRelaxed(false)
         rules.stop()
         rules.leave()
         apply()

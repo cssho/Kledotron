@@ -97,6 +97,20 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_songSte
     output::song_step() as jint
 }
 
+/// 触って演奏しない間、途切れにくさを優先する。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setRelaxed<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    is_relaxed: jboolean,
+) {
+    env.with_env(|_| -> jni::errors::Result<()> {
+        output::send(output::Command::Relax(is_relaxed));
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
 /// MIDI の送り先があるかどうかを伝える。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setSendsNotes<'local>(

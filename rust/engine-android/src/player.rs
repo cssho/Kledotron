@@ -184,16 +184,26 @@ pub struct Bridge {
 
 impl Bridge {
     /// `player` の続きを、別のスレッドで作り始める。
-    pub fn start(mut player: Box<Player>) -> Arc<Self> {
-        let bridge = Arc::new(Self {
-            sample_rate: player.sample_rate,
+    pub fn start(player: Box<Player>) -> Arc<Self> {
+        let bridge = Self::waiting(player.sample_rate);
+        bridge.carry(player);
+        bridge
+    }
+
+    /// 次の出力先を先に開いておくための、まだ演奏のないつなぎ目。後で [`Self::carry`] を呼ぶ。
+    pub fn waiting(sample_rate: u32) -> Arc<Self> {
+        Arc::new(Self {
+            sample_rate,
             slot: Slot::new(),
             is_wanted: AtomicBool::new(false),
             wanted_nanos: AtomicU64::new(0),
             is_closed: AtomicBool::new(false),
             is_over: AtomicBool::new(false),
-        });
-        let shared = Arc::clone(&bridge);
+        })
+    }
+
+    pub fn carry(self: &Arc<Self>, mut player: Box<Player>) {
+        let shared = Arc::clone(self);
         thread::spawn(move || {
             while !shared.is_closed.load(Ordering::Relaxed) {
                 player.catch_up();
@@ -209,7 +219,6 @@ impl Bridge {
                 thread::sleep(BRIDGE_INTERVAL);
             }
         });
-        bridge
     }
 
     /// 演奏を引き取る。まだ渡されていなければ頼んでおく。音声コールバックから呼ぶ。
@@ -217,6 +226,11 @@ impl Bridge {
         self.wanted_nanos.store(playback, Ordering::Relaxed);
         self.is_wanted.store(true, Ordering::Relaxed);
         self.slot.take()
+    }
+
+    /// 次の出力先の準備ができて、演奏を待っているか。
+    pub fn is_wanted(&self) -> bool {
+        self.is_wanted.load(Ordering::Relaxed)
     }
 
     pub fn is_over(&self) -> bool {

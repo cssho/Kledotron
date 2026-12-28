@@ -24,6 +24,12 @@ const STEADY_CALLS: u32 = 12;
 const STEADY_NANOS: u64 = 4_000_000;
 const MAX_FAILURES: u32 = 6;
 const HEALTH_CHECK_INTERVAL: Duration = Duration::from_millis(100);
+/// 触って演奏しない時に、1 度に作る長さ(フレーム)。出力先はこの 2 倍をためるので、処理が遅れても途切れにくい。
+const RELAXED_FRAMES: u32 = 2048;
+/// 出力先を替えている間は、すき間が短くなるように細かく見る。
+const SWITCH_INTERVAL: Duration = Duration::from_millis(5);
+/// 次の出力先の準備が、これより長くかかったら、替えるのをやめる。
+const SWITCH_TIMEOUT: Duration = Duration::from_secs(3);
 const RETRY_BASE_DELAY: Duration = Duration::from_millis(150);
 /// これだけ続けて鳴ったら、過去の失敗回数を忘れる。
 const STABLE_AFTER: Duration = Duration::from_secs(5);
@@ -31,10 +37,14 @@ const STABLE_AFTER: Duration = Duration::from_secs(5);
 const DRAIN_TIME: Duration = Duration::from_millis(200);
 /// 音声コールバックが止まっていて無音を確認できない場合に、閉じるまでの上限。
 const CLOSE_TIMEOUT: Duration = Duration::from_millis(1500);
+/// 絞った音が出切るのを待つ上限。端末が、ありえない遅れを返した時のため。
+const LONGEST_DRAIN_NANOS: u64 = 400_000_000;
 
 pub enum Command {
     Start,
     Stop,
+    /// 反応の速さより、途切れにくさを優先するか。
+    Relax(bool),
 }
 
 /// 値は Kotlin 側の `EngineStatus` の並びと一致させる。
@@ -189,6 +199,17 @@ struct Controller {
     bridge: Option<Arc<Bridge>>,
     failures: u32,
     retry_at: Option<Instant>,
+    is_relaxed: bool,
+    /// 鳴らしたまま替える、次の出力先。
+    next: Option<Next>,
+    /// 替えるのに失敗した。望みが変わるまで、今の出力先のまま続ける。
+    has_given_up: bool,
+}
+
+/// 先に開いて、演奏が渡されるのを無音で待つ出力先。
+struct Next {
+    output: Output,
+    bridge: Arc<Bridge>,
 }
 
 impl Controller {
@@ -196,18 +217,27 @@ impl Controller {
         loop {
             // ストリームがなく、開く必要もない間は、命令が来るまで眠る。
             let command = if self.wants_sound || self.output.is_some() {
-                commands.recv_timeout(HEALTH_CHECK_INTERVAL)
+                commands.recv_timeout(if self.next.is_some() {
+                    SWITCH_INTERVAL
+                } else {
+                    HEALTH_CHECK_INTERVAL
+                })
             } else {
                 commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
             };
             match command {
                 Ok(Command::Start) => self.start(),
                 Ok(Command::Stop) => self.stop(),
+                Ok(Command::Relax(is_relaxed)) => {
+                    self.is_relaxed = is_relaxed;
+                    self.has_given_up = false;
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             if self.wants_sound {
                 self.keep_alive();
+                self.switch();
             } else if self.output.as_mut().is_some_and(Output::has_finished) {
                 self.output = None;
             }
@@ -229,6 +259,7 @@ impl Controller {
 
     fn stop(&mut self) {
         self.wants_sound = false;
+        self.cancel_switch();
         if self.close_bridge() {
             self.output = None;
         }
@@ -248,6 +279,7 @@ impl Controller {
                 return;
             }
             let shared = Arc::clone(&output.shared);
+            self.next = None;
             self.output = None;
             if let Some(player) = shared.left.take() {
                 self.bridge = Some(Bridge::start(player));
@@ -258,13 +290,80 @@ impl Controller {
             return;
         }
         let bridge = self.bridge.clone().filter(|bridge| !bridge.is_over());
-        match catch_unwind(AssertUnwindSafe(|| Output::open(bridge))) {
+        // 長くためる開き方が合わない端末でも、鳴らせるようにする。
+        let is_relaxed = self.is_relaxed && self.failures == 0;
+        match catch_unwind(AssertUnwindSafe(|| Output::open(bridge, is_relaxed))) {
             Ok(Ok(output)) => {
                 self.output = Some(output);
                 set_status(Status::Playing);
             }
             Ok(Err(error)) => self.record_failure(&error.to_string()),
             Err(_) => self.record_failure("panic while opening the stream"),
+        }
+    }
+
+    /// 望みと違う開き方で鳴っていたら、次の出力先を先に開き、準備ができてから演奏を渡す。
+    fn switch(&mut self) {
+        let Some(output) = &mut self.output else {
+            return;
+        };
+        let Some(next) = &self.next else {
+            // 前の受け渡しの途中なら、終わるまで待つ。
+            let is_settled = output.opened_at.elapsed() > SWITCH_TIMEOUT
+                || self.bridge.as_ref().is_none_or(|bridge| bridge.is_over());
+            if output.is_relaxed != self.is_relaxed && !self.has_given_up && is_settled {
+                self.prepare();
+            }
+            return;
+        };
+        let is_late = next.output.opened_at.elapsed() > SWITCH_TIMEOUT;
+        if output.is_relaxed == self.is_relaxed
+            || is_late
+            || next.output.shared.failed.load(Ordering::Relaxed)
+        {
+            self.has_given_up |= output.is_relaxed != self.is_relaxed;
+            self.cancel_switch();
+        } else if next.bridge.is_wanted() {
+            output.shared.leaving.store(true, Ordering::Relaxed);
+            if output.has_left() {
+                self.hand_over();
+            }
+        }
+    }
+
+    fn prepare(&mut self) {
+        let bridge = Bridge::waiting(SAMPLE_RATE.load(Ordering::Relaxed));
+        let is_relaxed = self.is_relaxed;
+        let waiting = Arc::clone(&bridge);
+        let opened = catch_unwind(AssertUnwindSafe(|| Output::open(Some(waiting), is_relaxed)));
+        // 開く間に音の細かさが変わったら、続きを渡せない。
+        let fits = bridge.sample_rate == SAMPLE_RATE.load(Ordering::Relaxed);
+        if let (Ok(Ok(output)), true) = (opened, fits) {
+            self.next = Some(Next { output, bridge });
+        } else {
+            log::warn("could not open another output, so the current one stays");
+            self.has_given_up = true;
+        }
+    }
+
+    fn hand_over(&mut self) {
+        let (Some(old), Some(next)) = (self.output.take(), self.next.take()) else {
+            return;
+        };
+        let shared = Arc::clone(&old.shared);
+        // 閉じると、鳴らしていた演奏が返る。
+        drop(old);
+        if let Some(player) = shared.left.take() {
+            next.bridge.carry(player);
+            self.bridge = Some(next.bridge);
+            self.output = Some(next.output);
+        }
+    }
+
+    fn cancel_switch(&mut self) {
+        self.next = None;
+        if let Some(output) = &mut self.output {
+            output.stay();
         }
     }
 
@@ -297,6 +396,10 @@ struct Shared {
     playing: AtomicBool,
     silent: AtomicBool,
     failed: AtomicBool,
+    /// 演奏を次の出力先へ渡すので、音を絞る。
+    leaving: AtomicBool,
+    /// 絞りきった音が耳に届くまでの時間(ナノ秒)に 1 を足した値。まだなら 0。
+    left_after: AtomicU64,
     /// ストリームを閉じた後に、鳴らしていた演奏が残る場所。
     left: Slot,
 }
@@ -318,14 +421,16 @@ impl Drop for Held {
 struct Output {
     _stream: cpal::Stream,
     shared: Arc<Shared>,
+    is_relaxed: bool,
     opened_at: Instant,
+    left_at: Option<Instant>,
     stopped_at: Option<Instant>,
     silent_since: Option<Instant>,
 }
 
 impl Output {
     /// `bridge` があれば、その演奏の続きから鳴らす。
-    fn open(bridge: Option<Arc<Bridge>>) -> Result<Self, cpal::Error> {
+    fn open(bridge: Option<Arc<Bridge>>, is_relaxed: bool) -> Result<Self, cpal::Error> {
         let device = cpal::default_host()
             .default_output_device()
             .ok_or_else(|| cpal::Error::new(ErrorKind::DeviceNotAvailable))?;
@@ -333,13 +438,19 @@ impl Output {
         let config = StreamConfig {
             channels: CHANNELS as u16,
             sample_rate,
-            buffer_size: BufferSize::Default,
+            buffer_size: if is_relaxed {
+                BufferSize::Fixed(RELAXED_FRAMES)
+            } else {
+                BufferSize::Default
+            },
         };
 
         let shared = Arc::new(Shared {
             playing: AtomicBool::new(true),
             silent: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            leaving: AtomicBool::new(false),
+            left_after: AtomicU64::new(0),
             left: Slot::new(),
         });
         let for_errors = Arc::clone(&shared);
@@ -359,6 +470,7 @@ impl Output {
         let gain_step = 1.0 / (REJOIN_SECONDS * sample_rate as f32);
         let mut patience = (TIMING_WAIT_SECONDS * sample_rate as f32) as usize;
         let (mut steady_calls, mut last_latency) = (0, 0);
+        let mut has_left = false;
         SAMPLE_RATE.store(sample_rate, Ordering::Relaxed);
 
         let stream = device.build_output_stream(
@@ -397,11 +509,24 @@ impl Output {
                 STEPS_PER_SECOND.store(engine.steps_per_second().to_bits(), Ordering::Relaxed);
                 player.mark_call(timestamp.callback.as_nanos() as u64);
                 player.render(output, playback);
-                if gain < 1.0 {
+                let is_leaving = held.shared.leaving.load(Ordering::Relaxed);
+                if gain < 1.0 || is_leaving {
+                    let step = if is_leaving { -gain_step } else { gain_step };
                     for frame in output.chunks_mut(CHANNELS) {
-                        gain = (gain + gain_step).min(1.0);
+                        gain = (gain + step).clamp(0.0, 1.0);
                         frame.iter_mut().for_each(|sample| *sample *= gain);
                     }
+                }
+                if is_leaving && gain == 0.0 && !has_left {
+                    has_left = true;
+                    let length = frames as u64 * 1_000_000_000 / u64::from(sample_rate);
+                    let latency = playback.saturating_sub(timestamp.callback.as_nanos() as u64);
+                    held.shared.left_after.store(
+                        latency.min(LONGEST_DRAIN_NANOS) + length + 1,
+                        Ordering::Relaxed,
+                    );
+                } else if !is_leaving {
+                    has_left = false;
                 }
                 let available = frames as u64 * 1_000_000 / u64::from(sample_rate);
                 let busy = started.elapsed().as_micros() as u64;
@@ -427,7 +552,9 @@ impl Output {
         Ok(Self {
             _stream: stream,
             shared,
+            is_relaxed,
             opened_at: Instant::now(),
+            left_at: None,
             stopped_at: None,
             silent_since: None,
         })
@@ -437,6 +564,21 @@ impl Output {
         self.shared.playing.store(playing, Ordering::Relaxed);
         self.stopped_at = (!playing).then(Instant::now);
         self.silent_since = None;
+    }
+
+    /// 絞った音が端末から出切って、閉じても音が切れない状態になったか。
+    fn has_left(&mut self) -> bool {
+        let after = self.shared.left_after.load(Ordering::Relaxed);
+        after > 0
+            && self.left_at.get_or_insert_with(Instant::now).elapsed()
+                >= Duration::from_nanos(after)
+    }
+
+    /// 絞るのをやめて、音を戻す。
+    fn stay(&mut self) {
+        self.shared.leaving.store(false, Ordering::Relaxed);
+        self.shared.left_after.store(0, Ordering::Relaxed);
+        self.left_at = None;
     }
 
     /// 停止の余韻が出切って、閉じても音が切れない状態になったか。
