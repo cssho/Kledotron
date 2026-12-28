@@ -207,6 +207,7 @@ private fun Item(holder: PatchHolder, item: TimbreItem, @StringRes title: Int, m
             onLess = step(-1),
             onMore = step(1),
             modifier,
+            spoken = label,
         )
     } else {
         TimbreSlider(

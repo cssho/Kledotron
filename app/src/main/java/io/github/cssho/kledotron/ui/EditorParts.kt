@@ -183,7 +183,10 @@ fun Stepper(
     modifier,
 )
 
-/** @param onLess 減らせない時は null。[onMore] も同じ。 */
+/**
+ * @param onLess 減らせない時は null。[onMore] も同じ。
+ * @param spoken 読み上げでの名前。
+ */
 @Composable
 fun StepperFrame(
     label: String,
@@ -191,12 +194,13 @@ fun StepperFrame(
     onLess: (() -> Unit)?,
     onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    spoken: String = label,
 ) {
     LabeledBox(label, modifier, padding = 0) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RepeatButton("−", stringResource(R.string.less, label), onLess, Modifier.weight(1f))
+            RepeatButton("−", stringResource(R.string.less, spoken), onLess, Modifier.weight(1f))
             Text(text, Modifier.widthIn(min = 28.dp), Color.White, maxLines = 1, textAlign = TextAlign.Center)
-            RepeatButton("+", stringResource(R.string.more, label), onMore, Modifier.weight(1f))
+            RepeatButton("+", stringResource(R.string.more, spoken), onMore, Modifier.weight(1f))
         }
     }
 }
