@@ -37,7 +37,7 @@ fun MidiSection(midi: MidiOutput) {
                     Text(destination.name, color = Color.White)
                     if (destination.isFailed) Hint(stringResource(R.string.midi_failed))
                 }
-                Switch(destination.isOn, onCheckedChange = null)
+                SwitchMark(destination.isOn)
             }
         }
         Hint(stringResource(if (midi.isUsedByApp) R.string.midi_app_connected else R.string.midi_app_waiting))

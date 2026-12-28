@@ -52,6 +52,8 @@ import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.shownName
 import io.github.cssho.kledotron.source.SourceRegistry
 import io.github.cssho.kledotron.ui.FrameButton
+import io.github.cssho.kledotron.ui.QUICK_MILLIS
+import io.github.cssho.kledotron.ui.SLOW_MILLIS
 import io.github.cssho.kledotron.ui.Symbol
 import io.github.cssho.kledotron.ui.Symbols
 import kotlin.coroutines.coroutineContext
@@ -189,7 +191,7 @@ private fun rememberBrightness(touches: Int): () -> Float {
         delay(AWAKE_MILLIS)
         isAwake = false
     }
-    val alpha = animateFloatAsState(if (isAwake) 1f else ASLEEP_ALPHA, tween(if (isAwake) 100 else 800), label = "controls")
+    val alpha = animateFloatAsState(if (isAwake) 1f else ASLEEP_ALPHA, tween(if (isAwake) QUICK_MILLIS else SLOW_MILLIS), label = "controls")
     return { alpha.value }
 }
 

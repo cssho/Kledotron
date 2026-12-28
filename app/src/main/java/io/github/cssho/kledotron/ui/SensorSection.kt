@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -95,7 +94,7 @@ private fun SensorRow(
                 Text(stringResource(R.string.source_enable), maxLines = 1)
             }
         }
-        Switch(source.isUsed, onCheckedChange = null)
+        SwitchMark(source.isUsed)
     }
 }
 
@@ -113,7 +112,7 @@ private fun MissingRow(sources: List<Source>, onChange: (Boolean) -> Unit) {
             val names = sources.map { it.displayName }.joinToString(stringResource(R.string.list_separator))
             Text(names, color = QuietText, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(isUsed, onCheckedChange = null)
+        SwitchMark(isUsed)
     }
 }
 

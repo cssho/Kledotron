@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -286,9 +287,12 @@ private fun Footer(isPlaying: Boolean, onToggle: () -> Unit, drawer: Drawer, rec
         SymbolAction(Symbols.Bgm, R.string.bgm_title, { drawer.toggle(Sheet.Bgm) })
         Spacer(Modifier.weight(1f))
         recordButton()
-        MainButton(onToggle) {
+        val symbol: @Composable RowScope.() -> Unit = {
             if (isPlaying) Symbol(Symbols.Stop, R.string.stop) else Symbol(Symbols.Play, R.string.play)
         }
+        // 白いボタンは 1 つだけにする。録画と BGM の引き出しでは、中の開始ボタンに譲る。
+        val yields = drawer.sheet == Sheet.Record || drawer.sheet == Sheet.Bgm
+        if (yields) FrameButton(onToggle, content = symbol) else MainButton(onToggle, content = symbol)
     }
 
 /** 流れる動きのための時計。止めている間と、端末の設定で動きを切っている間は 0。 */

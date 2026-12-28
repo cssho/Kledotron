@@ -187,9 +187,9 @@
     <string name="midi_app_connected">ほかのアプリが、この音を受け取っています。</string>
 
     <string name="patch_modified">変更あり</string>
-    <string name="patch_choose">パッチを選ぶ</string>
-    <string name="patch_presets">プリセット</string>
-    <string name="patch_own">自分のパッチ</string>
+    <string name="patch_choose">曲を選択</string>
+    <string name="patch_presets">内蔵の曲</string>
+    <string name="patch_own">自分の曲</string>
     <string name="patch_save_as">名前を付けて保存</string>
     <string name="patch_overwrite">上書き保存</string>
     <string name="patch_name">名前</string>
@@ -322,7 +322,7 @@
     <string name="sample_pitch">高さ(半音)</string>
     <string name="sample_start">始まり</string>
     <string name="sample_end">終わり</string>
-    <string name="sample_wave">使う長さ %1$s 秒。両端の線を動かして変えます。</string>
+    <string name="sample_wave">使う長さ %1$s 秒</string>
     <string name="sample_missing">この音のデータが見つかりません。録り直すか、別の音を選んでください。</string>
     <string name="sample_preparing">まもなく録ります</string>
     <string name="sample_recording">録っています</string>

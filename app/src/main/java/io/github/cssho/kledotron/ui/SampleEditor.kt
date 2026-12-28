@@ -11,7 +11,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,7 +28,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -114,15 +115,10 @@ fun SampleEditor(
         sliders()
         val reverse = TimbreItem.ofSample(slot, "reverse")
         val isReversed = holder.timbre[reverse] >= 0.5f
-        ChoiceCell(
-            stringResource(R.string.sample_reverse),
-            isReversed,
-            {
-                holder.editTimbre(reverse, if (isReversed) 0f else 1f)
-                holder.saveLastState()
-            },
-            Modifier.fillMaxWidth(),
-        )
+        SwitchRow(stringResource(R.string.sample_reverse), isReversed, {
+            holder.editTimbre(reverse, if (it) 1f else 0f)
+            holder.saveLastState()
+        })
     }
     StudioDialog(studio)
 }
@@ -136,25 +132,15 @@ private fun Sources(studio: SampleStudio, slot: Int, hasSample: Boolean) {
     var pickedSlot by rememberSaveable { mutableIntStateOf(slot) }
     val picker = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) studio.importFile(pickedSlot, uri) }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        ChoiceCell(
-            stringResource(R.string.sample_record),
-            false,
-            {
-                val permission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                if (permission == PackageManager.PERMISSION_GRANTED) studio.record(slot) else askToRecord()
-            },
-            Modifier.weight(1f),
-        )
-        ChoiceCell(
-            stringResource(R.string.sample_pick),
-            false,
-            {
-                pickedSlot = slot
-                picker.launch(arrayOf("audio/*", "application/ogg"))
-            },
-            Modifier.weight(1f),
-        )
-        ChoiceCell(stringResource(R.string.sample_built_in), false, { studio.browse(slot) }, Modifier.weight(1f))
+        SourceButton(R.string.sample_record) {
+            val permission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            if (permission == PackageManager.PERMISSION_GRANTED) studio.record(slot) else askToRecord()
+        }
+        SourceButton(R.string.sample_pick) {
+            pickedSlot = slot
+            picker.launch(arrayOf("audio/*", "application/ogg"))
+        }
+        SourceButton(R.string.sample_built_in) { studio.browse(slot) }
         if (hasSample) FrameButton({ studio.remove(slot) }) { Symbol(Symbols.Trash, R.string.sample_remove) }
     }
 }
@@ -167,6 +153,12 @@ private sealed interface Wave {
     /** @param closePeaks 拡大して見せる時に使う、細かい波形。 */
     class Loaded(val peaks: FloatArray, val closePeaks: FloatArray, val seconds: Float) : Wave
 }
+
+@Composable
+private fun RowScope.SourceButton(@StringRes label: Int, onClick: () -> Unit) =
+    FrameButton(onClick, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
+        Text(stringResource(label), maxLines = 1)
+    }
 
 /** 波形。両端の線をなぞって、使う範囲を決める。 */
 @Composable
@@ -341,7 +333,7 @@ private fun StudioDialog(studio: SampleStudio) {
                         Text(
                             studio.countdown.toString(),
                             Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-                            UserColor,
+                            Color.White,
                             fontSize = 56.sp,
                         )
                         return@Column
@@ -349,7 +341,7 @@ private fun StudioDialog(studio: SampleStudio) {
                     LinearProgressIndicator(
                         { studio.recordedSeconds / MAX_SAMPLE_SECONDS },
                         Modifier.fillMaxWidth(),
-                        UserColor,
+                        Color.White,
                         QuietLine,
                         drawStopIndicator = {},
                     )
@@ -367,7 +359,7 @@ private fun StudioDialog(studio: SampleStudio) {
             onDismissRequest = {},
             modifier = DialogFrame,
             title = { Text(stringResource(R.string.sample_working)) },
-            text = { LinearProgressIndicator(Modifier.fillMaxWidth(), UserColor, QuietLine) },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth(), Color.White, QuietLine) },
             confirmButton = {},
         )
         is Stage.Choosing -> Chooser(studio, stage)

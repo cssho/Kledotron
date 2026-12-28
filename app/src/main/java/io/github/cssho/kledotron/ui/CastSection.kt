@@ -54,7 +54,7 @@ fun CastSection() {
                 Alignment.CenterVertically,
             ) {
                 Text(device.name, Modifier.weight(1f), Color.White)
-                Switch(device.isOn, onCheckedChange = null)
+                SwitchMark(device.isOn)
             }
             if (device.isOn && caster.isOn) Volume(caster)
         }

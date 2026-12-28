@@ -130,14 +130,14 @@ class Drawer(private val scope: CoroutineScope) {
         sheet = next
         scope.launch {
             if (isOpening) height.snapTo(closed)
-            height.animateTo(opened, tween(250))
+            height.animateTo(opened, tween(MOVE_MILLIS))
         }
     }
 
     /** 受け口を元の高さに戻してから、元の操作に替える。 */
     fun close() {
         scope.launch {
-            height.animateTo(closed, tween(180))
+            height.animateTo(closed, tween(QUICK_MILLIS))
             sheet = null
         }
     }
@@ -159,7 +159,7 @@ class Drawer(private val scope: CoroutineScope) {
 
     private fun settle(to: Float) {
         opened = to
-        scope.launch { height.animateTo(to, tween(250)) }
+        scope.launch { height.animateTo(to, tween(MOVE_MILLIS)) }
     }
 }
 
@@ -295,7 +295,7 @@ fun PartSheet(drawer: Drawer, section: Section, holder: PatchHolder, tools: Edit
 
 @Composable
 fun RowScope.DrawerTitle(@StringRes title: Int) =
-    Text(stringResource(title), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(title), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
 
 @Composable
 private fun RowScope.PartHeader(drawer: Drawer, section: Section, part: TimbrePart, holder: PatchHolder) {

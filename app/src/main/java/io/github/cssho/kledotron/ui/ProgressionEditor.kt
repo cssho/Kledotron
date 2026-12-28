@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -21,10 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
@@ -105,19 +101,7 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
                 Modifier.weight(1f),
             )
         }
-        Row(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .toggleable(settings.showsOutsideChords, role = Role.Switch, onValueChange = settings::showOutsideChords),
-                Arrangement.spacedBy(12.dp),
-                Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.chord_outside), Modifier.weight(1f), Color.White)
-                Switch(settings.showsOutsideChords, onCheckedChange = null)
-            }
-        }
+        SwitchRow(stringResource(R.string.chord_outside), settings.showsOutsideChords, settings::showOutsideChords)
         // 選択肢が増えてもスイッチが動かないように、スイッチより下に置く。
         DegreeChoices(theory, chord, edit)
         KindChoices(theory, chord, settings.showsOutsideChords, edit)

@@ -57,7 +57,6 @@ import kotlinx.coroutines.delay
 
 /** 触った後、操作を見せておく時間。 */
 private const val SHOWN_MILLIS = 5_000L
-private const val VEIL_MILLIS = 400
 
 /** BGM を流している間の画面。ふだんは絵だけで、触ると操作が出る。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -85,10 +84,10 @@ fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: Sou
     var isFirst by remember { mutableStateOf(true) }
     LaunchedEffect(bgm.picture) {
         // 絵が急に跳ばないように、暗くしてから入れ替える。
-        if (!isFirst) veil.animateTo(1f, tween(VEIL_MILLIS))
+        if (!isFirst) veil.animateTo(1f, tween(SLOW_MILLIS))
         isFirst = false
         renderer.picture = bgm.picture
-        veil.animateTo(0f, tween(VEIL_MILLIS * 2))
+        veil.animateTo(0f, tween(SLOW_MILLIS))
     }
     DisposableEffect(renderer) { onDispose { renderer.picture = usualPicture } }
     BackHandler(onBack = playback::endBgm)

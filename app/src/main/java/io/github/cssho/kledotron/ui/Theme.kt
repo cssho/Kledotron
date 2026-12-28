@@ -5,10 +5,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import io.github.cssho.kledotron.source.Origin
 
@@ -38,7 +40,8 @@ val ItemShape = RoundedCornerShape(10.dp)
 val Panel = Color(0xFF141414)
 
 private val Colors = darkColorScheme(
-    primary = UserColor,
+    // 部品の初期の色。オレンジは音を動かす値だけなので、そこで決めて使う。
+    primary = MainFill,
     onPrimary = Color.Black,
     background = Color.Black,
     surface = Color.Black,
@@ -50,9 +53,36 @@ private val Colors = darkColorScheme(
     outlineVariant = QuietLine,
 )
 
+/** 値が変わっても文字が揺れないように、数字の幅をそろえる。 */
+private val Letters = Typography().run {
+    fun TextStyle.even() = copy(fontFeatureSettings = "tnum")
+    copy(
+        displayLarge = displayLarge.even(),
+        displayMedium = displayMedium.even(),
+        displaySmall = displaySmall.even(),
+        headlineLarge = headlineLarge.even(),
+        headlineMedium = headlineMedium.even(),
+        headlineSmall = headlineSmall.even(),
+        titleLarge = titleLarge.even(),
+        titleMedium = titleMedium.even(),
+        titleSmall = titleSmall.even(),
+        bodyLarge = bodyLarge.even(),
+        bodyMedium = bodyMedium.even(),
+        bodySmall = bodySmall.even(),
+        labelLarge = labelLarge.even(),
+        labelMedium = labelMedium.even(),
+        labelSmall = labelSmall.even(),
+    )
+}
+
+/** 動きの長さ(ミリ秒)。押した返事、引き出しなどの移動、映像と操作の出入りの順。 */
+const val QUICK_MILLIS = 150
+const val MOVE_MILLIS = 250
+const val SLOW_MILLIS = 600
+
 @Composable
 fun KledotronTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = Colors, shapes = Shapes(extraLarge = RoundedCornerShape(20.dp)), content = content)
+    MaterialTheme(colorScheme = Colors, typography = Letters, shapes = Shapes(extraLarge = RoundedCornerShape(20.dp)), content = content)
 
 /** ダイアログの枠。黒地の画面と見分けられるように、細い線で囲む。 */
 val DialogFrame: Modifier

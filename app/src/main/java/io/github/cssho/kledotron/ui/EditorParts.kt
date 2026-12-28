@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,12 +52,13 @@ import kotlinx.coroutines.delay
 private const val HOLD_MILLIS = 400L
 private const val REPEAT_MILLIS = 80L
 
-private val LeastHeight = 44.dp
+/** 指で押しやすい、いちばん低い高さ。 */
+val LeastHeight = 48.dp
 
 @Composable
 fun EditorSection(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-        Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text(title, Modifier.semantics { heading() }, Color.White, style = MaterialTheme.typography.titleSmall)
         content()
     }
 }
@@ -112,16 +115,18 @@ fun ChoiceCell(
 /** 画面の中の切り替え。その下の選択肢と見分けられるように、ひと続きの面にする。 */
 @Composable
 fun <T> Segments(items: List<T>, selected: T, nameOf: @Composable (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
-    Row(modifier.fillMaxWidth().clip(ItemShape).background(Color.Black).padding(4.dp).selectableGroup()) {
+    Row(modifier.fillMaxWidth().clip(ItemShape).background(Color.Black).selectableGroup()) {
         for (item in items) {
             val isSelected = item == selected
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = LeastHeight)
+                    .selectable(isSelected, role = Role.Tab) { onSelect(item) }
+                    .padding(4.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (isSelected) SelectedFill else Color.Transparent)
-                    .selectable(isSelected, role = Role.Tab) { onSelect(item) },
+                    .heightIn(min = LeastHeight - 8.dp),
                 Alignment.Center,
             ) {
                 Text(
@@ -156,11 +161,14 @@ fun <T> Picker(
         DropdownMenu(isOpen, onDismissRequest = { isOpen = false }) {
             for (option in options) {
                 DropdownMenuItem(
-                    text = { Text(nameOf(option), color = if (option == selected) UserColor else Color.White) },
+                    text = { Text(nameOf(option), color = Color.White) },
                     onClick = {
                         isOpen = false
                         onSelect(option)
                     },
+                    modifier = Modifier
+                        .background(if (option == selected) SelectedFill else Color.Transparent)
+                        .semantics { this.selected = option == selected },
                 )
             }
         }

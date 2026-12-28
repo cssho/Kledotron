@@ -5,18 +5,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -28,7 +23,6 @@ import io.github.cssho.kledotron.show.Picture
 import io.github.cssho.kledotron.show.rememberLoops
 import io.github.cssho.kledotron.ui.FrameButton
 import io.github.cssho.kledotron.ui.MainButton
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** 絵の見せ方。録画と設定の両方から選べる。 */
@@ -56,17 +50,7 @@ fun RecordEditor(
     val loops = rememberLoops(holder)
     val loop = loops.firstOrNull { it.rounds == rounds } ?: loops.first()
     PictureChoice(options)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .toggleable(options.hasCaption, role = Role.Switch, onValueChange = options.onCaption),
-        Arrangement.spacedBy(12.dp),
-        Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.show_caption), Modifier.weight(1f), color = Color.White)
-        Switch(options.hasCaption, onCheckedChange = null)
-    }
+    SwitchRow(stringResource(R.string.show_caption), options.hasCaption, options.onCaption)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (item in loops) {
             val isChosen = item == loop

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -72,4 +74,18 @@ fun TextAction(
     ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = DisabledText),
     contentPadding = contentPadding,
     content = content,
+)
+
+/** 入か切の印。押すのは行の全体なので、ここでは受け取らない。 */
+@Composable
+fun SwitchMark(isOn: Boolean) = Switch(
+    isOn,
+    onCheckedChange = null,
+    colors = SwitchDefaults.colors(
+        checkedThumbColor = Color.Black,
+        checkedTrackColor = MainFill,
+        uncheckedThumbColor = MarkLine,
+        uncheckedTrackColor = Color.Transparent,
+        uncheckedBorderColor = MarkLine,
+    ),
 )

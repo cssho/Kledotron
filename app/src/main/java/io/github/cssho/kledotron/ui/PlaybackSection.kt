@@ -39,5 +39,5 @@ fun SwitchRow(text: String, isOn: Boolean, onChange: (Boolean) -> Unit, hint: St
         Text(text, color = Color.White)
         if (hint != null) Hint(hint)
     }
-    Switch(isOn, onCheckedChange = null)
+    SwitchMark(isOn)
 }

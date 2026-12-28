@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -49,8 +48,8 @@ import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.patch.PatchEntry
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.label
-import io.github.cssho.kledotron.patch.songName
 import io.github.cssho.kledotron.patch.shownName
+import io.github.cssho.kledotron.patch.songName
 import io.github.cssho.kledotron.show.showColors
 import io.github.cssho.kledotron.ui.DialogFrame
 import io.github.cssho.kledotron.ui.TextAction
@@ -115,7 +114,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
                     // 次の曲名は、払った向きの反対側から入ってくる。
                     slide.snapTo(direction * SwipeLength.toPx())
                 }
-                slide.animateTo(0f, tween(200))
+                slide.animateTo(0f, tween(MOVE_MILLIS))
             }
         }
         detectHorizontalDragGestures(
@@ -160,7 +159,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
                 if (holder.isModified) {
                     Text(
                         stringResource(R.string.patch_modified),
-                        color = UserColor,
+                        color = QuietText,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                     )
@@ -295,7 +294,7 @@ private fun PatchName(entry: PatchEntry, currentId: String?, modifier: Modifier,
     val isCurrent = entry.id == currentId
     Row(
         modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(ItemShape)
             .background(if (isCurrent) SelectedFill else Color.Transparent)
             .selectable(isCurrent, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 48.dp)
@@ -314,7 +313,7 @@ private fun PatchName(entry: PatchEntry, currentId: String?, modifier: Modifier,
             Text(
                 entry.tempo.roundToInt().toString(),
                 color = QuietText,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
     }

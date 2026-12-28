@@ -94,7 +94,7 @@ private fun TrackOverview(
             .clip(ItemShape)
             .border(1.dp, if (isSelected) UserColor else Color.Transparent, ItemShape)
             .selectable(isSelected, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 44.dp)
+            .heightIn(min = LeastHeight)
             .padding(horizontal = 12.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
@@ -254,7 +254,7 @@ private fun StepCell(
     val isSounding by remember(index) { derivedStateOf { isCurrent() } }
     Box(
         modifier
-            .height(44.dp)
+            .height(LeastHeight)
             .clip(ItemShape)
             .background(if (step == REST) Color.Transparent else stepColor(step).let { it.copy(alpha = it.alpha * CELL_FILL) })
             // 休みの所でも数えやすいように、4 つごとの頭は枠を少し明るくする。

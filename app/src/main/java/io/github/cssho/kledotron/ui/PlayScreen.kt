@@ -100,8 +100,6 @@ private const val PORT_STEPS = 50
 /** 何も届いていない受け口の、枠の明るさ。 */
 private const val QUIET_PORT = 0.22f
 
-private const val FADE_MILLIS = 600
-
 /** 横長の画面で、右側の操作に使う幅の割合。 */
 const val WIDE_CONTROLS = 0.36f
 /** 横長の画面での、画面の高さに対する絵の幅の割合。 */
@@ -181,9 +179,9 @@ fun BoxWithConstraintsScope.Backdrop(
     controlsTop: Dp,
     showsPosition: Boolean,
 ) {
-    val motion = tween<Float>(FADE_MILLIS)
+    val motion = tween<Float>(SLOW_MILLIS)
     val rested by animateFloatAsState(if (isResting) 1f else 0f, motion, label = "rest")
-    val top by animateDpAsState(if (controlsTop > 0.dp) controlsTop else maxHeight * 0.6f, tween(250), label = "top")
+    val top by animateDpAsState(if (controlsTop > 0.dp) controlsTop else maxHeight * 0.6f, tween(MOVE_MILLIS), label = "top")
     val area = maxWidth * (1f - WIDE_CONTROLS)
     val width = if (isWide) minOf(area, maxHeight * WIDE_PICTURE) else maxWidth
     val height = width * ShowSize.height / ShowSize.width
@@ -253,8 +251,8 @@ private fun TouchPosition(sources: SourceRegistry, modifier: Modifier) = GlowCan
 @Composable
 fun Resting(isShown: Boolean, content: @Composable () -> Unit) = AnimatedVisibility(
     isShown,
-    enter = fadeIn(tween(150)),
-    exit = fadeOut(tween(FADE_MILLIS)),
+    enter = fadeIn(tween(QUICK_MILLIS)),
+    exit = fadeOut(tween(SLOW_MILLIS)),
 ) { content() }
 
 /**

@@ -189,9 +189,9 @@
     <string name="midi_app_connected">Another app is receiving these notes.</string>
 
     <string name="patch_modified">Edited</string>
-    <string name="patch_choose">Choose a patch</string>
-    <string name="patch_presets">Presets</string>
-    <string name="patch_own">My patches</string>
+    <string name="patch_choose">Choose a song</string>
+    <string name="patch_presets">Built-in songs</string>
+    <string name="patch_own">My songs</string>
     <string name="patch_save_as">Save as</string>
     <string name="patch_overwrite">Save</string>
     <string name="patch_name">Name</string>
@@ -202,7 +202,7 @@
     <string name="patch_unsaved">Unless you save, your changes to “%1$s” will be lost</string>
     <string name="patch_save">Save</string>
     <string name="patch_discard">Discard</string>
-    <string name="patch_error">Could not save or load the patch.</string>
+    <string name="patch_error">Could not save or load the song.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
 
@@ -324,7 +324,7 @@
     <string name="sample_pitch">Pitch (semitones)</string>
     <string name="sample_start">Start</string>
     <string name="sample_end">End</string>
-    <string name="sample_wave">Using %1$s s. Drag the lines at both ends to change it.</string>
+    <string name="sample_wave">Using %1$s s</string>
     <string name="sample_missing">This sound is missing. Record it again or choose another.</string>
     <string name="sample_preparing">Get ready</string>
     <string name="sample_recording">Recording</string>
@@ -369,16 +369,16 @@
     <string name="settings_rest_never">Off</string>
     <string name="settings_picture">Visuals</string>
     <string name="settings_controls">Controls</string>
-    <string name="patch_next">Next patch</string>
-    <string name="patch_previous">Previous patch</string>
+    <string name="patch_next">Next song</string>
+    <string name="patch_previous">Previous song</string>
     <string name="guide_trace">Drag on the visuals</string>
     <string name="guide_trace_text">The sound changes with the position of your finger.</string>
     <string name="guide_part">Tap a part</string>
     <string name="guide_part_text">You can change its sound and rhythm.</string>
     <string name="guide_wire">Draw a line to connect</string>
     <string name="guide_wire_text">Drag from a sensor to a part to connect them. The sound then moves when you tilt the device or the light changes.</string>
-    <string name="guide_song">Change the patch</string>
-    <string name="guide_song_text">Swipe the name sideways for the next patch. Tap it to open the list.</string>
+    <string name="guide_song">Change the song</string>
+    <string name="guide_song_text">Swipe the name sideways for the next song. Tap it to open the list.</string>
     <string name="guide_next">Next</string>
     <string name="guide_skip">Skip</string>
     <string name="guide_done">Start</string>
