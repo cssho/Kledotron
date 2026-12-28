@@ -365,8 +365,8 @@
     <string name="record_busy">You can record video after the audio recording ends.</string>
     <string name="settings_language">Language</string>
     <string name="language_system">System default</string>
-    <string name="settings_rest">Hide controls after</string>
-    <string name="settings_rest_never">Never</string>
+    <string name="settings_rest">Auto-hide controls</string>
+    <string name="settings_rest_never">Off</string>
     <string name="settings_picture">Visuals</string>
     <string name="settings_controls">Controls</string>
     <string name="patch_next">Next patch</string>

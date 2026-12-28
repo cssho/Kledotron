@@ -6,12 +6,12 @@
     <string name="audio_error">音声を出力できません。もう一度再生してください。</string>
 
     <string name="bpm">%1$d BPM</string>
-    <string name="source_add">センサーを足す</string>
+    <string name="source_add">センサーを追加</string>
     <string name="source_hide">隠す</string>
-    <string name="source_unplug_hide">外して隠す</string>
+    <string name="source_unplug_hide">接続を外して隠す</string>
     <string name="move_earlier">前へ移す</string>
     <string name="move_later">後ろへ移す</string>
-    <string name="source_order_reset">元の並びに戻す</string>
+    <string name="source_order_reset">並び順をリセット</string>
     <string name="source_page">%2$d ページ中 %1$d ページ</string>
     <string name="tab_settings">設定</string>
 
@@ -101,7 +101,7 @@
     <string name="timbre_reverb_level">残響の量</string>
     <string name="timbre_reverb_seconds">残響の長さ</string>
     <string name="timbre_vocoder">ボコーダー(声を歌わせる)</string>
-    <string name="vocoder_enable">マイクを有効にする</string>
+    <string name="vocoder_enable">マイクを有効化</string>
     <string name="vocoder_note">マイクに向かって話すと、声が曲のコードで歌います。録音と録画にも、その声が入ります。</string>
     <string name="vocoder_explain_title">声を歌わせる</string>
     <string name="vocoder_explain">マイクの声が、曲のコードで歌います。Android では、マイクの許可が必要です。\n\n画面を離れて演奏を続けている間も、聞き続けます。やめる時は、ボコーダーを 0 にしてください。</string>
@@ -168,7 +168,7 @@
     <string name="playback_away">バックグラウンド再生</string>
     <string name="playback_away_hint">通知から止められます</string>
     <string name="cast_title">Cast</string>
-    <string name="cast_look">機器を探す</string>
+    <string name="cast_look">機器を検索</string>
     <string name="cast_look_hint">同じ WiFi の Cast 機器を探します。使うと、Google の Cast ライブラリが利用状況を Google へ送ります。</string>
     <string name="cast_explain_title">同じ WiFi の機器で聴く</string>
     <string name="cast_explain">Cast 機器を探して、演奏の音を送ります。Android は、同じネットワークの機器と通信するために「付近のデバイス」の許可を求めます。\n\n音は、この端末から機器へ直接送ります。インターネットには出しません。</string>
@@ -194,15 +194,15 @@
     <string name="patch_save_as">名前を付けて保存</string>
     <string name="patch_overwrite">上書き保存</string>
     <string name="patch_name">名前</string>
-    <string name="patch_rename">名前を変える</string>
+    <string name="patch_rename">名前を変更</string>
     <string name="patch_delete">削除</string>
     <string name="patch_delete_confirm">「%1$s」を削除しますか？元に戻せません。</string>
     <string name="patch_unsaved_title">変更を保存しますか？</string>
     <string name="patch_unsaved">保存しないと「%1$s」の変更は失われます</string>
-    <string name="patch_save">保存する</string>
-    <string name="patch_discard">捨てる</string>
+    <string name="patch_save">保存</string>
+    <string name="patch_discard">破棄</string>
     <string name="patch_error">保存や読み込みができませんでした。</string>
-    <string name="cancel">やめる</string>
+    <string name="cancel">キャンセル</string>
     <string name="close">閉じる</string>
 
     <string name="source_macro_1">マクロ 1</string>
@@ -228,7 +228,7 @@
     <string name="source_load">負荷(合成)</string>
     <string name="source_waiting">取得待ち</string>
     <string name="source_unavailable">利用不可</string>
-    <string name="source_enable">有効にする</string>
+    <string name="source_enable">有効化</string>
 
     <string name="source_mic_level">まわりの音</string>
     <string name="source_mic_tone">音の明るさ</string>
@@ -271,12 +271,12 @@
     <string name="hint_wait">自動で少しずつ変わる</string>
     <string name="record_length">%1$d 秒(%2$d 周)</string>
     <string name="sound_record">録音</string>
-    <string name="sound_stop">録音を止める</string>
+    <string name="sound_stop">録音停止</string>
     <string name="sound_length">%1$d:%2$02d</string>
     <string name="record_waiting_seconds">曲の頭まで %1$d 秒</string>
     <string name="record_waiting">まもなく始まります</string>
-    <string name="record_cancel">やめる</string>
-    <string name="record_stop">止める %1$d:%2$02d</string>
+    <string name="record_cancel">キャンセル</string>
+    <string name="record_stop">停止 %1$d:%2$02d</string>
     <string name="record_saving">保存しています</string>
     <string name="record_too_short">1 秒より短いので、残しませんでした</string>
     <string name="record_failed">保存できませんでした。端末の空き容量を確かめてください</string>
@@ -287,7 +287,7 @@
     <string name="review_pause">一時停止</string>
     <string name="review_delete">削除</string>
     <string name="review_delete_question">端末から消しますか?</string>
-    <string name="review_keep">残す</string>
+    <string name="review_keep">キャンセル</string>
     <string name="review_share">共有</string>
     <string name="section_bass">ベース</string>
     <string name="destination_wobble">うねり</string>
@@ -308,8 +308,8 @@
     <string name="sample_2">サンプル 2</string>
     <string name="sample_empty">なし</string>
     <string name="sample_hint">マイクで録った音や、音声ファイルを、曲のリズムに合わせて鳴らせます。手拍子や声、物を叩く音などを、最大 8 秒まで入れられます。</string>
-    <string name="sample_record">録る</string>
-    <string name="sample_pick">ファイルから選ぶ</string>
+    <string name="sample_record">録音</string>
+    <string name="sample_pick">ファイルを選択</string>
     <string name="sample_remove">外す</string>
     <string name="sample_hit">打つ</string>
     <string name="sample_sing">歌う</string>
@@ -327,11 +327,11 @@
     <string name="sample_preparing">まもなく録ります</string>
     <string name="sample_recording">録っています</string>
     <string name="sample_recorded_time">%1$s 秒(最大 %2$d 秒)</string>
-    <string name="sample_finish">録り終える</string>
+    <string name="sample_finish">録音停止</string>
     <string name="sample_working">音を準備しています</string>
     <string name="sample_choose_title">使う %1$d 秒を選ぶ</string>
     <string name="sample_choose_from">%1$s 秒から(全体 %2$s 秒)</string>
-    <string name="sample_listen">試しに聴く</string>
+    <string name="sample_listen">試聴</string>
     <string name="sample_use">使う</string>
     <string name="sample_recorded">録音</string>
     <string name="sample_file">ファイル</string>
@@ -359,12 +359,12 @@
     <string name="timbre_cowbell_tone">カウベルの高さ</string>
     <string name="show_caption">曲名表示</string>
     <string name="show_only">プレビュー</string>
-    <string name="record_start">録画を始める</string>
+    <string name="record_start">録画開始</string>
     <string name="record_busy">録音が終わると、録画できます。</string>
     <string name="settings_language">言語(Language)</string>
-    <string name="language_system">端末に合わせる</string>
-    <string name="settings_rest">操作を隠すまで</string>
-    <string name="settings_rest_never">隠さない</string>
+    <string name="language_system">端末の設定</string>
+    <string name="settings_rest">操作の自動非表示</string>
+    <string name="settings_rest_never">オフ</string>
     <string name="settings_picture">映像</string>
     <string name="settings_controls">操作</string>
     <string name="patch_next">次の曲</string>
@@ -380,19 +380,19 @@
     <string name="guide_next">次へ</string>
     <string name="guide_skip">とばす</string>
     <string name="guide_done">始める</string>
-    <string name="guide_again">使い方をもう一度見る</string>
+    <string name="guide_again">使い方</string>
     <string name="bgm_title">BGM</string>
-    <string name="bgm_every">曲を替える間隔</string>
-    <string name="bgm_never">替えない</string>
+    <string name="bgm_every">切り替え間隔</string>
+    <string name="bgm_never">切り替えなし</string>
     <string name="bgm_minutes">%1$d 分</string>
     <string name="bgm_shuffle">シャッフル</string>
     <string name="bgm_in_order">並び順</string>
     <string name="bgm_per_song">曲ごとの設定</string>
     <string name="bgm_songs">流す曲</string>
-    <string name="bgm_all">すべて選ぶ</string>
-    <string name="bgm_start">BGM を始める</string>
+    <string name="bgm_all">すべて選択</string>
+    <string name="bgm_start">BGM 開始</string>
     <string name="bgm_next">次の曲</string>
-    <string name="bgm_end">BGM を終える</string>
+    <string name="bgm_end">BGM 終了</string>
     <string name="bgm_remaining">次の曲まで %1$s</string>
     <string name="bgm_changing">曲の終わりを待っています</string>
     <string name="bgm_busy">録音が終わると、始められます。</string>
@@ -401,6 +401,6 @@
     <string name="bgm_join_fade">フェード</string>
     <string name="bgm_join_filter">フィルター</string>
     <string name="bgm_join_echo">エコー</string>
-    <string name="settings_return_touch">指を離したらタッチを中央に戻す</string>
-    <string name="bgm_picture_with_song">曲と一緒に替える</string>
+    <string name="settings_return_touch">指を離すと中央に戻る</string>
+    <string name="bgm_picture_with_song">曲ごとに切り替え</string>
 </resources>
