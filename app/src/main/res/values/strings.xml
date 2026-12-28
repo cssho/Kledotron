@@ -52,7 +52,7 @@
     <string name="timbre_space">Space</string>
     <string name="timbre_solo">Solo</string>
     <string name="timbre_solo_off">Off</string>
-    <string name="sample_add">Add a sample</string>
+    <string name="sample_add">Play your own sounds</string>
     <string name="timbre_solo_on">Soloed</string>
     <string name="timbre_original">%1$s (was %2$s)</string>
     <string name="timbre_level">Volume</string>
