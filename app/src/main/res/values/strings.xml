@@ -271,6 +271,7 @@
     <string name="hint_traffic">Moves when other apps use the network</string>
     <string name="hint_wait">Changes slowly by itself</string>
     <string name="record_length">%1$d s (%2$d×)</string>
+    <string name="rec" translatable="false">REC</string>
     <string name="sound_record">Record</string>
     <string name="sound_stop">Stop recording</string>
     <string name="sound_length">%1$d:%2$02d</string>

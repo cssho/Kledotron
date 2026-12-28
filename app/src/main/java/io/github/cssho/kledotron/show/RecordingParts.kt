@@ -43,10 +43,14 @@ fun SoundButton(sound: SoundRecording, isPlaying: Boolean) {
             Text(stringResource(R.string.sound_length, seconds / 60, seconds % 60), maxLines = 1)
         }
     } else {
-        FrameButton(sound::start, enabled = isPlaying && sound.state != Recording.Saving) {
-            // 丸だけでは、何のボタンか伝わりにくい。
-            Symbol(Symbols.Microphone, R.string.sound_record)
-            Symbol(Symbols.Record, label = null, Modifier.padding(start = 4.dp), size = 18.dp)
+        val record = stringResource(R.string.sound_record)
+        FrameButton(
+            sound::start,
+            Modifier.semantics { contentDescription = record },
+            enabled = isPlaying && sound.state != Recording.Saving,
+        ) {
+            Symbol(Symbols.Record, label = null, Modifier.padding(end = 4.dp), size = 18.dp)
+            Text(stringResource(R.string.rec), maxLines = 1)
         }
     }
 }
