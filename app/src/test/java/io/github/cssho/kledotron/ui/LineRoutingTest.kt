@@ -101,6 +101,20 @@ class LineRoutingTest {
     }
 
     @Test
+    fun connectedSourcesStandAboveTheirPorts() {
+        val items = listOf("x", "y", "a", "b", "c")
+        // 真ん中の受け口を取り合う 2 つは、隣り合う。
+        val middle = placeAbovePorts(items, mapOf("x" to 0.5f, "y" to 0.5f), 5)
+        assertEquals(items.toSet(), middle.toSet())
+        assertTrue("x" == middle[2] || "y" == middle[2])
+        assertEquals(1, middle.indexOf("y") - middle.indexOf("x"))
+        // 左右の順は、つなぎ先の順。
+        assertEquals(listOf("y", "a", "b", "c", "x"), placeAbovePorts(items, mapOf("x" to 0.9f, "y" to 0.1f), 5))
+        assertEquals(listOf("a", null, "x"), placeAbovePorts(listOf("x", "a"), mapOf("x" to 1f), 3))
+        assertEquals(items, placeAbovePorts(items, emptyMap(), 5))
+    }
+
+    @Test
     fun cornersAreCutWithoutMovingTheEnds() {
         val points = cutCorners(listOf(Offset(0f, 0f), Offset(100f, 0f), Offset(100f, 4f)), 5f)
         assertEquals(listOf(Offset(0f, 0f), Offset(98f, 0f), Offset(100f, 2f), Offset(100f, 4f)), points)

@@ -317,14 +317,14 @@ fun PlayControls(
         // 文字が読めるように、ラインは一番下に敷く。
         PlayLines(routes.value, anchors, sources, holder, wiring, isPlaying, frame, animationFrame, Modifier.matchParentSize())
         Column {
-            if (raised.isNotEmpty()) {
+            if (raised.sources.isNotEmpty()) {
                 RaisedMeters(raised, wiring, frame, anchors, onEnable)
                 Spacer(Modifier.height(BusHeight))
             }
             Ports(sources, holder, wiring, drawer, isPlaying, frame, anchors)
             Column(Modifier.onSizeChanged { drawer.fitTo(with(density) { it.height.toDp() }, available) }) {
                 Spacer(Modifier.height(BusHeight))
-                Meters(sources, holder, wiring, frame, anchors, onEnable, raised, showsAll) {
+                Meters(sources, holder, wiring, frame, anchors, onEnable, raised.sources, showsAll) {
                     wiring.close()
                     showsAll = !showsAll
                 }
@@ -475,16 +475,29 @@ private fun Ports(
     }
 }
 
-/** 広げている間に、受け口の上へ並べるソース。近い段から順に入れる。 */
+/**
+ * 広げている間に、受け口の上へ並べるソース。
+ *
+ * @param sources 受け口に近い段から順に入れる。
+ * @param aims つながっているものの、つなぎ先の横の位置(0〜1)。
+ */
+private class Raised(val sources: List<Source>, val aims: Map<Source, Float>)
+
 @Composable
-private fun rememberRaised(isOpen: Boolean, sources: SourceRegistry, holder: PatchHolder): List<Source> {
+private fun rememberRaised(isOpen: Boolean, sources: SourceRegistry, holder: PatchHolder): Raised {
     val shown = sources.shown
     // つなぎ替えるたびに並びが動くと、線がどこから出たか分からなくなるので、広げた時の並びを保つ。
     return remember(isOpen, holder.currentId, shown) {
-        if (!isOpen) return@remember emptyList()
+        if (!isOpen) return@remember Raised(emptyList(), emptyMap())
         val placeOf = placesOf(holder)
+        val ports = Section.entries.filter { it in holder.sections }
+        val aims = shown.filter { sources.isTouch(it) && it.id in placeOf }.associateWith { source ->
+            val sections = holder.connections.keys.filter { it.sourceId == source.id }.map { it.destination.section }
+            ((sections.map(ports::indexOf).average() + 0.5) / ports.size).toFloat()
+        }
         // 線があるものを、受け口のすぐ上に置く。
-        shown.filter { sources.isTouch(it) || it.id !in placeOf }.sortedBy { placeOf[it.id] ?: if (sources.isTouch(it)) 100.0 else 200.0 }
+        val listed = shown.filter { sources.isTouch(it) || it.id !in placeOf }.sortedBy { placeOf[it.id] ?: if (sources.isTouch(it)) 100.0 else 200.0 }
+        Raised(listed, aims)
     }
 }
 
@@ -496,17 +509,22 @@ private fun SourceRegistry.isTouch(source: Source) = source == touchX || source 
 
 /** 普段は隠しているソース。受け口の上に置き、下のソースと線が交わらないようにする。 */
 @Composable
-private fun RaisedMeters(raised: List<Source>, wiring: Wiring, frame: LongState, anchors: Anchors, onEnable: (Source) -> Unit) =
+private fun RaisedMeters(raised: Raised, wiring: Wiring, frame: LongState, anchors: Anchors, onEnable: (Source) -> Unit) =
     BoxWithConstraints(Modifier.fillMaxWidth().anchor(anchors, Part.RaisedArea)) {
         val columns = (maxWidth / narrowestCell()).toInt().coerceIn(2, 5)
         val diameter = dialFor(maxWidth)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (row in raised.chunked(columns).asReversed()) {
+            for (row in raised.sources.chunked(columns).asReversed()) {
                 Row(Modifier.fillMaxWidth()) {
-                    for (source in row) key(source.id) {
-                        Meter(source, diameter, wiring, frame, anchors, onEnable, isRaised = true, Modifier.weight(1f))
+                    for (source in placeAbovePorts(row, raised.aims, columns)) {
+                        if (source == null) {
+                            Spacer(Modifier.weight(1f))
+                        } else {
+                            key(source.id) {
+                                Meter(source, diameter, wiring, frame, anchors, onEnable, isRaised = true, Modifier.weight(1f))
+                            }
+                        }
                     }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

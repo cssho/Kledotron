@@ -88,6 +88,25 @@ fun routeDownToPorts(
 }
 
 /**
+ * 1 段に並べる順。つなぎ先があるものを、その真上に近い列に置き、残りの列をほかのもので埋める。
+ *
+ * @param aims つなぎ先の横の位置(0〜1)。[items] にあるものだけを見る。
+ * @return 左の列から順に並べたもの。空く列は null。
+ */
+fun <T> placeAbovePorts(items: List<T>, aims: Map<T, Float>, columns: Int): List<T?> {
+    val aimed = items.filter { it in aims }.sortedBy { aims.getValue(it) }
+    val free = (0 until columns).toMutableList()
+    val taken = aimed.map { item ->
+        val aim = aims.getValue(item) * columns - 0.5f
+        free.minBy { abs(it - aim) }.also(free::remove)
+    }
+    // 近い列を取り合っても、左右の順は、つなぎ先の順のままにする。
+    val placed = taken.sorted().zip(aimed).toMap()
+    val rest = items.filter { it !in aims }.iterator()
+    return List(columns) { placed[it] ?: if (rest.hasNext()) rest.next() else null }
+}
+
+/**
  * 格子に並べたソースの下から、格子を抜けるまでの道。下に別の段がある時は、列の間を通す。
  *
  * @param cells 並んでいる全部のソースの範囲。
