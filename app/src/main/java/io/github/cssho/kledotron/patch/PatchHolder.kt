@@ -170,21 +170,49 @@ class PatchHolder(
         patch = patch.copy(macros = patch.macros.mapIndexed { i, m -> if (i == index) m.copy(position = position) else m })
     }
 
+    /** BGM の間に預かっている、編集中の曲。 */
+    private class Home(val patch: Patch, val id: String?, val saved: Patch?)
+
+    private var home: Home? = null
+
+    /** ここから [endVisit] までは、ほかの曲を鳴らしても、前回の状態として残さない。途中で終わっても、編集中の曲に戻れる。 */
+    fun beginVisit() {
+        if (home != null) return
+        soloOnly(null)
+        saveLastState()
+        home = Home(patch, currentId, saved)
+    }
+
+    fun visit(id: String): Boolean = home != null && play(id)
+
+    /** 預かっていた曲に、保存していない変更も含めて戻す。 */
+    fun endVisit() {
+        val kept = home ?: return
+        home = null
+        if (patch === kept.patch) return
+        if (!output.setSound(kept.patch.sound)) return
+        currentId = kept.id
+        saved = kept.saved
+        show(kept.patch)
+    }
+
     fun saveLastState() {
+        if (home != null) return
         lastState.patch = patch.toJson()
         lastState.entryId = currentId
         lastState.isModified = isModified
     }
 
     /** 別のパッチに切り替える。今の変更は捨てる。 */
-    fun select(id: String): Boolean {
+    fun select(id: String): Boolean = play(id).also { if (it) saveLastState() }
+
+    private fun play(id: String): Boolean {
         val next = library.load(id) ?: return false
         if (!output.setSound(next.sound)) return false
         soloOnly(null)
         currentId = id
         saved = next
         show(next)
-        saveLastState()
         return true
     }
 

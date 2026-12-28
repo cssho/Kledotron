@@ -36,6 +36,10 @@ object Symbols {
     val StopRecording = symbol(circle(12f, 12f, 9f), "M8.75,8.75 h6.5 v6.5 h-6.5 Z")
     val Settings = symbol(gear() + circle(12f, 12f, 3f))
     val Video = symbol("M4.5,6.5 H13.5 A1.5,1.5 0 0 1 15,8 V16 A1.5,1.5 0 0 1 13.5,17.5 H4.5 A1.5,1.5 0 0 1 3,16 V8 A1.5,1.5 0 0 1 4.5,6.5 Z M15,11 L21,7.5 V16.5 L15,13")
+    val Next = symbol(fill = "M6,5.5 L15.5,12 L6,18.5 Z M16,5.5 h2.5 v13 h-2.5 Z")
+
+    /** 曲の一覧と音符。曲を順に流す。 */
+    val Bgm = symbol("M4,6 H14 M4,11 H12 M4,16 H9 M18,17 V6 L21.5,8" + circle(15.5f, 17f, 2.5f))
     val Left = symbol("M20,12 H4 M10,6 L4,12 L10,18")
     val Right = symbol("M4,12 H20 M14,6 L20,12 L14,18")
     val Add = symbol("M12,5 V19 M5,12 H19")

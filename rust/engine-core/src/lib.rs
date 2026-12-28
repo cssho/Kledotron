@@ -29,7 +29,7 @@ mod variation;
 mod vocoder;
 mod voice;
 
-pub use controls::{Controls, Part};
+pub use controls::{Controls, Leave, Part};
 pub use ear::VoiceRing;
 pub use engine::Engine;
 pub use harmony::MAX_PAD_VOICES;

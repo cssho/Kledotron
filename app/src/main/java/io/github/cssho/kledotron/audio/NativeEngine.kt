@@ -87,6 +87,15 @@ object NativeEngine {
     /** 端末からだけ、音を出さない。録音と Cast には、そのまま届く。 */
     external fun setMuted(isMuted: Boolean)
 
+    /** 今の曲を終わらせる。0 = 終えない、1 = ひと回りの終わりで、2 = すぐに。 */
+    external fun setLeave(leave: Int)
+
+    /** [setLeave] で頼んだ曲が、消え終わったか。 */
+    external fun hasLeft(): Boolean
+
+    /** どの曲にも使う時間変化。0 = なし、1 = 少し、2 = 大きく。負なら、曲ごとの設定に従う。 */
+    external fun setVariation(level: Int)
+
     /** [takeSamples] と同じ形で、Cast の機器へ送る音を書く。1 つのスレッドだけから呼ぶ。 */
     external fun takeCastSamples(stereo: ShortArray): Int
 

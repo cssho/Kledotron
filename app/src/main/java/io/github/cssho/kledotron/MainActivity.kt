@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
                 }
                 MainScreen(
                     playback = playback,
+                    bgm = (application as KledotronApp).bgm,
                     sources = sources,
                     patchHolder = patchHolder,
                     settings = settings,

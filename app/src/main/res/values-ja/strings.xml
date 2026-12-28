@@ -380,4 +380,19 @@
     <string name="guide_skip">とばす</string>
     <string name="guide_done">始める</string>
     <string name="guide_again">使い方をもう一度見る</string>
+    <string name="bgm_title">BGM</string>
+    <string name="bgm_every">曲を替える間隔</string>
+    <string name="bgm_never">替えない</string>
+    <string name="bgm_minutes">%1$d 分</string>
+    <string name="bgm_shuffle">シャッフル</string>
+    <string name="bgm_in_order">並び順</string>
+    <string name="bgm_per_song">曲ごとの設定</string>
+    <string name="bgm_songs">流す曲</string>
+    <string name="bgm_all">すべて選ぶ</string>
+    <string name="bgm_start">BGM を始める</string>
+    <string name="bgm_next">次の曲</string>
+    <string name="bgm_end">BGM を終える</string>
+    <string name="bgm_remaining">次の曲まで %1$s</string>
+    <string name="bgm_changing">曲の終わりを待っています</string>
+    <string name="bgm_busy">録音が終わると、始められます。</string>
 </resources>

@@ -91,6 +91,8 @@ sealed interface Sheet {
 
     data object Record : Sheet
 
+    data object Bgm : Sheet
+
     data object Settings : Sheet
 }
 

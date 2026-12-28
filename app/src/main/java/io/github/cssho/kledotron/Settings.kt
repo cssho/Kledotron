@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import io.github.cssho.kledotron.show.Picture
+import io.github.cssho.kledotron.patch.Variation
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,6 +21,13 @@ private const val HEARS_ROOM = "hears_room"
 private const val MIDI_DESTINATIONS = "midi_destinations"
 private const val UNUSED_SOURCES = "unused_sources"
 private const val ARRANGEMENTS = "arrangements"
+private const val BGM_MINUTES = "bgm_minutes"
+private const val BGM_SHUFFLES = "bgm_shuffles"
+private const val BGM_VARIATION = "bgm_variation"
+private const val BGM_SONGS = "bgm_songs"
+
+/** BGM で曲を替える間隔(分)。0 は、替えない。 */
+val BGM_MINUTE_CHOICES = listOf(5, 10, 15, 30, 60, 0)
 
 /** 触らない時に絵だけにするまでの、選べる秒数。0 は、絵だけにしない。 */
 val REST_CHOICES = listOf(5, 10, 30, 60, 0)
@@ -49,6 +57,42 @@ class Settings(private val preferences: SharedPreferences) {
     /** 初回の案内を見終えたか。 */
     var hasSeenGuide by mutableStateOf(preferences.getBoolean(HAS_SEEN_GUIDE, false))
         private set
+
+    var bgmMinutes by mutableIntStateOf(preferences.getInt(BGM_MINUTES, 10))
+        private set
+
+    var bgmShuffles by mutableStateOf(preferences.getBoolean(BGM_SHUFFLES, true))
+        private set
+
+    /** BGM の間、どの曲にも使う時間変化。null なら、曲ごとの設定に従う。 */
+    var bgmVariation by mutableStateOf(
+        preferences.getString(BGM_VARIATION, Variation.SLIGHT.id).let { id -> Variation.entries.find { it.id == id } },
+    )
+        private set
+
+    /** BGM で流す曲の ID。null なら、内蔵の全曲。 */
+    var bgmSongs: Set<String>? by mutableStateOf(preferences.getStringSet(BGM_SONGS, null)?.toSet())
+        private set
+
+    fun changeBgmEvery(minutes: Int) {
+        bgmMinutes = minutes
+        preferences.edit { putInt(BGM_MINUTES, minutes) }
+    }
+
+    fun shuffleBgm(shuffles: Boolean) {
+        bgmShuffles = shuffles
+        preferences.edit { putBoolean(BGM_SHUFFLES, shuffles) }
+    }
+
+    fun varyBgm(variation: Variation?) {
+        bgmVariation = variation
+        preferences.edit { putString(BGM_VARIATION, variation?.id.orEmpty()) }
+    }
+
+    fun chooseBgmSongs(songs: Set<String>) {
+        bgmSongs = songs
+        preferences.edit { putStringSet(BGM_SONGS, songs) }
+    }
 
     /** 音を送る MIDI 機器の名前。外した機器も覚えておき、つなぎ直した時にまた送る。 */
     var midiDestinations: Set<String> = preferences.getStringSet(MIDI_DESTINATIONS, null).orEmpty().toSet()

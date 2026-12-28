@@ -58,6 +58,7 @@ import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.shownName
+import io.github.cssho.kledotron.play.Bgm
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.sample.SampleStore
@@ -90,6 +91,7 @@ private val NarrowestMeter = 60.dp
 @Composable
 fun MainScreen(
     playback: Playback,
+    bgm: Bgm,
     sources: SourceRegistry,
     patchHolder: PatchHolder,
     settings: Settings,
@@ -136,6 +138,11 @@ fun MainScreen(
             onToggle,
             onClose = { isShowing = false },
         )
+        return
+    }
+    if (bgm.isOn) {
+        LaunchedEffect(Unit) { renderer.setCaption(null) }
+        BgmScreen(bgm, playback, renderer, sources, patchHolder)
         return
     }
     val frame = rememberMeterFrame()
@@ -232,6 +239,12 @@ fun MainScreen(
                                                 },
                                             )
                                         }
+                                        Sheet.Bgm -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.bgm_title) }) {
+                                            BgmEditor(settings, patchHolder, sound.state == Recording.Running) {
+                                                drawer.close()
+                                                playback.startBgm(it)
+                                            }
+                                        }
                                         Sheet.Settings -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.tab_settings) }) {
                                             SettingsEditor(options, sources, settings, midi, playback, frame, onLanguage, onEnable) {
                                                 drawer.close()
@@ -271,6 +284,7 @@ private fun Footer(isPlaying: Boolean, onToggle: () -> Unit, drawer: Drawer, rec
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         SymbolAction(Symbols.Settings, R.string.tab_settings, { drawer.toggle(Sheet.Settings) })
         SymbolAction(Symbols.Video, R.string.show_record, { drawer.toggle(Sheet.Record) })
+        SymbolAction(Symbols.Bgm, R.string.bgm_title, { drawer.toggle(Sheet.Bgm) })
         Spacer(Modifier.weight(1f))
         recordButton()
         MainButton(onToggle) {

@@ -7,7 +7,7 @@ mod output;
 mod player;
 
 use engine_core::{
-    Destination, Part, Patch, MAX_BLOCK, MAX_PAD_VOICES, MAX_SAMPLE_FRAMES, MAX_SOURCES,
+    Destination, Leave, Part, Patch, MAX_BLOCK, MAX_PAD_VOICES, MAX_SAMPLE_FRAMES, MAX_SOURCES,
 };
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};
 use jni::objects::{JFloatArray, JLongArray, JObject, JShortArray, JString};
@@ -223,6 +223,38 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setMute
     is_muted: jboolean,
 ) {
     output::set_muted(is_muted);
+}
+
+/// 曲を替える前に、今の曲を終わらせる。0 = 終えない、1 = ひと回りの終わりで、2 = すぐに。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setLeave<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    leave: jint,
+) {
+    output::CONTROLS.set_leave(match leave {
+        1 => Leave::AtLapEnd,
+        2 => Leave::Now,
+        _ => Leave::Stay,
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_hasLeft<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+) -> jboolean {
+    output::CONTROLS.has_left()
+}
+
+/// どの曲にも使う時間変化。0 = なし、1 = 少し、2 = 大きく。負なら、曲ごとの設定に従う。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setVariation<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    level: jint,
+) {
+    output::CONTROLS.set_variation(u32::try_from(level).ok());
 }
 
 /// Cast の機器へ送る次のひとまとまりを 16 ビットの左右交互で書き、フレーム数を返す。なければ 0。

@@ -38,6 +38,24 @@ pub struct Controls {
     /// 0 なら、くり返す録音をしていない。
     loop_length: AtomicU32,
     loop_kept: AtomicU32,
+    /// [`Leave`] の番号。
+    leave: AtomicU32,
+    /// 曲を終えて、音量が 0 になったら 1。音声側だけが書く。
+    has_left: AtomicU32,
+    /// パッチの代わりに使う時間変化の番号に 1 を足したもの。0 なら、パッチのとおり。
+    variation: AtomicU32,
+}
+
+/// 曲を替える前に、今の曲をどう終えるか。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Leave {
+    /// 終えない。小さくしていたら、元の音量へ戻す。
+    Stay = 0,
+    /// ひと回りが終わるのを待って、ゆっくり消す。
+    AtLapEnd,
+    /// すぐに、短く消す。
+    Now,
 }
 
 /// くり返し再生するための録音。頭のステップは、曲の頭から数える。
@@ -61,7 +79,43 @@ impl Controls {
             loop_start: AtomicU32::new(0),
             loop_length: AtomicU32::new(0),
             loop_kept: AtomicU32::new(0),
+            leave: AtomicU32::new(0),
+            has_left: AtomicU32::new(0),
+            variation: AtomicU32::new(0),
         }
+    }
+
+    /// 今の曲を終わらせる。消えたら [`Self::has_left`] が真になる。
+    ///
+    /// 次のパッチを渡してから `Stay` にすると、その曲が小さい音から始まる。
+    pub fn set_leave(&self, leave: Leave) {
+        self.leave.store(leave as u32, Ordering::Release);
+    }
+
+    pub fn has_left(&self) -> bool {
+        self.has_left.load(Ordering::Relaxed) != 0
+    }
+
+    pub(crate) fn leave(&self) -> Leave {
+        match self.leave.load(Ordering::Acquire) {
+            1 => Leave::AtLapEnd,
+            2 => Leave::Now,
+            _ => Leave::Stay,
+        }
+    }
+
+    pub(crate) fn report_left(&self, has_left: bool) {
+        self.has_left.store(has_left.into(), Ordering::Relaxed);
+    }
+
+    /// どの曲も、パッチの値の代わりに `level`(0 = なし、1 = 少し、2 = 大きく)で変化させる。`None` ならパッチに従う。
+    pub fn set_variation(&self, level: Option<u32>) {
+        self.variation
+            .store(level.map_or(0, |l| l.min(2) + 1), Ordering::Relaxed);
+    }
+
+    pub(crate) fn variation(&self) -> Option<u32> {
+        self.variation.load(Ordering::Relaxed).checked_sub(1)
     }
 
     /// 別の曲に切り替える。次の拍で、曲の頭から始まる。

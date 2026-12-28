@@ -17,6 +17,9 @@ import io.github.cssho.kledotron.patch.Timbre
 import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.samplesOf
+import io.github.cssho.kledotron.play.Bgm
+import io.github.cssho.kledotron.play.BgmOutput
+import io.github.cssho.kledotron.play.Leave
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.sample.SampleStore
@@ -39,7 +42,8 @@ class KledotronApp : Application() {
     }
     val sound by lazy { SoundRecording(this) }
     val midi by lazy { MidiOutput(this, settings) }
-    val playback by lazy { Playback(this, settings, sources, midi, sound, caster) }
+    val playback by lazy { Playback(this, settings, sources, midi, sound, caster, bgm) }
+    val bgm by lazy { Bgm(patchHolder, EngineBgm) }
     private val worker = Executors.newSingleThreadExecutor()
     val samples by lazy { SampleStore(assets, File(filesDir, "samples"), worker) }
     val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder) { inLanguage(settings.language) } }
@@ -61,6 +65,14 @@ class KledotronApp : Application() {
         super.onCreate()
         NativeEngine.init(this)
     }
+}
+
+private object EngineBgm : BgmOutput {
+    override fun leave(how: Leave) = NativeEngine.setLeave(how.ordinal)
+
+    override fun hasLeft() = NativeEngine.hasLeft()
+
+    override fun useVariation(level: Int?) = NativeEngine.setVariation(level ?: -1)
 }
 
 private class EngineOutput(

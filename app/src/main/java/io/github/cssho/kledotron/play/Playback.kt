@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,7 @@ import io.github.cssho.kledotron.show.Recording
 import io.github.cssho.kledotron.source.SourceRegistry
 
 private const val STATUS_POLL_MILLIS = 200L
+private const val BGM_TICK_MILLIS = 200L
 /** 離れている間に止めた時、また鳴らせるように通知を残す時間。 */
 private const val IDLE_MILLIS = 10 * 60_000L
 
@@ -33,6 +35,7 @@ class Playback(
     private val midi: MidiOutput,
     private val sound: SoundRecording,
     private val caster: Caster,
+    private val bgm: Bgm,
 ) {
     init {
         caster.onStopped = ::stop
@@ -65,6 +68,24 @@ class Playback(
             } else {
                 main.postDelayed(this, STATUS_POLL_MILLIS)
             }
+        }
+    }
+    /** BGM の残り時間は、鳴っている間だけ進める。 */
+    private val countBgm = object : Runnable {
+        private var last = 0L
+
+        fun begin() {
+            main.removeCallbacks(this)
+            last = SystemClock.elapsedRealtime()
+            main.postDelayed(this, BGM_TICK_MILLIS)
+        }
+
+        override fun run() {
+            if (!bgm.isOn || !isSounding) return
+            val now = SystemClock.elapsedRealtime()
+            bgm.tick(now - last)
+            last = now
+            main.postDelayed(this, BGM_TICK_MILLIS)
         }
     }
     private val endService = object : Runnable {
@@ -117,6 +138,21 @@ class Playback(
         apply()
     }
 
+    /** BGM を始める。止まっていたら、鳴らし始める。 */
+    fun startBgm(plan: BgmPlan) {
+        bgm.start(plan, isSounding)
+        if (!bgm.isOn) return
+        if (isPlaying) countBgm.begin() else play()
+        service?.update()
+    }
+
+    fun endBgm() {
+        bgm.stop()
+        service?.update()
+    }
+
+    fun skipBgm() = bgm.skip(isSounding)
+
     fun losePhones() {
         // 端末からは鳴っていないので、イヤホンは関係ない。
         if (caster.isOn) return
@@ -126,6 +162,7 @@ class Playback(
 
     /** 最近のアプリの一覧から消された。 */
     fun quit() {
+        bgm.stop()
         rules.stop()
         rules.leave()
         apply()
@@ -184,7 +221,9 @@ class Playback(
             sources.stop()
             midi.stop()
         }
+        val begins = plays && !isSounding
         isSounding = plays
+        if (begins && bgm.isOn) countBgm.begin()
         caster.follow(plays)
         isReading = reads
         serve()

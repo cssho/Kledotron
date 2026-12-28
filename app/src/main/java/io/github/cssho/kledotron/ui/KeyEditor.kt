@@ -105,7 +105,7 @@ private val Melody.label
     }
 
 @get:StringRes
-private val Variation.label
+internal val Variation.label
     get() = when (this) {
         Variation.OFF -> R.string.variation_off
         Variation.SLIGHT -> R.string.variation_slight

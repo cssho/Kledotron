@@ -39,9 +39,11 @@ private const val CHANNEL = "playback"
 private const val NOTIFICATION = 1
 private const val ACTION_TOGGLE = "toggle"
 private const val ACTION_DISMISS = "dismiss"
+private const val ACTION_SKIP = "skip"
 
 /** 画面を離れても演奏を続けるための、通知とメディアの操作。何をするかは [Playback] が決める。 */
 class PlaybackService : Service() {
+    private val bgm get() = (application as KledotronApp).bgm
     private val playback get() = (application as KledotronApp).playback
     private val patches get() = (application as KledotronApp).patchHolder
     private val words get() = inLanguage((application as KledotronApp).settings.language)
@@ -72,6 +74,8 @@ class PlaybackService : Service() {
                 override fun onPause() = playback.stop()
 
                 override fun onStop() = playback.stop()
+
+                override fun onSkipToNext() = playback.skipBgm()
             })
         }
         wakeLock = getSystemService(PowerManager::class.java)
@@ -113,6 +117,7 @@ class PlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_TOGGLE -> playback.toggle()
+            ACTION_SKIP -> playback.skipBgm()
             ACTION_DISMISS -> if (!playback.isPlaying) playback.quit()
         }
         return START_NOT_STICKY
@@ -173,7 +178,8 @@ class PlaybackService : Service() {
             PlaybackState.Builder()
                 .setActions(
                     PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                        PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP,
+                        PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
+                        (if (bgm.isOn) PlaybackState.ACTION_SKIP_TO_NEXT else 0L),
                 )
                 .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
                 .build(),
@@ -187,6 +193,11 @@ class PlaybackService : Service() {
             Icon.createWithResource(this, if (isPlaying) R.drawable.ic_stop else R.drawable.ic_play),
             words.getString(if (isPlaying) R.string.stop else R.string.play),
             command(ACTION_TOGGLE),
+        ).build()
+        val skip = Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_next),
+            words.getString(R.string.bgm_next),
+            command(ACTION_SKIP),
         ).build()
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -202,6 +213,7 @@ class PlaybackService : Service() {
             )
             .setDeleteIntent(command(ACTION_DISMISS))
             .addAction(toggle)
+            .apply { if (bgm.isOn) addAction(skip) }
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_TRANSPORT)

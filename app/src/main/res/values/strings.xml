@@ -382,4 +382,19 @@
     <string name="guide_skip">Skip</string>
     <string name="guide_done">Start</string>
     <string name="guide_again">Show the guide again</string>
+    <string name="bgm_title">BGM</string>
+    <string name="bgm_every">Change song every</string>
+    <string name="bgm_never">Never</string>
+    <string name="bgm_minutes">%1$d min</string>
+    <string name="bgm_shuffle">Shuffle</string>
+    <string name="bgm_in_order">In order</string>
+    <string name="bgm_per_song">Per song</string>
+    <string name="bgm_songs">Songs</string>
+    <string name="bgm_all">Select all</string>
+    <string name="bgm_start">Start BGM</string>
+    <string name="bgm_next">Next song</string>
+    <string name="bgm_end">End BGM</string>
+    <string name="bgm_remaining">Next song in %1$s</string>
+    <string name="bgm_changing">Finishing this song</string>
+    <string name="bgm_busy">You can start when the recording ends.</string>
 </resources>

@@ -1,5 +1,9 @@
 package io.github.cssho.kledotron.patch
 
+import io.github.cssho.kledotron.play.Bgm
+import io.github.cssho.kledotron.play.BgmOutput
+import io.github.cssho.kledotron.play.BgmPlan
+import io.github.cssho.kledotron.play.Leave
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -314,5 +318,82 @@ class PatchTest {
         // 何も変えていなかった人には、新しいプリセットをそのまま聴かせる。
         state.patch = version1(*initial)
         assertFalse(holder().isModified)
+    }
+
+    private class FakeBgm : BgmOutput {
+        val asked = mutableListOf<Leave>()
+        var isSilent = false
+        var level: Int? = null
+
+        override fun leave(how: Leave) {
+            asked += how
+        }
+
+        override fun hasLeft() = isSilent
+
+        override fun useVariation(level: Int?) {
+            this.level = level
+        }
+    }
+
+    @Test
+    fun bgmChangesTheSongOnlyAfterItHasLeftAndGivesTheEditedSongBack() {
+        val holder = holder()
+        holder.connect(TILT, 0.123f)
+        val edited = holder.patch
+        val songs = holder.entries.take(3).map { it.id }
+        val home = holder.currentId
+        val sound = FakeBgm()
+        val bgm = Bgm(holder, sound)
+        bgm.start(BgmPlan(songs, minutes = 1, shuffles = false, variation = 1), isSounding = true)
+        assertEquals(1, sound.level)
+        assertEquals(edited, holder.patch)
+        val stored = state.patch
+
+        bgm.tick(59_000)
+        assertEquals(emptyList<Leave>(), sound.asked)
+        bgm.tick(1_000)
+        assertEquals(listOf(Leave.AT_LAP_END), sound.asked)
+        bgm.tick(5_000)
+        assertEquals(home, holder.currentId)
+        sound.isSilent = true
+        bgm.tick(200)
+        assertEquals(songs[(songs.indexOf(home) + 1) % 3], holder.currentId)
+        assertEquals(Leave.STAY, sound.asked.last())
+        assertEquals(60_000, bgm.remainingMillis)
+        assertOutputMatches(holder.patch)
+
+        // 途中でアプリが終わっても、編集中の曲が残っている。
+        assertEquals(stored, state.patch)
+        assertEquals(home, state.entryId)
+
+        bgm.stop()
+        assertNull(sound.level)
+        assertEquals(home, holder.currentId)
+        assertEquals(edited, holder.patch)
+        assertTrue(holder.isModified)
+        assertOutputMatches(edited)
+    }
+
+    @Test
+    fun bgmCanSkipWhileStoppedAndStaysWithOneSong() {
+        val holder = holder()
+        val songs = holder.entries.map { it.id }
+        val sound = FakeBgm()
+        val bgm = Bgm(holder, sound)
+        bgm.start(BgmPlan(songs, minutes = 0, shuffles = true, variation = null), isSounding = false)
+        val first = holder.currentId
+        bgm.tick(10_000_000)
+        assertFalse(bgm.isChanging)
+        bgm.skip(isSounding = false)
+        assertFalse(first == holder.currentId)
+        bgm.stop()
+        assertEquals(first, holder.currentId)
+
+        bgm.start(BgmPlan(listOf(songs[2]), minutes = 1, shuffles = true, variation = null), isSounding = false)
+        assertEquals(songs[2], holder.currentId)
+        bgm.tick(60_000)
+        assertFalse(bgm.isChanging)
+        assertEquals(60_000, bgm.remainingMillis)
     }
 }
