@@ -40,8 +40,9 @@
     <string name="detail_song">曲</string>
     <string name="detail_timbre">音色</string>
     <string name="timbre_effects">エフェクト</string>
-    <string name="timbre_more">くわしく</string>
-    <string name="timbre_less">くわしくを閉じる</string>
+    <string name="timbre_shape">音の形</string>
+    <string name="timbre_tone">音質</string>
+    <string name="timbre_space">響き</string>
     <string name="timbre_solo">これだけ聴く</string>
     <string name="timbre_solo_off">切</string>
     <string name="sample_add">サンプルを足す</string>

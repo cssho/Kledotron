@@ -42,8 +42,9 @@
     <string name="detail_song">Song</string>
     <string name="detail_timbre">Sound</string>
     <string name="timbre_effects">Effects</string>
-    <string name="timbre_more">More controls</string>
-    <string name="timbre_less">Fewer controls</string>
+    <string name="timbre_shape">Shape</string>
+    <string name="timbre_tone">Tone</string>
+    <string name="timbre_space">Space</string>
     <string name="timbre_solo">Solo</string>
     <string name="timbre_solo_off">Off</string>
     <string name="sample_add">Add a sample</string>
