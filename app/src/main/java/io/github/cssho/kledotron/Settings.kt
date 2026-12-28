@@ -28,6 +28,7 @@ private const val BGM_SHUFFLES = "bgm_shuffles"
 private const val BGM_VARIATION = "bgm_variation"
 private const val BGM_SONGS = "bgm_songs"
 private const val BGM_JOIN = "bgm_join"
+private const val BGM_PICTURE = "bgm_picture"
 
 /** BGM で曲を替える間隔(分)。0 は、替えない。 */
 val BGM_MINUTE_CHOICES = listOf(1, 3, 5, 10, 15, 30, 60, 0)
@@ -84,6 +85,15 @@ class Settings(private val preferences: SharedPreferences) {
     fun joinBgmBy(join: Join) {
         bgmJoin = join
         preferences.edit { putString(BGM_JOIN, join.name) }
+    }
+
+    /** BGM の間の絵。null なら、曲と一緒に替える。 */
+    var bgmPicture by mutableStateOf(Picture.entries.find { it.name == preferences.getString(BGM_PICTURE, null) })
+        private set
+
+    fun chooseBgmPicture(picture: Picture?) {
+        bgmPicture = picture
+        preferences.edit { putString(BGM_PICTURE, picture?.name.orEmpty()) }
     }
 
     /** BGM で流す曲の ID。null なら、内蔵の全曲。 */

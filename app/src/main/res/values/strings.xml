@@ -403,4 +403,5 @@
     <string name="bgm_join_filter">Filter</string>
     <string name="bgm_join_echo">Echo</string>
     <string name="settings_return_touch">Return touch to center on release</string>
+    <string name="bgm_picture_with_song">Change with song</string>
 </resources>

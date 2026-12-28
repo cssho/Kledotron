@@ -27,6 +27,7 @@ import io.github.cssho.kledotron.patch.Variation
 import io.github.cssho.kledotron.patch.songName
 import io.github.cssho.kledotron.play.BgmPlan
 import io.github.cssho.kledotron.play.Join
+import io.github.cssho.kledotron.show.Picture
 
 /** BGM の決めごとを選んで、流し始める。 */
 @Composable
@@ -56,11 +57,11 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Picker(
-            stringResource(R.string.bgm_order),
-            settings.bgmShuffles,
-            listOf(true, false),
-            { stringResource(if (it) R.string.bgm_shuffle else R.string.bgm_in_order) },
-            settings::shuffleBgm,
+            stringResource(R.string.settings_picture),
+            settings.bgmPicture,
+            listOf(null) + Picture.entries,
+            { stringResource(it?.label ?: R.string.bgm_picture_with_song) },
+            settings::chooseBgmPicture,
             Modifier.weight(1f),
         )
         Picker(
@@ -74,7 +75,18 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
     }
     if (isRecordingSound) Text(stringResource(R.string.bgm_busy), color = QuietText, style = MaterialTheme.typography.bodySmall)
     MainButton(
-        { onStart(BgmPlan(songs, settings.bgmMinutes, settings.bgmShuffles, settings.bgmVariation?.ordinal, settings.bgmJoin)) },
+        {
+            val plan = BgmPlan(
+                songs,
+                settings.bgmMinutes,
+                settings.bgmShuffles,
+                settings.bgmVariation?.ordinal,
+                settings.bgmJoin,
+                settings.bgmPicture ?: settings.picture,
+                changesPicture = settings.bgmPicture == null,
+            )
+            onStart(plan)
+        },
         Modifier.fillMaxWidth(),
         enabled = songs.isNotEmpty() && !isRecordingSound,
     ) { Text(stringResource(R.string.bgm_start)) }
@@ -84,6 +96,14 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
             TextAction({ settings.chooseBgmSongs(entries.map { it.id }.toSet()) }) { Text(stringResource(R.string.bgm_all)) }
         }
     }
+    Picker(
+        stringResource(R.string.bgm_order),
+        settings.bgmShuffles,
+        listOf(true, false),
+        { stringResource(if (it) R.string.bgm_shuffle else R.string.bgm_in_order) },
+        settings::shuffleBgm,
+        Modifier.fillMaxWidth(),
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (entry in entries) {
             val isChosen = entry.id in chosen

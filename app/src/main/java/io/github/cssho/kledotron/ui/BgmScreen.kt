@@ -2,6 +2,8 @@ package io.github.cssho.kledotron.ui
 
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -32,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,17 +49,19 @@ import io.github.cssho.kledotron.patch.shownName
 import io.github.cssho.kledotron.play.Bgm
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.show.HideSystemBars
+import io.github.cssho.kledotron.show.Picture
 import io.github.cssho.kledotron.show.ShowRenderer
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlinx.coroutines.delay
 
 /** 触った後、操作を見せておく時間。 */
 private const val SHOWN_MILLIS = 5_000L
+private const val VEIL_MILLIS = 400
 
 /** BGM を流している間の画面。ふだんは絵だけで、触ると操作が出る。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: SourceRegistry, holder: PatchHolder) {
+fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: SourceRegistry, holder: PatchHolder, usualPicture: Picture) {
     var touches by remember { mutableIntStateOf(0) }
     var isAwake by remember { mutableStateOf(true) }
     val isPlaying = playback.isPlaying
@@ -68,6 +74,16 @@ fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: Sou
         delay(SHOWN_MILLIS)
         isAwake = false
     }
+    val veil = remember { Animatable(0f) }
+    var isFirst by remember { mutableStateOf(true) }
+    LaunchedEffect(bgm.picture) {
+        // 絵が急に跳ばないように、暗くしてから入れ替える。
+        if (!isFirst) veil.animateTo(1f, tween(VEIL_MILLIS))
+        isFirst = false
+        renderer.picture = bgm.picture
+        veil.animateTo(0f, tween(VEIL_MILLIS * 2))
+    }
+    DisposableEffect(renderer) { onDispose { renderer.picture = usualPicture } }
     BackHandler(onBack = playback::endBgm)
     HideSystemBars()
     BoxWithConstraints(
@@ -79,6 +95,7 @@ fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: Sou
         },
     ) {
         Backdrop(renderer, sources, maxWidth > maxHeight, isResting = true, headerBottom = 0.dp, controlsTop = maxHeight, showsPosition = false)
+        Box(Modifier.matchParentSize().drawBehind { if (veil.value > 0f) drawRect(Color.Black, alpha = veil.value) })
         val margins = Modifier
             .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout))
             .padding(16.dp)

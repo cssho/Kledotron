@@ -5,6 +5,7 @@ import io.github.cssho.kledotron.play.BgmOutput
 import io.github.cssho.kledotron.play.BgmPlan
 import io.github.cssho.kledotron.play.Join
 import io.github.cssho.kledotron.play.Leave
+import io.github.cssho.kledotron.show.Picture
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -351,7 +352,7 @@ class PatchTest {
         val home = holder.currentId
         val sound = FakeBgm()
         val bgm = Bgm(holder, sound)
-        bgm.start(BgmPlan(songs, minutes = 1, shuffles = false, variation = 1, join = Join.ECHO), isSounding = true)
+        bgm.start(BgmPlan(songs, minutes = 1, shuffles = false, variation = 1, join = Join.ECHO, picture = Picture.HORIZON, changesPicture = true), isSounding = true)
         assertEquals(1, sound.level)
         assertEquals(Join.ECHO, sound.join)
         assertEquals(edited, holder.patch)
@@ -363,10 +364,12 @@ class PatchTest {
         assertEquals(listOf(Leave.AT_LAP_END), sound.asked)
         bgm.tick(5_000)
         assertEquals(home, holder.currentId)
+        assertEquals(Picture.HORIZON, bgm.picture)
         sound.isSilent = true
         bgm.tick(200)
         assertEquals(songs[(songs.indexOf(home) + 1) % 3], holder.currentId)
         assertEquals(Leave.STAY, sound.asked.last())
+        assertFalse(bgm.picture == Picture.HORIZON)
         assertEquals(60_000, bgm.remainingMillis)
         assertOutputMatches(holder.patch)
 
@@ -397,10 +400,11 @@ class PatchTest {
         bgm.stop()
         assertEquals(first, holder.currentId)
 
-        bgm.start(BgmPlan(listOf(songs[2]), minutes = 1, shuffles = true, variation = null), isSounding = false)
+        bgm.start(BgmPlan(listOf(songs[2]), minutes = 1, shuffles = true, variation = null, picture = Picture.KALEIDO), isSounding = false)
         assertEquals(songs[2], holder.currentId)
         bgm.tick(60_000)
         assertFalse(bgm.isChanging)
+        assertEquals(Picture.KALEIDO, bgm.picture)
         assertEquals(60_000, bgm.remainingMillis)
     }
 }

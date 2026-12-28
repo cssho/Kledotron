@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.patch.PatchHolder
+import io.github.cssho.kledotron.show.Picture
 
 /** 曲を替える前に、今の曲をどう終えるか。順番は Rust 側の `Leave` と合わせる。 */
 enum class Leave { STAY, AT_LAP_END, NOW }
@@ -34,6 +35,10 @@ data class BgmPlan(
     val shuffles: Boolean,
     val variation: Int?,
     val join: Join = Join.FADE,
+    /** 始める時の絵。 */
+    val picture: Picture = Picture.ORBIT,
+    /** 曲と一緒に、絵も替えるか。 */
+    val changesPicture: Boolean = false,
 )
 
 /**
@@ -55,11 +60,16 @@ class Bgm(private val patches: PatchHolder, private val output: BgmOutput, priva
     /** 次の曲に替わる途中か。 */
     var isChanging by mutableStateOf(false)
         private set
+
+    /** 今の絵。 */
+    var picture by mutableStateOf(Picture.ORBIT)
+        private set
     private var upcoming: String? = null
 
     fun start(plan: BgmPlan, isSounding: Boolean) {
         if (isOn || plan.songs.isEmpty()) return
         this.plan = plan
+        picture = plan.picture
         patches.beginVisit()
         output.useVariation(plan.variation)
         output.joinBy(plan.join)
@@ -96,7 +106,7 @@ class Bgm(private val patches: PatchHolder, private val output: BgmOutput, priva
         if (plan.minutes == 0) return
         remainingMillis = (remainingMillis - passedMillis).coerceAtLeast(0)
         if (remainingMillis == 0L) {
-            if (choose()) output.leave(Leave.AT_LAP_END) else restartTimer()
+            if (choose()) output.leave(Leave.AT_LAP_END) else stayOnSong()
         }
     }
 
@@ -115,8 +125,19 @@ class Bgm(private val patches: PatchHolder, private val output: BgmOutput, priva
         upcoming?.let(patches::visit)
         upcoming = null
         isChanging = false
+        changePicture()
         restartTimer()
         output.leave(Leave.STAY)
+    }
+
+    /** 替える曲がない時も、絵は替える。 */
+    private fun stayOnSong() {
+        changePicture()
+        restartTimer()
+    }
+
+    private fun changePicture() {
+        if (plan?.changesPicture == true) picture = (Picture.entries - picture).random()
     }
 
     private fun restartTimer() {

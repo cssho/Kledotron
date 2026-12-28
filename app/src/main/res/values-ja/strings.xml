@@ -401,4 +401,5 @@
     <string name="bgm_join_filter">フィルター</string>
     <string name="bgm_join_echo">エコー</string>
     <string name="settings_return_touch">指を離したらタッチを中央に戻す</string>
+    <string name="bgm_picture_with_song">曲と一緒に替える</string>
 </resources>
