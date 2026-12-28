@@ -9,14 +9,15 @@ import kotlin.math.abs
 /**
  * ラインの出発点。
  *
- * @param from メーターの円の上端。
+ * @param from 受け口へ向かい始める所。受け口より下のソースでは、メーターの円の上端。
+ * @param lead メーターから [from] までに通る所。
  */
-class LineStart(val sourceId: String, val origin: Origin, val from: Offset, val sections: List<Section>)
+class LineStart(val sourceId: String, val origin: Origin, val from: Offset, val sections: List<Section>, val lead: List<Offset> = emptyList())
 
 data class Link(val sourceId: String, val section: Section)
 
 /** ソースから受け口までの、1 本のライン。 */
-class LineRoute(val points: List<Offset>, val link: Link, val origin: Origin)
+class LineRoute(val points: List<Offset>, val link: Link, val origin: Origin, val isRaised: Boolean = false)
 
 private class Run(val start: LineStart, val section: Section, val endX: Float) {
     val startX get() = start.from.x
@@ -64,8 +65,61 @@ fun routeToPorts(
         } else {
             listOf(run.start.from, Offset(run.startX, y), Offset(run.endX, y), Offset(run.endX, port.bottom))
         }
-        LineRoute(cutCorners(points, corner), Link(run.start.sourceId, run.section), run.start.origin)
+        LineRoute(cutCorners(run.start.lead + points, corner), Link(run.start.sourceId, run.section), run.start.origin)
     }
+}
+
+/** 受け口より上のソースから、下にある受け口までの経路。[routeToPorts] の上下を返したもの。 */
+fun routeDownToPorts(
+    starts: List<LineStart>,
+    ports: Map<Section, Rect>,
+    bus: ClosedFloatingPointRange<Float>,
+    spacing: Float,
+    corner: Float,
+): List<LineRoute> {
+    fun flip(at: Offset) = Offset(at.x, -at.y)
+    return routeToPorts(
+        starts.map { LineStart(it.sourceId, it.origin, flip(it.from), it.sections, it.lead.map(::flip)) },
+        ports.mapValues { (_, port) -> Rect(port.left, -port.bottom, port.right, -port.top) },
+        -bus.endInclusive..-bus.start,
+        spacing,
+        corner,
+    ).map { LineRoute(it.points.map(::flip), it.link, it.origin, isRaised = true) }
+}
+
+/**
+ * 格子に並べたソースの下から、格子を抜けるまでの道。下に別の段がある時は、列の間を通す。
+ *
+ * @param cells 並んでいる全部のソースの範囲。
+ * @param goals 線を引くソースと、向かう先の横の位置。
+ * @param end 格子の下端。
+ * @param spacing 同じ列の間を通る線の間隔。
+ */
+fun pathsBetweenCells(cells: Map<String, Rect>, goals: Map<String, Float>, end: Float, spacing: Float, gap: Float): Map<String, List<Offset>> {
+    val columns = cells.values.map { it.left }.distinct().sorted()
+    val tops = cells.values.map { it.top }.distinct().sorted()
+    val (inner, last) = goals.keys.filter { it in cells }.partition { cells.getValue(it).top < tops.last() }
+    val paths = last.associateWith { id -> cells.getValue(id).let { listOf(Offset(it.center.x, it.bottom + gap)) } }.toMutableMap()
+    fun goesRight(id: String): Boolean {
+        val cell = cells.getValue(id)
+        return cell.left != columns.last() && (cell.left == columns.first() || goals.getValue(id) >= cell.center.x)
+    }
+    val byGap = inner.groupBy { id ->
+        val left = cells.getValue(id).left
+        if (goesRight(id)) columns.first { it > left } else left
+    }
+    for ((middle, ids) in byGap) {
+        // 上の段の線ほど内側を通すと、下の段から入ってくる線とぶつからない。
+        val (fromLeft, fromRight) = ids.partition(::goesRight)
+        val ordered = fromLeft.sortedByDescending { cells.getValue(it).top } + fromRight.sortedBy { cells.getValue(it).top }
+        ordered.forEachIndexed { i, id ->
+            val cell = cells.getValue(id)
+            val x = middle + (i - (ordered.size - 1) / 2f) * spacing
+            val turn = tops.first { it > cell.top } - gap
+            paths[id] = listOf(Offset(cell.center.x, minOf(cell.bottom + gap, turn - 1f)), Offset(cell.center.x, turn), Offset(x, turn), Offset(x, end))
+        }
+    }
+    return paths
 }
 
 /** 直角の角を、斜めの線で落とす。 */

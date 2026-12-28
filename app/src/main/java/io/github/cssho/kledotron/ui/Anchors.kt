@@ -18,6 +18,9 @@ sealed interface Part {
     /** ソースが並ぶ、スクロールする範囲。 */
     data object SourceArea : Part
 
+    /** 受け口より上に、広げて並べたソースの範囲。 */
+    data object RaisedArea : Part
+
     data class Dial(val sourceId: String) : Part
 
     data class Cell(val sourceId: String) : Part

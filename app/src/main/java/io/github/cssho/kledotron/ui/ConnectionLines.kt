@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -42,6 +43,8 @@ private const val LONGEST_GAP_SECONDS = 0.25f
 private enum class Tone(val least: Float, val gain: Float) {
     NORMAL(QUIET, 1f),
     CHOSEN(0.7f, 1f),
+    /** 受け口より上のソースの線を見やすくする間の、下のソースの線。 */
+    BEHIND(QUIET, 0.6f),
     /** ほかのソースを選んでいる間。 */
     ASIDE(QUIET, 0.45f),
 }
@@ -162,6 +165,7 @@ fun PlayLines(
         motion.advance(animationFrame.longValue)
         val focus = wiring.focusId
         val section = wiring.section
+        val hasRaised = routes.any { it.isRaised }
         for (route in routes) {
             val link = route.link
             val contribution = if (isPlaying) byId.getValue(link.sourceId).contribution else 0f
@@ -170,7 +174,7 @@ fun PlayLines(
             motion.move(link, abs(level).withSign(contribution))
             val movement = motion.movementOf(link)
             val tone = when {
-                focus == null -> Tone.NORMAL
+                focus == null -> if (hasRaised && !route.isRaised) Tone.BEHIND else Tone.NORMAL
                 link.sourceId == focus && (section == null || link.section == section) -> Tone.CHOSEN
                 else -> Tone.ASIDE
             }
@@ -179,7 +183,9 @@ fun PlayLines(
         val pointer = wiring.pointer
         val from = focus?.let { anchors[Part.Dial(it)] }
         if (pointer != null && from != null) with(scope) {
-            val start = Offset(from.center.x, from.top - LineGap.toPx())
+            val cell = anchors[Part.Cell(focus)] ?: from
+            val isRaised = anchors[Part.RaisedArea]?.contains(from.center) == true
+            val start = Offset(from.center.x, if (isRaised) cell.bottom + LineGap.toPx() else from.top - LineGap.toPx())
             val turn = pointer.y + (start.y - pointer.y) * 0.35f
             val path = listOf(start, Offset(start.x, turn), Offset(pointer.x, turn), pointer)
             for ((a, b) in cutCorners(path, Corner.toPx()).zipWithNext()) line(a, b, byId.getValue(focus).origin.color, 1f, 2.dp)
@@ -197,23 +203,43 @@ private fun Density.playRoutes(anchors: Anchors, sources: SourceRegistry, connec
     val ports = Section.entries.mapNotNull { section -> anchors[Part.Port(section)]?.let { section to it } }.toMap()
     val area = anchors[Part.SourceArea] ?: return emptyList()
     val bottom = ports.values.maxOfOrNull { it.bottom } ?: return emptyList()
-    // 全部の線を出すとごちゃつくので、つまみとタッチの線は、触れている時だけ出す。
-    val hidden = setOf(sources.touchX, sources.touchY) + sources.macros
-    val starts = sources.all.filter { it !in hidden || it.id == focusId }.mapNotNull { source ->
-        val sections = Section.entries.filter { section ->
-            connected.any { it.sourceId == source.id && it.destination.section == section }
-        }
+    fun sectionsOf(id: String) = Section.entries.filter { section -> connected.any { it.sourceId == id && it.destination.section == section } }
+    val raised = anchors[Part.RaisedArea]
+    // 全部の線を出すとごちゃつくので、つまみの線は、触れている時だけ出す。
+    val starts = sources.all.filter { it !in sources.macros || it.id == focusId }.mapNotNull { source ->
+        val sections = sectionsOf(source.id)
         val dial = anchors[Part.Dial(source.id)]
-        if (sections.isEmpty() || dial == null) return@mapNotNull null
+        if (sections.isEmpty() || dial == null || raised?.contains(dial.center) == true) return@mapNotNull null
         // スクロールで隠れているソースからは引かない。
         if (dial.center.x !in area.left..area.right) return@mapNotNull null
         LineStart(source.id, source.origin, Offset(dial.center.x, dial.top - LineGap.toPx()), sections)
     }
-    return routeToPorts(
+    val below = routeToPorts(
         starts,
         ports,
         bus = bottom + 8.dp.toPx()..area.top - 6.dp.toPx(),
         spacing = 12.dp.toPx(),
         corner = Corner.toPx(),
     )
+    return if (raised == null) below else below + raisedRoutes(anchors, sources, ports, raised, ::sectionsOf)
+}
+
+/** 広げて並べたソースから、下にある受け口へのライン。 */
+private fun Density.raisedRoutes(
+    anchors: Anchors,
+    sources: SourceRegistry,
+    ports: Map<Section, Rect>,
+    area: Rect,
+    sectionsOf: (String) -> List<Section>,
+): List<LineRoute> {
+    val cells = sources.all.mapNotNull { source -> anchors[Part.Cell(source.id)]?.takeIf { it.center in area }?.let { source.id to it } }.toMap()
+    val sections = cells.keys.associateWith { id -> sectionsOf(id).filter { it in ports } }.filterValues { it.isNotEmpty() }
+    val goals = sections.mapValues { (_, targets) -> targets.map { ports.getValue(it).center.x }.average().toFloat() }
+    val paths = pathsBetweenCells(cells, goals, area.bottom, spacing = 5.dp.toPx(), gap = LineGap.toPx())
+    val starts = sources.all.mapNotNull { source ->
+        val path = paths[source.id] ?: return@mapNotNull null
+        LineStart(source.id, source.origin, path.last(), sections.getValue(source.id), path.dropLast(1))
+    }
+    val bus = area.bottom + 6.dp.toPx()..ports.values.minOf { it.top } - 8.dp.toPx()
+    return routeDownToPorts(starts, ports, bus, spacing = 12.dp.toPx(), corner = Corner.toPx())
 }

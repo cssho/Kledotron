@@ -68,6 +68,39 @@ class LineRoutingTest {
     }
 
     @Test
+    fun raisedSourcesReachThePortsFromAbove() {
+        val starts = listOf(start("a", 20f, Section.DRUMS, y = -60f), start("b", 300f, Section.PAD, y = -60f))
+        val routes = routeDownToPorts(starts, ports, -50f..-10f, spacing = 12f, corner = 5f)
+        for ((start, route) in starts zip routes.sortedBy { it.link.sourceId }) {
+            assertTrue(route.isRaised)
+            assertEquals(start.from, route.points.first())
+            assertEquals(0f, route.points.last().y, 1e-3f)
+            assertTrue(route.points.all { it.y in -60f..0f })
+        }
+    }
+
+    @Test
+    fun linesFromBackRowsPassBetweenTheCells() {
+        val cells = (0 until 15).associate { i ->
+            val (left, top) = i % 5 * 70f to i / 5 * 80f
+            "$i" to Rect(left, top, left + 70f, top + 72f)
+        }
+        // どの段からも、左右の両方へ向かわせる。
+        val paths = pathsBetweenCells(cells, cells.keys.associateWith { if (it.toInt() % 2 == 0) 0f else 350f }, end = 232f, spacing = 5f, gap = 3f)
+        assertEquals(cells.keys, paths.keys)
+        for ((id, path) in paths) {
+            assertEquals(cells.getValue(id).center.x, path.first().x, 1e-3f)
+            // 円と名前がある、枠の真ん中を通らない。
+            for ((a, b) in path.zipWithNext()) for ((other, cell) in cells) {
+                val isInside = maxOf(a.x, b.x) > cell.left + 12f && minOf(a.x, b.x) < cell.right - 12f && maxOf(a.y, b.y) > cell.top && minOf(a.y, b.y) < cell.bottom
+                assertFalse("$id は $other の上を通る", isInside)
+            }
+        }
+        val routes = paths.map { (id, path) -> LineRoute(path, Link(id, Section.PAD), Origin.USER) }
+        for (a in routes) for (b in routes) if (a !== b) assertFalse("${a.link} ${b.link}", crosses(a, b))
+    }
+
+    @Test
     fun cornersAreCutWithoutMovingTheEnds() {
         val points = cutCorners(listOf(Offset(0f, 0f), Offset(100f, 0f), Offset(100f, 4f)), 5f)
         assertEquals(listOf(Offset(0f, 0f), Offset(98f, 0f), Offset(100f, 2f), Offset(100f, 4f)), points)

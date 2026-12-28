@@ -178,6 +178,10 @@ fun MainScreen(
                 val place = if (isWide) Modifier.align(Alignment.CenterEnd).fillMaxWidth(WIDE_CONTROLS) else Modifier.align(Alignment.BottomCenter)
                 Box(place) {
                     Resting(!isResting) {
+                        val scroll = rememberScrollState()
+                        // 画面に収まらない時も、つなぐ面の一番下まで見せる。引いている間は、狙っているパートを動かさない。
+                        val showsPanel = wiring.isOpen && wiring.pointer == null
+                        LaunchedEffect(showsPanel) { if (showsPanel) scroll.animateScrollTo(scroll.maxValue) }
                         Column(
                             Modifier
                                 .onGloballyPositioned {
@@ -185,7 +189,7 @@ fun MainScreen(
                                     controlsBottom = controlsTop + with(density) { it.size.height.toDp() }
                                 }
                                 // 引き出しは中だけを送り、画面の端まではみ出させる。
-                                .then(if (drawer.isOpen) Modifier else Modifier.verticalScroll(rememberScrollState())),
+                                .then(if (drawer.isOpen) Modifier else Modifier.verticalScroll(scroll)),
                         ) {
                             // 上の余白は、受け口の枠の光が、スクロールの境目で切れないようにするため。
                             PlayControls(

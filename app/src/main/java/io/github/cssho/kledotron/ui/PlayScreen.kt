@@ -273,7 +273,7 @@ fun Resting(isShown: Boolean, content: @Composable () -> Unit) = AnimatedVisibil
 ) { content() }
 
 /**
- * 上から、パートの受け口、ライン、ソース、つまみ。つなぐ操作の間は、つまみの所に面を重ねる。
+ * 上から、広げている間だけ並べるソース、パートの受け口、ライン、ソース、つまみ。つなぐ操作の間は、つまみの所に面を重ねる。
  *
  * 引き出しを開いている間は、受け口より下を [sheet] に替える。
  */
@@ -293,6 +293,8 @@ fun PlayControls(
     footer: @Composable () -> Unit,
 ) {
     val anchors = remember { Anchors() }
+    var showsAll by rememberSaveable { mutableStateOf(false) }
+    val raised = rememberRaised(showsAll, sources, holder)
     val opened = drawer.sheet
     if (opened != null) {
         // 受け口の間などに触れた時に、後ろの絵をなぞったことにしない。
@@ -315,10 +317,17 @@ fun PlayControls(
         // 文字が読めるように、ラインは一番下に敷く。
         PlayLines(routes.value, anchors, sources, holder, wiring, isPlaying, frame, animationFrame, Modifier.matchParentSize())
         Column {
+            if (raised.isNotEmpty()) {
+                RaisedMeters(raised, wiring, frame, anchors, onEnable)
+                Spacer(Modifier.height(BusHeight))
+            }
             Ports(sources, holder, wiring, drawer, isPlaying, frame, anchors)
             Column(Modifier.onSizeChanged { drawer.fitTo(with(density) { it.height.toDp() }, available) }) {
                 Spacer(Modifier.height(BusHeight))
-                Meters(sources, holder, wiring, frame, anchors, onEnable)
+                Meters(sources, holder, wiring, frame, anchors, onEnable, raised, showsAll) {
+                    wiring.close()
+                    showsAll = !showsAll
+                }
                 Box(Modifier.padding(top = 12.dp)) {
                     // 長押しから引いている途中でも指を追えるように、隠さず後ろに残す。
                     Column {
@@ -346,11 +355,11 @@ private val PortReach = 20.dp
 
 private fun Density.portsOf(anchors: Anchors) = Section.entries.mapNotNull { section -> anchors[Part.Port(section)]?.let { section to it } }.toMap()
 
-/** 上へなぞると、線を引く。横へは、並びを送る操作に譲る。 */
-private fun Modifier.drawsWire(id: String, wiring: Wiring, anchors: Anchors) = pointerInput(id, wiring, anchors) {
+/** 受け口の方へなぞると、線を引く。横へは、並びを送る操作に譲る。 */
+private fun Modifier.drawsWire(id: String, wiring: Wiring, anchors: Anchors, isRaised: Boolean) = pointerInput(id, wiring, anchors, isRaised) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, over -> if (over < 0f) change.consume() } ?: return@awaitEachGesture
+        val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, over -> if (over > 0f == isRaised) change.consume() } ?: return@awaitEachGesture
         val corner = anchors[Part.Cell(id)]?.topLeft ?: return@awaitEachGesture
         wiring.startDrag(id, corner + start.position)
         var isDone = false
@@ -466,7 +475,78 @@ private fun Ports(
     }
 }
 
-/** 今の曲につながっているソース。絵を隠さないように、ほかは最後のボタンを押した時だけ並べる。 */
+/** 広げている間に、受け口の上へ並べるソース。近い段から順に入れる。 */
+@Composable
+private fun rememberRaised(isOpen: Boolean, sources: SourceRegistry, holder: PatchHolder): List<Source> {
+    val shown = sources.shown
+    // つなぎ替えるたびに並びが動くと、線がどこから出たか分からなくなるので、広げた時の並びを保つ。
+    return remember(isOpen, holder.currentId, shown) {
+        if (!isOpen) return@remember emptyList()
+        val placeOf = placesOf(holder)
+        // 線があるものを、受け口のすぐ上に置く。
+        shown.filter { sources.isTouch(it) || it.id !in placeOf }.sortedBy { placeOf[it.id] ?: if (sources.isTouch(it)) 100.0 else 200.0 }
+    }
+}
+
+/** つながっているソースの、受け口の並びでの位置。この順に並べると、ラインが交わらない。 */
+private fun placesOf(holder: PatchHolder) =
+    holder.connections.keys.groupBy({ it.sourceId }) { it.destination.section.ordinal }.mapValues { it.value.average() }
+
+private fun SourceRegistry.isTouch(source: Source) = source == touchX || source == touchY
+
+/** 普段は隠しているソース。受け口の上に置き、下のソースと線が交わらないようにする。 */
+@Composable
+private fun RaisedMeters(raised: List<Source>, wiring: Wiring, frame: LongState, anchors: Anchors, onEnable: (Source) -> Unit) =
+    BoxWithConstraints(Modifier.fillMaxWidth().anchor(anchors, Part.RaisedArea)) {
+        val columns = (maxWidth / narrowestCell()).toInt().coerceIn(2, 5)
+        val diameter = dialFor(maxWidth)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in raised.chunked(columns).asReversed()) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (source in row) key(source.id) {
+                        Meter(source, diameter, wiring, frame, anchors, onEnable, isRaised = true, Modifier.weight(1f))
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+
+/** 文字を大きくしている端末でも、名前が収まる幅。 */
+@Composable
+private fun narrowestCell() = NarrowestCell * LocalDensity.current.fontScale.coerceAtLeast(1f)
+
+private fun dialFor(width: Dp) = if (width > 400.dp) WideDial else NarrowDial
+
+@Composable
+private fun Meter(
+    source: Source,
+    diameter: Dp,
+    wiring: Wiring,
+    frame: LongState,
+    anchors: Anchors,
+    onEnable: (Source) -> Unit,
+    isRaised: Boolean,
+    modifier: Modifier,
+) {
+    val focus = wiring.sourceId
+    SourceMeter(
+        source,
+        frame,
+        diameter,
+        anchors,
+        onEnable = { onEnable(source) },
+        onSelect = { wiring.select(source.id) },
+        isSelected = source.id == focus,
+        modifier.alpha(if (focus == null || focus == source.id) 1f else ASIDE_ALPHA).drawsWire(source.id, wiring, anchors, isRaised),
+    )
+}
+
+/**
+ * 今の曲につながっているソース。絵を隠さないように、ほかは最後のボタンを押した時だけ、受け口の上に並べる。
+ *
+ * @param raised 受け口の上に並べているソース。
+ */
 @Composable
 private fun Meters(
     sources: SourceRegistry,
@@ -475,57 +555,33 @@ private fun Meters(
     frame: LongState,
     anchors: Anchors,
     onEnable: (Source) -> Unit,
+    raised: List<Source>,
+    isOpen: Boolean,
+    onToggle: () -> Unit,
 ) {
-    var showsAll by rememberSaveable { mutableStateOf(false) }
     // タッチの値は絵の上の点で見えているので、つなぎ先を変えたい時だけ見えればよい。
-    val (touches, listed) = sources.shown.partition { it == sources.touchX || it == sources.touchY }
-    // 受け口の順に並べると、ラインが交わらない。
-    val placeOf = holder.connections.keys.groupBy({ it.sourceId }) { it.destination.section.ordinal }.mapValues { it.value.average() }
-    // 最後の 1 本を外した直後に、選んでいるソースが並びから消えないようにする。
-    val (used, unused) = listed.partition { it.id in placeOf || (!showsAll && it.id == wiring.sourceId) }
-    val others = touches + unused
-    val shown = used.sortedBy { placeOf[it.id] ?: Double.MAX_VALUE }
-    val meter = @Composable { source: Source, diameter: Dp, modifier: Modifier ->
-        val focus = wiring.sourceId
-        SourceMeter(
-            source,
-            frame,
-            diameter,
-            anchors,
-            onEnable = { onEnable(source) },
-            onSelect = { wiring.select(source.id) },
-            isSelected = source.id == focus,
-            modifier.alpha(if (focus == null || focus == source.id) 1f else ASIDE_ALPHA).drawsWire(source.id, wiring, anchors),
-        )
-    }
+    val listed = sources.shown.filterNot(sources::isTouch)
+    val placeOf = placesOf(holder)
+    val shown = listed
+        // 最後の 1 本を外した直後に、選んでいるソースが並びから消えないようにする。
+        .filter { if (isOpen) it !in raised else it.id in placeOf || it.id == wiring.sourceId }
+        .sortedBy { placeOf[it.id] ?: Double.MAX_VALUE }
+    val hasOthers = isOpen || shown.size < sources.shown.size
     BoxWithConstraints(Modifier.fillMaxWidth().anchor(anchors, Part.SourceArea)) {
-        val narrowest = NarrowestCell * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val diameter = if (maxWidth > 400.dp) WideDial else NarrowDial
-        val count = shown.size + if (others.isEmpty()) 0 else 1
+        val narrowest = narrowestCell()
+        val diameter = dialFor(maxWidth)
+        val count = shown.size + if (hasOthers) 1 else 0
         val rows = if (narrowest * count <= maxWidth) 1 else 2
         // 2 段の時は、半分ずつずらして、下の段のラインを上の段のすき間に通す。
         val step = maxOf(maxWidth / (count + rows - 1).coerceAtLeast(1), narrowest / rows)
         val overflows = step * (count + rows - 1) > maxWidth + 1.dp
-        val columns = (maxWidth / narrowest).toInt().coerceIn(2, 5)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.horizontalScroll(rememberScrollState(), enabled = overflows)) {
-                Staggered(step, rows) {
-                    val cell = Modifier.width(step * rows - CellMargin)
-                    for (source in shown) key(source.id) {
-                        meter(source, diameter, cell)
-                    }
-                    if (others.isNotEmpty()) MoreButton(showsAll, diameter, onClick = {
-                        wiring.close()
-                        showsAll = !showsAll
-                    }, cell)
+        Box(Modifier.horizontalScroll(rememberScrollState(), enabled = overflows)) {
+            Staggered(step, rows) {
+                val cell = Modifier.width(step * rows - CellMargin)
+                for (source in shown) key(source.id) {
+                    Meter(source, diameter, wiring, frame, anchors, onEnable, isRaised = false, cell)
                 }
-            }
-            // つながっていないものはラインがないので、下に段を足して全部並べる。
-            if (showsAll) for (row in others.chunked(columns)) {
-                Row(Modifier.fillMaxWidth()) {
-                    for (source in row) meter(source, diameter, Modifier.weight(1f))
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+                if (hasOthers) MoreButton(isOpen, diameter, onToggle, cell)
             }
         }
     }
@@ -536,7 +592,8 @@ private fun Meters(
 private fun MoreButton(isOpen: Boolean, diameter: Dp, onClick: () -> Unit, modifier: Modifier) =
     Box(modifier.clip(ItemShape).clickable(role = Role.Button, onClick = onClick), Alignment.TopCenter) {
         Box(Modifier.size(diameter).border(1.5.dp, MarkLine, CircleShape), Alignment.Center) {
-            if (isOpen) Symbol(Symbols.ChevronUp, R.string.sources_less, tint = Color.White) else Symbol(Symbols.ChevronDown, R.string.sources_more, tint = Color.White)
+            // 受け口の上へ広がるので、閉じている時に上を向ける。
+            if (isOpen) Symbol(Symbols.ChevronDown, R.string.sources_less, tint = Color.White) else Symbol(Symbols.ChevronUp, R.string.sources_more, tint = Color.White)
         }
     }
 
