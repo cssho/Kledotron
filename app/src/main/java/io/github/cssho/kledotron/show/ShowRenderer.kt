@@ -313,8 +313,6 @@ class ShowRenderer(private val context: Context, private val sources: SourceRegi
         stage.padBrightness += (movements[Destination.PAD_BRIGHTNESS.ordinal] - stage.padBrightness) * ease
         stage.arpBrightness += (movements[Destination.ARP_BRIGHTNESS.ordinal] - stage.arpBrightness) * ease
         stage.reverb += (movements[Destination.REVERB_DEPTH.ordinal] - stage.reverb) * ease
-        stage.rainForce += (movements[Destination.DRUM_DENSITY.ordinal] - stage.rainForce) * ease
-        stage.rain += (texture.rain - stage.rain) * ease
     }
 
     private fun paint(seconds: Float) {

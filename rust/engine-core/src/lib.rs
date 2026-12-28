@@ -20,7 +20,6 @@ mod pad;
 mod patch;
 mod percussion;
 mod quantizer;
-mod rain;
 mod reverb;
 mod sample_ring;
 mod sampler;

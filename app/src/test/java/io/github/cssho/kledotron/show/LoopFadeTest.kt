@@ -28,9 +28,6 @@ class LoopFadeTest {
             assertEquals("$rate", start.first, end.first, 2e-3f)
             assertEquals("$rate", start.second, end.second, 2e-3f)
         }
-        // 波紋の並びも、1 周で同じになる。
-        val laps = listOf(0.3f, 1.3f).map { flow.moveLoop(it); flow.lapOf(0.5f, 0.2f) }
-        assertEquals(laps[0], laps[1], 0f)
     }
 
     @Test

@@ -6,7 +6,6 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 private const val COLUMNS = 44
 /** 地形を描く横幅の半分。傾けても端が見えない広さにする。 */
@@ -24,7 +23,6 @@ private const val CURTAIN = 72
 private const val STARS = 70
 private const val SPARKS = 40
 private const val MOST_WAVES = 6
-private const val RIPPLE_POINTS = 22
 
 /** うねる等高線の大地と、その上の空。大地は環境、空の光の帯はパッド、奥へ走る柱はアルペジオ。 */
 class HorizonScene : Scene {
@@ -57,7 +55,6 @@ class HorizonScene : Scene {
         light.softness = 0f
         ground(light, state, stage)
         light.softness = 1f
-        ripples(light, stage)
         light.softness = 0.7f * stage.texture.softness
         pillars(light, state, stage)
         light.softness = 0f
@@ -186,24 +183,6 @@ class HorizonScene : Scene {
         return stage.touch * exp(-across * across - up * up)
     }
 
-    /** 雨の音があるパッチで、大地のあちこちに浮かんで消える淡い輪。 */
-    private fun ripples(light: Light, stage: Stage) = drops(stage) { place, other, age, strength ->
-        val z = 1.5f + 3.5f * place
-        val center = (other * 2f - 1f) * 0.6f * z
-        val radius = 0.02f + 0.2f * sqrt(age)
-        val tint = stage.tint.toward(stage.second, other).toward(Tint.White, 0.25f)
-        var beforeX = 0f
-        var beforeY = 0f
-        for (i in 0..RIPPLE_POINTS) {
-            val angle = i * TAU / RIPPLE_POINTS
-            val deep = (z + sin(angle) * radius).coerceAtLeast(0.5f)
-            val x = (center + cos(angle) * radius) / deep
-            val y = groundAt(deep)
-            if (i > 0) put(light, beforeX, beforeY, x, y, 0.004f, tint, strength * 0.6f, strength * 0.6f, 0.25f)
-            beforeX = x
-            beforeY = y
-        }
-    }
 
     /** 手前で立ち上がり、奥へ走る光の柱。高い音ほど高い。 */
     private fun pillars(light: Light, state: ShowState, stage: Stage) {

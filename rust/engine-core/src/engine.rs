@@ -14,7 +14,6 @@ use crate::pad::Pad;
 use crate::patch::{ArpStep, BassStep, Effects, SampleSlot, Timbre, DRUMS, SAMPLES};
 use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
-use crate::rain::Rain;
 use crate::reverb::Reverb;
 use crate::sampler::{SampleBank, Sampler};
 use crate::transition::Transition;
@@ -131,7 +130,6 @@ pub struct Engine {
     bass: Bass,
     arpeggio: Arpeggio,
     percussion: Percussion,
-    rain: Rain,
     sampler: Sampler,
     ear: Ear,
     vocoder: Vocoder,
@@ -185,7 +183,6 @@ impl Engine {
             bass: Bass::new(sample_rate),
             arpeggio: Arpeggio::new(sample_rate),
             percussion: Percussion::new(sample_rate),
-            rain: Rain::new(sample_rate),
             sampler: Sampler::new(sample_rate),
             ear: Ear::new(sample_rate),
             vocoder: Vocoder::new(sample_rate),
@@ -431,7 +428,6 @@ impl Engine {
             self.patch.wobble_turn(position.max(0.0)),
         );
         self.percussion.control(mix.drum_cutoff.value().exp2());
-        self.rain.control(mix.rain_strength.value());
         let cutoffs = mix.samples.each_ref().map(|s| s.cutoff.value().exp2());
         if self.playing {
             self.sampler.flow(&self.patch.samples, bank);
@@ -480,13 +476,12 @@ impl Engine {
             .map(|s| s * mix.arp_level.value());
         let bass = self.bass.next_sample() * mix.bass_level.value();
         let hits = self.percussion.next_sample();
-        let rain = self.rain.next_frame().map(|s| s * mix.rain_level.value());
-        let drums = rain.map(|rain| (hits + rain) * mix.drum_level.value());
+        let drums = hits * mix.drum_level.value();
 
         let send = |sends: [&Smoothed; 4]| {
             let [pad_send, arp_send, drum_send, bass_send] = sends.map(Smoothed::value);
             [0, 1].map(|i| {
-                pad[i] * pad_send + arp[i] * arp_send + drums[i] * drum_send + bass * bass_send
+                pad[i] * pad_send + arp[i] * arp_send + drums * drum_send + bass * bass_send
             })
         };
         let mut to_delay = send([
@@ -537,7 +532,7 @@ impl Engine {
         }
         let tail = self.reverb.process(to_reverb);
         [0, 1].map(|i| {
-            let mut dry = pad[i] + arp[i] + drums[i] + echo[i] + bass;
+            let mut dry = pad[i] + arp[i] + drums + echo[i] + bass;
             if voice.is_some() {
                 dry += sung;
             }
@@ -835,8 +830,6 @@ struct Mix {
     reverb_seconds: Smoothed,
     dry_level: Smoothed,
     feedback: Smoothed,
-    rain_level: Smoothed,
-    rain_strength: Smoothed,
     samples: [SampleMix; SAMPLES],
     sample_rate: f32,
 }
@@ -875,8 +868,6 @@ impl Mix {
             reverb_seconds: new(),
             dry_level: new(),
             feedback: new(),
-            rain_level: new(),
-            rain_strength: new(),
             samples: std::array::from_fn(|_| SampleMix {
                 level: new(),
                 cutoff: new(),
@@ -985,8 +976,6 @@ impl Mix {
         };
         let feedback = (feedback + more_echo).min(MAX_FEEDBACK);
         set(&mut self.feedback, feedback);
-        set(&mut self.rain_level, drums.rain);
-        set(&mut self.rain_strength, targets.get(D::DrumDensity));
         set(&mut self.reverb_level, REVERB_GAIN * level);
         // 深くすると、大きくなるだけでなく長く残る。
         set(
@@ -1018,8 +1007,6 @@ impl Mix {
             &mut self.reverb_seconds,
             &mut self.dry_level,
             &mut self.feedback,
-            &mut self.rain_level,
-            &mut self.rain_strength,
         ] {
             value.advance();
         }

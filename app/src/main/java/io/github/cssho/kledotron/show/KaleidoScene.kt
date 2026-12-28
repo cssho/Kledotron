@@ -7,7 +7,6 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 private const val FOLDS = 6
 /** 鏡と鏡の間の角度。この中に描いたものが、全体に写る。 */
@@ -18,7 +17,6 @@ private const val RIM_BARS = 14
 private const val RIM = 0.47f
 private const val STARS = 9
 private const val SPARKS = 5
-private const val RIPPLE_POINTS = 10
 
 /** 鏡に写って、中心のまわりに対称に広がる模様。 */
 class KaleidoScene : Scene {
@@ -44,7 +42,6 @@ class KaleidoScene : Scene {
         stars(light, stage)
         rim(light, stage)
         light.softness = 1f
-        ripples(light, stage)
         light.softness = 0.7f * stage.texture.softness
         petals(light, state, stage)
         kicks(light, state, stage)
@@ -192,28 +189,6 @@ class KaleidoScene : Scene {
             }
         }
 
-    /** 雨の音があるパッチで、対称に浮かんで消える淡い輪。写る数だけ増えるので、もとは少しだけ描く。 */
-    private fun ripples(light: Light, stage: Stage) = drops(stage) { place, other, age, strength ->
-        if (other < 0.2f) {
-            val away = 0.18f + 0.55f * other * 5f
-            val across = cos(place * WEDGE) * away
-            val up = sin(place * WEDGE) * away
-            val radius = 0.01f + 0.08f * sqrt(age)
-            val tint = stage.tint.toward(stage.second, place).toward(Tint.White, 0.25f)
-            var beforeRadius = 0f
-            var beforeAngle = 0f
-            for (i in 0..RIPPLE_POINTS) {
-                val angle = i * TAU / RIPPLE_POINTS
-                val x = across + cos(angle) * radius
-                val y = up + sin(angle) * radius
-                val nowRadius = hypot(x, y)
-                val nowAngle = atan2(y, x)
-                if (i > 0) fold(light, beforeRadius, beforeAngle, nowRadius, nowAngle, 0.004f, tint, strength * 0.4f, strength * 0.4f, 0.25f)
-                beforeRadius = nowRadius
-                beforeAngle = nowAngle
-            }
-        }
-    }
 
     private fun sparks(light: Light, stage: Stage) {
         if (stage.shake < 0.05f) return

@@ -91,8 +91,6 @@
     <string name="timbre_kick">キック</string>
     <string name="timbre_snare">スネア</string>
     <string name="timbre_hat">ハイハット</string>
-    <string name="timbre_rain">雨の音</string>
-    <string name="timbre_background">背景</string>
     <string name="timbre_kick_decay">キックの長さ</string>
     <string name="timbre_snare_decay">スネアの長さ</string>
     <string name="timbre_hat_decay">ハイハットの長さ</string>

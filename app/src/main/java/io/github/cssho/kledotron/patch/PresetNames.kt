@@ -9,7 +9,6 @@ package io.github.cssho.kledotron.patch
 val ENGLISH_NAMES = mapOf(
     "ネオン" to "Neon", "きらめき" to "Sparkle", "にぎやかさ" to "Bustle", "奥行き" to "Depth",
     "夜明け" to "Dawn", "光" to "Light", "ささやき" to "Whisper",
-    "雨の部屋" to "Rain Room", "窓あかり" to "Window Light", "雨足" to "Rainfall", "部屋の広さ" to "Room Size",
     "回路" to "Circuit", "電圧" to "Voltage", "負荷" to "Load", "反響" to "Echoes",
     "漂流" to "Drift", "潮位" to "Tide", "ざわめき" to "Murmur", "深さ" to "Depths",
     "王冠" to "Crown", "玉座" to "Throne", "重さ" to "Weight", "残響" to "Reverb",

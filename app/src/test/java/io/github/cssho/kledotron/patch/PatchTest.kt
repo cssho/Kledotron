@@ -145,13 +145,13 @@ class PatchTest {
     @Test
     fun lastStateSurvivesRestart() {
         val first = holder()
-        first.select("preset:rain")
+        first.select("preset:dawn")
         first.connect(TILT, -0.35f)
         first.setMacroPosition(1, 0.8f)
         first.saveLastState()
         val second = holder()
         assertEquals(first.patch, second.patch)
-        assertEquals("preset:rain", second.currentId)
+        assertEquals("preset:dawn", second.currentId)
         assertTrue(second.isModified)
         assertOutputMatches(first.patch)
     }

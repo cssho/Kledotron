@@ -12,7 +12,6 @@ import kotlin.math.ln
  * @param softness 粒のにじみ。アルペジオの柔らかさから決まる。
  * @param tail 粒が残る長さ。アルペジオの長さから決まる。
  * @param linger 残像の残り方。残響の長さから決まる。
- * @param rain 盤に浮かぶ波紋の量。
  */
 data class Texture(
     val calm: Float = 0.5f,
@@ -20,7 +19,6 @@ data class Texture(
     val softness: Float = 0f,
     val tail: Float = 0.5f,
     val linger: Float = 0.5f,
-    val rain: Float = 0f,
 )
 
 fun textureOf(timbre: Timbre) = Texture(
@@ -29,7 +27,6 @@ fun textureOf(timbre: Timbre) = Texture(
     softness = timbre[TimbreItem.ARP_SOFT],
     tail = place(timbre[TimbreItem.ARP_DECAY], 0.1f, 1.2f),
     linger = place(timbre[TimbreItem.REVERB_SECONDS], 1.5f, 7.5f),
-    rain = if (timbre[TimbreItem.DRUM_LEVEL] > 0f) timbre[TimbreItem.DRUM_RAIN] else 0f,
 )
 
 /** 耳で感じる違いに合わせて、比で並べた時の位置。 */

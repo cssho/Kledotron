@@ -91,8 +91,8 @@ fn every_song_keeps_sounding_while_it_changes() {
     // 盛り上がりと、引く楽器が違う静かな所の、全部を通る。
     std::thread::scope(|scope| {
         for name in [
-            "neon", "dawn", "rain", "circuit", "drift", "crown", "outage", "street", "window",
-            "march", "roar", "garden", "shore",
+            "neon", "dawn", "circuit", "drift", "crown", "outage", "street", "window", "march",
+            "roar", "garden", "shore",
         ] {
             scope.spawn(move || {
                 let take = play(&preset(name, "wide"), 128 * 13, None);

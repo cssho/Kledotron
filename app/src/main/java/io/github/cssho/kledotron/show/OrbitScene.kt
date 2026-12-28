@@ -4,7 +4,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 private const val RING_POINTS = 144
 private const val RING_RADIUS = 0.19f
@@ -13,7 +12,6 @@ private const val RAYS = 96
 private const val CROWN_BARS = 72
 private const val CROWN_RADIUS = 0.45f
 private const val SPARKS = 48
-private const val RIPPLE_POINTS = 20
 private const val KICK_TRAIL = 0.22f
 /** 一番傾けた時の、盤の角度(ラジアン)。 */
 private const val MOST_TILT = 0.8f
@@ -39,7 +37,6 @@ class OrbitScene : Scene {
         currents(light, stage)
         crown(light, stage)
         light.softness = 1f
-        ripples(light, stage)
         light.softness = 0.7f * stage.texture.softness
         rays(light, state, stage)
         kicks(light, state, stage)
@@ -119,25 +116,6 @@ class OrbitScene : Scene {
         }
     }
 
-    /** 雨の音があるパッチで、盤のあちこちに浮かんで消える淡い輪。 */
-    private fun ripples(light: Light, stage: Stage) = drops(stage) { place, other, age, strength ->
-        val angle = place * TAU
-        val away = 0.25f + 0.6f * other
-        val across = cos(angle + turn) * away
-        val up = sin(angle + turn) * away
-        val radius = 0.01f + (0.09f + 0.07f * scatter((place * 97).toInt(), 0.618034f)) * sqrt(age)
-        val tint = stage.tint.toward(stage.second, other).toward(Tint.White, 0.25f)
-        var beforeX = 0f
-        var beforeY = 0f
-        for (i in 0..RIPPLE_POINTS) {
-            val around = i * TAU / RIPPLE_POINTS
-            val nowX = xAt(across + cos(around) * radius, up + sin(around) * radius)
-            val nowY = yAt(across + cos(around) * radius, up + sin(around) * radius)
-            if (i > 0) light.line(beforeX, beforeY, nowX, nowY, 0.0045f, tint, strength * 0.42f, trail = 0.25f)
-            beforeX = nowX
-            beforeY = nowY
-        }
-    }
 
     /** 輪から外へ伸びる光線。和音の形に合わせて長さが変わり、キックで伸びる。 */
     private fun rays(light: Light, state: ShowState, stage: Stage) {

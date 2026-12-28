@@ -26,8 +26,6 @@ class SceneTest {
         touch = 1f
         touchX = 0.2f
         touchY = 0.3f
-        rain = 1f
-        rainForce = 1f
         texture = Texture(tail = 1f, softness = 1f)
         tint = Tint(1f, 0.2f, 0.7f)
         second = Tint(0.6f, 0.3f, 1f)

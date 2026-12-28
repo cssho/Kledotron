@@ -93,8 +93,6 @@
     <string name="timbre_kick">Kick</string>
     <string name="timbre_snare">Snare</string>
     <string name="timbre_hat">Hi-hat</string>
-    <string name="timbre_rain">Rain</string>
-    <string name="timbre_background">Background</string>
     <string name="timbre_kick_decay">Kick decay</string>
     <string name="timbre_snare_decay">Snare decay</string>
     <string name="timbre_hat_decay">Hi-hat decay</string>

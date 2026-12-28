@@ -553,8 +553,8 @@ fn dragging_any_timbre_item_does_not_click_or_break() {
         ),
         (
             "drums",
-            r#"{"level":0,"cutoff":200,"kick":0,"snare":0,"hat":0,"rain":0,"kick_decay":0.03,"snare_decay":0.02,"hat_decay":0.005,"delay":0,"reverb":0}"#,
-            r#"{"level":1,"cutoff":18000,"kick":1,"snare":1,"hat":1,"rain":1,"kick_decay":1,"snare_decay":1,"hat_decay":0.5,"delay":1,"reverb":1}"#,
+            r#"{"level":0,"cutoff":200,"kick":0,"snare":0,"hat":0,"kick_decay":0.03,"snare_decay":0.02,"hat_decay":0.005,"delay":0,"reverb":0}"#,
+            r#"{"level":1,"cutoff":18000,"kick":1,"snare":1,"hat":1,"kick_decay":1,"snare_decay":1,"hat_decay":0.5,"delay":1,"reverb":1}"#,
         ),
         (
             "effects",

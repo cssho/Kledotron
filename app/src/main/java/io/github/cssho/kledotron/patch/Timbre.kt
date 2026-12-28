@@ -103,7 +103,6 @@ enum class TimbreItem(
     DRUM_CLAP(TimbrePart.DRUMS, "clap", TimbreScale.SHARE, 0.6f, 0f, 1f),
     DRUM_OPEN_HAT(TimbrePart.DRUMS, "open_hat", TimbreScale.SHARE, 0.4f, 0f, 1f),
     DRUM_COWBELL(TimbrePart.DRUMS, "cowbell", TimbreScale.SHARE, 0.4f, 0f, 1f),
-    DRUM_RAIN(TimbrePart.DRUMS, "rain", TimbreScale.SHARE, 0f, 0f, 1f),
     DRUM_REVERB(TimbrePart.DRUMS, "reverb", TimbreScale.SHARE, 0.1f, 0f, 1f),
     DRUM_CUTOFF(TimbrePart.DRUMS, "cutoff", TimbreScale.HERTZ, 12_000f, 200f, 18_000f),
     DRUM_KICK_DECAY(TimbrePart.DRUMS, "kick_decay", TimbreScale.SECONDS, 0.22f, 0.03f, 1f),

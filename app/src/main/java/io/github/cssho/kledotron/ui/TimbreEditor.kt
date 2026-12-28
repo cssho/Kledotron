@@ -116,10 +116,9 @@ private enum class Drum(vararg val items: TimbreItem) {
     COWBELL(TimbreItem.DRUM_COWBELL, TimbreItem.DRUM_COWBELL_DECAY, TimbreItem.DRUM_COWBELL_TONE),
 }
 
-/** どの楽器にも属さない、ドラム全体の項目。雨は拍を刻まないので、分けて出す。 */
+/** どの楽器にも属さない、ドラム全体の項目。 */
 private val DRUMS_IN_COMMON =
-    TimbreItem.entries.filter { it.part == TimbrePart.DRUMS } - Drum.entries.flatMap { it.items.asList() }.toSet() -
-        TimbreItem.DRUM_RAIN
+    TimbreItem.entries.filter { it.part == TimbrePart.DRUMS } - Drum.entries.flatMap { it.items.asList() }.toSet()
 
 /** 全体に効く項目、比べながら決める音量、楽器ごとの細かい項目の順に並べる。 */
 @Composable
@@ -134,9 +133,6 @@ private fun DrumItems(holder: PatchHolder, columns: Int) {
         val details = drum.items.drop(1)
         if (details.isEmpty()) continue
         Group(stringResource(drum.items.first().label)) { Items(holder, details, columns) { it.shortLabel } }
-    }
-    if (holder.hasRain) {
-        Group(stringResource(R.string.timbre_background)) { Items(holder, listOf(TimbreItem.DRUM_RAIN), columns) }
     }
 }
 
@@ -364,7 +360,6 @@ private val TimbreItem.shortLabel
         TimbreItem.DRUM_OPEN_HAT,
         TimbreItem.DRUM_CLAP,
         TimbreItem.DRUM_COWBELL,
-        TimbreItem.DRUM_RAIN,
         -> R.string.timbre_level
         TimbreItem.DRUM_KICK_DECAY,
         TimbreItem.DRUM_SNARE_DECAY,
@@ -429,7 +424,6 @@ internal val TimbreItem.label
         TimbreItem.DRUM_COWBELL_TONE -> R.string.timbre_cowbell_tone
         TimbreItem.DRUM_SNARE_RING -> R.string.timbre_snare_ring
         TimbreItem.DRUM_HAT_METAL -> R.string.timbre_hat_metal
-        TimbreItem.DRUM_RAIN -> R.string.timbre_rain
         TimbreItem.DRUM_KICK_DECAY -> R.string.timbre_kick_decay
         TimbreItem.DRUM_SNARE_DECAY -> R.string.timbre_snare_decay
         TimbreItem.DRUM_HAT_DECAY -> R.string.timbre_hat_decay

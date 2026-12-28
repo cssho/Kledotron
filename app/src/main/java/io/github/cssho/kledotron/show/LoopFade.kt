@@ -1,7 +1,6 @@
 package io.github.cssho.kledotron.show
 
 import kotlin.math.PI
-import kotlin.math.floor
 import kotlin.math.round
 import kotlin.math.roundToInt
 
@@ -66,14 +65,6 @@ class Flow {
 
     /** 1 秒に [rate] 回くり返す動きの位置。整数の分は、回った回数。 */
     fun cycles(rate: Float): Float = if (length == 0f) now * rate else origin * rate + round(rate * length) * progress
-
-    /** [cycles] で [start] から進んだ回数を、録画のたびに同じ順で並ぶ番号にする。 */
-    fun lapOf(rate: Float, start: Float): Float {
-        val lap = floor(cycles(rate) + start)
-        if (length == 0f) return lap
-        val first = floor(origin * rate + start)
-        return first + (lap - first).mod(round(rate * length).coerceAtLeast(1f))
-    }
 }
 
 /**
