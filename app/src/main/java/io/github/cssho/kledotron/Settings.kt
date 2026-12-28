@@ -11,6 +11,7 @@ import io.github.cssho.kledotron.show.Picture
 private const val OUTSIDE_CHORDS = "outside_chords"
 private const val CONTINUES_AWAY = "continues_away"
 private const val PICTURE = "picture"
+private const val LANGUAGE = "language"
 private const val REST_SECONDS = "rest_seconds"
 private const val HAS_SEEN_GUIDE = "has_seen_guide"
 private const val HEARS_ROOM = "hears_room"
@@ -36,6 +37,10 @@ class Settings(private val preferences: SharedPreferences) {
 
     /** 触らない時に絵だけにするまでの秒数。0 は、絵だけにしない。 */
     var restSeconds by mutableIntStateOf(preferences.getInt(REST_SECONDS, 10))
+        private set
+
+    /** 表示に使う言語。 */
+    var language by mutableStateOf(Language.of(preferences.getString(LANGUAGE, null)))
         private set
 
     /** 初回の案内を見終えたか。 */
@@ -78,6 +83,11 @@ class Settings(private val preferences: SharedPreferences) {
     fun restAfter(seconds: Int) {
         restSeconds = seconds
         preferences.edit { putInt(REST_SECONDS, seconds) }
+    }
+
+    fun chooseLanguage(next: Language) {
+        language = next
+        preferences.edit { putString(LANGUAGE, next.tag) }
     }
 
     fun seeGuide(hasSeen: Boolean) {

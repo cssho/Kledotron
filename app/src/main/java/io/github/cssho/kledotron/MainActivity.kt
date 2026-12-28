@@ -1,10 +1,11 @@
 package io.github.cssho.kledotron
 
+import android.content.Context
 import android.graphics.Color.TRANSPARENT
 import android.media.AudioManager
 import android.os.Bundle
-import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.view.KeyEvent
+import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -31,6 +32,11 @@ class MainActivity : ComponentActivity() {
     private val studio get() = (application as KledotronApp).studio
     private val samples get() = (application as KledotronApp).samples
     private val patchHolder get() = (application as KledotronApp).patchHolder
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        languageOverride((newBase.applicationContext as KledotronApp).settings.language)?.let(::applyOverrideConfiguration)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +68,7 @@ class MainActivity : ComponentActivity() {
                     studio = studio,
                     samples = samples,
                     onShowing = { isShowing = it },
+                    onLanguage = { changeLanguage(settings, it) },
                     onEnable = { if (it in sources.microphones) enableMicrophone() else enableWifiScan() },
                 )
             }
@@ -87,6 +94,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        syncLanguage(settings)
         playback.show()
     }
 

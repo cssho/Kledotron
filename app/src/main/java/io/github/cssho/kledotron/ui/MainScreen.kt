@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.cssho.kledotron.Language
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.audio.NativeEngine
@@ -97,6 +98,7 @@ fun MainScreen(
     studio: SampleStudio,
     samples: SampleStore,
     onShowing: (Boolean) -> Unit,
+    onLanguage: (Language) -> Unit,
     onEnable: (Source) -> Unit,
 ) {
     var isShowing by rememberSaveable { mutableStateOf(false) }
@@ -230,7 +232,7 @@ fun MainScreen(
                                             )
                                         }
                                         Sheet.Settings -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.tab_settings) }) {
-                                            SettingsEditor(options, sources, settings, midi, playback, frame, onEnable) {
+                                            SettingsEditor(options, sources, settings, midi, playback, frame, onLanguage, onEnable) {
                                                 drawer.close()
                                                 settings.seeGuide(false)
                                             }

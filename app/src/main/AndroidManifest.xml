@@ -42,10 +42,10 @@
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="io.github.cssho.kledotron.cast.CastSetup" />
 
-        <!-- 画面の回転やサイズ変更で作り直さず、音を途切れさせない。 -->
+        <!-- 画面の回転、サイズや言語の変更で作り直さず、音を途切れさせない。 -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

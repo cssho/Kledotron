@@ -355,6 +355,8 @@
     <string name="show_only">プレビュー</string>
     <string name="record_start">録画を始める</string>
     <string name="record_busy">録音が終わると、録画できます。</string>
+    <string name="settings_language">言語(Language)</string>
+    <string name="language_system">端末に合わせる</string>
     <string name="settings_rest">操作を隠すまで</string>
     <string name="settings_rest_never">隠さない</string>
     <string name="settings_picture">絵</string>

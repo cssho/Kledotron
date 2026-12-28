@@ -22,6 +22,8 @@ android {
     buildFeatures { compose = true }
     // 端末の設定で、このアプリだけ言語を変えられるようにする(Android 13 以降)。
     androidResources { generateLocaleConfig = true }
+    // アプリの中で言語を替えられるように、端末の言語以外の文言も配る。
+    bundle { language { enableSplit = false } }
 }
 
 dependencies {

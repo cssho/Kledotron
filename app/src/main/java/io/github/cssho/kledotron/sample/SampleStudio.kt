@@ -30,6 +30,8 @@ class SampleStudio(
     private val worker: ExecutorService,
     private val playback: Playback,
     private val holder: PatchHolder,
+    /** 選んでいる言語の文言。 */
+    private val words: () -> Context,
 ) {
     sealed interface Stage {
         data object Idle : Stage
@@ -190,7 +192,7 @@ class SampleStudio(
                 if (shaped == null || name == null) {
                     failure = if (pcm != null && shaped == null) R.string.sample_silent else failed
                 } else {
-                    val sample = Sample(name, label ?: context.getString(R.string.sample_recorded))
+                    val sample = Sample(name, label ?: words().getString(R.string.sample_recorded))
                     holder.setSample(slot, sample, shaped.shape)
                 }
             }
@@ -211,7 +213,7 @@ class SampleStudio(
             // 相手のアプリの作りによって、いろいろな例外が来る。名前がなくても取り込める。
             null
         }
-        return name?.substringBeforeLast('.')?.take(MOST_LABEL)?.ifBlank { null } ?: context.getString(R.string.sample_file)
+        return name?.substringBeforeLast('.')?.take(MOST_LABEL)?.ifBlank { null } ?: words().getString(R.string.sample_file)
     }
 
     companion object {

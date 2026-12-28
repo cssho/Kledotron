@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -28,6 +29,7 @@ import io.github.cssho.kledotron.KledotronApp
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.cast.VOLUME_STEPS
 import io.github.cssho.kledotron.cast.volumeStep
+import io.github.cssho.kledotron.inLanguage
 import io.github.cssho.kledotron.patch.localPatchName
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -42,7 +44,8 @@ private const val ACTION_DISMISS = "dismiss"
 class PlaybackService : Service() {
     private val playback get() = (application as KledotronApp).playback
     private val patches get() = (application as KledotronApp).patchHolder
-    private val title get() = patches.localPatchName(getString(R.string.language))
+    private val words get() = inLanguage((application as KledotronApp).settings.language)
+    private val title get() = patches.localPatchName(words.getString(R.string.language))
     private val sources get() = (application as KledotronApp).sources
     private val caster get() = (application as KledotronApp).caster
     private val scope = MainScope()
@@ -53,6 +56,11 @@ class PlaybackService : Service() {
 
     private val phones = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = playback.losePhones()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        update()
     }
 
     override fun onCreate() {
@@ -69,7 +77,7 @@ class PlaybackService : Service() {
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kledotron:playback")
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.playback_channel), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, words.getString(R.string.playback_channel), NotificationManager.IMPORTANCE_LOW),
         )
         ContextCompat.registerReceiver(
             this,
@@ -79,7 +87,7 @@ class PlaybackService : Service() {
         )
         update()
         playback.onServiceStarted(this)
-        scope.launch { snapshotFlow { listOf(patches.patch.name, sources.isListening, caster.deviceName, caster.isRejoining) }.collect { update() } }
+        scope.launch { snapshotFlow { listOf(patches.patch.name, sources.isListening, caster.deviceName, caster.isRejoining, (application as KledotronApp).settings.language) }.collect { update() } }
         scope.launch { snapshotFlow { caster.isOn }.collect(::routeVolume) }
         scope.launch { snapshotFlow { caster.volume }.collect { remote?.currentVolume = volumeStep(it) } }
     }
@@ -157,7 +165,7 @@ class PlaybackService : Service() {
         session.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, getString(R.string.app_name))
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, words.getString(R.string.app_name))
                 .build(),
         )
         val state = if (playback.isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
@@ -177,13 +185,13 @@ class PlaybackService : Service() {
         val isPlaying = playback.isPlaying
         val toggle = Notification.Action.Builder(
             Icon.createWithResource(this, if (isPlaying) R.drawable.ic_stop else R.drawable.ic_play),
-            getString(if (isPlaying) R.string.stop else R.string.play),
+            words.getString(if (isPlaying) R.string.stop else R.string.play),
             command(ACTION_TOGGLE),
         ).build()
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(caster.deviceName?.let { getString(if (caster.isRejoining) R.string.cast_rejoining else R.string.cast_playing_on, it) } ?: getString(R.string.app_name))
+            .setContentText(caster.deviceName?.let { words.getString(if (caster.isRejoining) R.string.cast_rejoining else R.string.cast_playing_on, it) } ?: getString(R.string.app_name))
             .setContentIntent(
                 PendingIntent.getActivity(
                     this,

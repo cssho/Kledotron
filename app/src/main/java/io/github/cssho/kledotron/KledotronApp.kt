@@ -42,7 +42,7 @@ class KledotronApp : Application() {
     val playback by lazy { Playback(this, settings, sources, midi, sound, caster) }
     private val worker = Executors.newSingleThreadExecutor()
     val samples by lazy { SampleStore(assets, File(filesDir, "samples"), worker) }
-    val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder) }
+    val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder) { inLanguage(settings.language) } }
     val caster by lazy { Caster(this, worker) }
     val patchHolder by lazy {
         val sourceIds = sources.all.map { it.id }

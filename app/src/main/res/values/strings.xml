@@ -357,6 +357,8 @@
     <string name="show_only">Preview</string>
     <string name="record_start">Start recording</string>
     <string name="record_busy">You can record video after the audio recording ends.</string>
+    <string name="settings_language">Language</string>
+    <string name="language_system">System default</string>
     <string name="settings_rest">Hide controls after</string>
     <string name="settings_rest_never">Never</string>
     <string name="settings_picture">Picture</string>

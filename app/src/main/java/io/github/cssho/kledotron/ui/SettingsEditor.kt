@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import io.github.cssho.kledotron.Language
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.REST_CHOICES
 import io.github.cssho.kledotron.Settings
@@ -26,6 +27,7 @@ fun SettingsEditor(
     midi: MidiOutput,
     playback: Playback,
     frame: LongState,
+    onLanguage: (Language) -> Unit,
     onEnable: (Source) -> Unit,
     onGuide: () -> Unit,
 ) {
@@ -44,5 +46,20 @@ fun SettingsEditor(
     SensorSection(sources, settings, frame, isWide = false, onEnable)
     MidiSection(midi)
     CastSection()
+    Picker(
+        stringResource(R.string.settings_language),
+        settings.language,
+        Language.entries,
+        // 読めない言語になっていても選び直せるように、それぞれの言語で書く。
+        {
+            when (it) {
+                Language.SYSTEM -> stringResource(R.string.language_system)
+                Language.JAPANESE -> "日本語"
+                Language.ENGLISH -> "English"
+            }
+        },
+        onLanguage,
+        Modifier.fillMaxWidth(),
+    )
     FrameButton(onGuide, Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_again)) }
 }
