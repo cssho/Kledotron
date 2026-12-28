@@ -82,7 +82,7 @@ fun TimbreEditor(part: TimbrePart, onPart: (TimbrePart) -> Unit, holder: PatchHo
     when {
         part.slot != null -> {
             val select = { next: TimbrePart ->
-                // 「フォーカス」は、2 つのサンプルをまとめて鳴らすので、切り替えても続ける。
+                // 「ソロ」は、2 つのサンプルをまとめて鳴らすので、切り替えても続ける。
                 if (holder.solo == part) holder.soloOnly(next)
                 onPart(next)
             }

@@ -40,6 +40,8 @@ pub struct Controls {
     loop_kept: AtomicU32,
     /// [`Leave`] の番号。
     leave: AtomicU32,
+    /// [`Join`] の番号。
+    join: AtomicU32,
     /// 曲を終えて、音量が 0 になったら 1。音声側だけが書く。
     has_left: AtomicU32,
     /// パッチの代わりに使う時間変化の番号に 1 を足したもの。0 なら、パッチのとおり。
@@ -56,6 +58,18 @@ pub enum Leave {
     AtLapEnd,
     /// すぐに、短く消す。
     Now,
+}
+
+/// 前の曲と次の曲の、つなぎ方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Join {
+    /// 音量を下げ、次の曲を上げる。
+    Fade = 0,
+    /// 高い音から削っていき、次の曲を低い音から開く。
+    Filter,
+    /// 最後の音をくり返しながら遠ざけ、その響きの上で次の曲を始める。
+    Echo,
 }
 
 /// くり返し再生するための録音。頭のステップは、曲の頭から数える。
@@ -80,6 +94,7 @@ impl Controls {
             loop_length: AtomicU32::new(0),
             loop_kept: AtomicU32::new(0),
             leave: AtomicU32::new(0),
+            join: AtomicU32::new(0),
             has_left: AtomicU32::new(0),
             variation: AtomicU32::new(0),
         }
@@ -90,6 +105,18 @@ impl Controls {
     /// 次のパッチを渡してから `Stay` にすると、その曲が小さい音から始まる。
     pub fn set_leave(&self, leave: Leave) {
         self.leave.store(leave as u32, Ordering::Release);
+    }
+
+    pub fn set_join(&self, join: Join) {
+        self.join.store(join as u32, Ordering::Relaxed);
+    }
+
+    pub(crate) fn join(&self) -> Join {
+        match self.join.load(Ordering::Relaxed) {
+            1 => Join::Filter,
+            2 => Join::Echo,
+            _ => Join::Fade,
+        }
     }
 
     pub fn has_left(&self) -> bool {

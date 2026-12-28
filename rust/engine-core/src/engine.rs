@@ -1,7 +1,7 @@
 use crate::arpeggio::Arpeggio;
 use crate::bass::Bass;
 use crate::clock::Clock;
-use crate::controls::{Leave, Loop};
+use crate::controls::Loop;
 use crate::delay::Delay;
 use crate::dsp::{Random, Smoothed, CONTROL_FRAMES};
 use crate::ear::Ear;
@@ -17,6 +17,7 @@ use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
 use crate::reverb::Reverb;
 use crate::sampler::{SampleBank, Sampler};
+use crate::transition::Transition;
 use crate::variation::{lap_beats, Variation};
 use crate::vocoder::Vocoder;
 use crate::{Controls, Destination, ModMatrix, Part, Patch};
@@ -89,10 +90,6 @@ const TUNED_KICK_SECONDS: f32 = 0.4;
 const FADE_IN_SECONDS: f32 = 0.01;
 /// 音がぶつ切りに聞こえないように、停止は余韻を残して消す。
 const FADE_OUT_SECONDS: f32 = 0.3;
-/// 曲を替える時の、音量の上げ下げ。
-const LEAVE_SECONDS: f32 = 4.0;
-const LEAVE_NOW_SECONDS: f32 = 1.0;
-const ARRIVE_SECONDS: f32 = 2.0;
 
 /// クロック、進行、4 つのボイス、エフェクトをつないで音を作る。
 ///
@@ -150,11 +147,7 @@ pub struct Engine {
     fade: f32,
     fade_in_step: f32,
     fade_out_step: f32,
-    /// 曲を替える時の音量。ふだんは 1。
-    swell: f32,
-    leave: Leave,
-    /// 今の曲を小さくし始めた。
-    is_leaving: bool,
+    transition: Transition,
     /// パッチの代わりに使う時間変化。
     wanted_variation: Option<u32>,
 }
@@ -208,9 +201,7 @@ impl Engine {
             fade: 0.0,
             fade_in_step: 1.0 / (FADE_IN_SECONDS * sample_rate),
             fade_out_step: 1.0 / (FADE_OUT_SECONDS * sample_rate),
-            swell: 1.0,
-            leave: Leave::Stay,
-            is_leaving: false,
+            transition: Transition::new(sample_rate),
             wanted_variation: None,
         }
     }
@@ -254,12 +245,8 @@ impl Engine {
     /// インターリーブ形式のバッファを埋める。1 チャンネルなら左右を混ぜる。
     pub fn render(&mut self, output: &mut [f32], channels: usize, controls: &Controls) {
         // パッチより先に読む。逆だと、次の曲が届く前に、前の曲の音量が戻ることがある。
-        self.leave = controls.leave();
-        self.is_leaving = match self.leave {
-            Leave::Stay => false,
-            Leave::AtLapEnd => self.is_leaving,
-            Leave::Now => true,
-        };
+        self.transition
+            .follow(controls.leave(), controls.join(), self.steps_per_second());
         self.wanted_variation = controls.variation();
         if let Some(patch) = controls.patch.load_newer(&mut self.patch_version) {
             // 別の曲が拍を待っている間は、今の曲の音色を変えない。
@@ -281,10 +268,11 @@ impl Engine {
         );
         targets.add(&self.section);
         if self.fade == 0.0 {
+            self.transition.rest();
+        }
+        let is_replaced = self.next_patch.is_some_and(|p| p.song != self.patch.song);
+        if self.fade == 0.0 || self.transition.is_silent() && is_replaced {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
-            if self.leave == Leave::Stay {
-                self.swell = 1.0;
-            }
             self.sampler.silence();
             if let Some(patch) = self.next_patch.take() {
                 self.take_patch(patch, self.clock.next_step());
@@ -315,7 +303,7 @@ impl Engine {
                 [] => {}
             }
         }
-        controls.report_left(self.is_leaving && self.swell == 0.0);
+        controls.report_left(self.transition.has_left());
     }
 
     fn follow_loop(&mut self, next: Option<Loop>, frames: usize) {
@@ -416,24 +404,8 @@ impl Engine {
         let frame = self.master.process(mixed);
         // 両端の傾きが 0 の曲線で、消え際の角をなくす。
         let fade = self.fade * self.fade * (3.0 - 2.0 * self.fade);
-        let swell = self.next_swell();
-        let level = fade * swell * swell * (3.0 - 2.0 * swell);
-        self.limiter.process(frame).map(|sample| sample * level)
-    }
-
-    fn next_swell(&mut self) -> f32 {
-        if self.is_leaving {
-            let seconds = if self.leave == Leave::Now {
-                LEAVE_NOW_SECONDS
-            } else {
-                LEAVE_SECONDS
-            };
-            self.swell = (self.swell - 1.0 / (seconds * self.sample_rate)).max(0.0);
-        } else if self.next_patch.is_none() {
-            // 次の曲が拍を待っている間は、前の曲を戻さない。
-            self.swell = (self.swell + 1.0 / (ARRIVE_SECONDS * self.sample_rate)).min(1.0);
-        }
-        self.swell
+        let frame = self.transition.process(frame, self.next_patch.is_some());
+        self.limiter.process(frame).map(|sample| sample * fade)
     }
 
     /// 重い計算をまとめて行う。間のフレームは、各ブロックが直線でつなぐ。
@@ -653,7 +625,9 @@ impl Engine {
         self.repeat_loop_end(position);
         if position.is_multiple_of(STEPS_PER_BEAT) {
             let is_lap_start = (position / STEPS_PER_BEAT).is_multiple_of(lap_beats(&self.patch));
-            self.is_leaving |= self.leave == Leave::AtLapEnd && is_lap_start;
+            if is_lap_start {
+                self.transition.reach_lap_end(self.steps_per_second());
+            }
             self.vary(position);
             self.play_pad(position, targets);
             self.vocoder.sing(&self.chord);

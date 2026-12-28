@@ -20,6 +20,9 @@ import io.github.cssho.kledotron.source.SourceRegistry
 
 private const val STATUS_POLL_MILLIS = 200L
 private const val BGM_TICK_MILLIS = 200L
+
+/** 前の曲が消えたら、間を空けずに次の曲を始める。 */
+private const val BGM_CHANGING_TICK_MILLIS = 30L
 /** 離れている間に止めた時、また鳴らせるように通知を残す時間。 */
 private const val IDLE_MILLIS = 10 * 60_000L
 
@@ -85,7 +88,7 @@ class Playback(
             val now = SystemClock.elapsedRealtime()
             bgm.tick(now - last)
             last = now
-            main.postDelayed(this, BGM_TICK_MILLIS)
+            main.postDelayed(this, if (bgm.isChanging) BGM_CHANGING_TICK_MILLIS else BGM_TICK_MILLIS)
         }
     }
     private val endService = object : Runnable {

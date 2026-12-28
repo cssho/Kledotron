@@ -48,7 +48,7 @@
     <string name="timbre_shape">音の形</string>
     <string name="timbre_tone">音質</string>
     <string name="timbre_space">響き</string>
-    <string name="timbre_solo">フォーカス</string>
+    <string name="timbre_solo">ソロ</string>
     <string name="timbre_solo_off">切</string>
     <string name="sample_add">サンプラーを有効化</string>
     <string name="timbre_solo_on">入</string>
@@ -395,4 +395,9 @@
     <string name="bgm_remaining">次の曲まで %1$s</string>
     <string name="bgm_changing">曲の終わりを待っています</string>
     <string name="bgm_busy">録音が終わると、始められます。</string>
+    <string name="bgm_order">順番</string>
+    <string name="bgm_join">曲のつなぎ方</string>
+    <string name="bgm_join_fade">フェード</string>
+    <string name="bgm_join_filter">フィルター</string>
+    <string name="bgm_join_echo">エコー</string>
 </resources>

@@ -50,7 +50,7 @@
     <string name="timbre_shape">Shape</string>
     <string name="timbre_tone">Tone</string>
     <string name="timbre_space">Space</string>
-    <string name="timbre_solo">Focus</string>
+    <string name="timbre_solo">Solo</string>
     <string name="timbre_solo_off">Off</string>
     <string name="sample_add">Enable sampler</string>
     <string name="timbre_solo_on">On</string>
@@ -397,4 +397,9 @@
     <string name="bgm_remaining">Next song in %1$s</string>
     <string name="bgm_changing">Finishing this song</string>
     <string name="bgm_busy">You can start when the recording ends.</string>
+    <string name="bgm_order">Order</string>
+    <string name="bgm_join">Transition</string>
+    <string name="bgm_join_fade">Fade</string>
+    <string name="bgm_join_filter">Filter</string>
+    <string name="bgm_join_echo">Echo</string>
 </resources>

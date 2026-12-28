@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import io.github.cssho.kledotron.show.Picture
 import io.github.cssho.kledotron.patch.Variation
+import io.github.cssho.kledotron.play.Join
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -25,9 +26,10 @@ private const val BGM_MINUTES = "bgm_minutes"
 private const val BGM_SHUFFLES = "bgm_shuffles"
 private const val BGM_VARIATION = "bgm_variation"
 private const val BGM_SONGS = "bgm_songs"
+private const val BGM_JOIN = "bgm_join"
 
 /** BGM で曲を替える間隔(分)。0 は、替えない。 */
-val BGM_MINUTE_CHOICES = listOf(5, 10, 15, 30, 60, 0)
+val BGM_MINUTE_CHOICES = listOf(1, 3, 5, 10, 15, 30, 60, 0)
 
 /** 触らない時に絵だけにするまでの、選べる秒数。0 は、絵だけにしない。 */
 val REST_CHOICES = listOf(5, 10, 30, 60, 0)
@@ -69,6 +71,15 @@ class Settings(private val preferences: SharedPreferences) {
         preferences.getString(BGM_VARIATION, Variation.SLIGHT.id).let { id -> Variation.entries.find { it.id == id } },
     )
         private set
+
+    /** BGM の曲のつなぎ方。 */
+    var bgmJoin by mutableStateOf(Join.entries.find { it.name == preferences.getString(BGM_JOIN, null) } ?: Join.FADE)
+        private set
+
+    fun joinBgmBy(join: Join) {
+        bgmJoin = join
+        preferences.edit { putString(BGM_JOIN, join.name) }
+    }
 
     /** BGM で流す曲の ID。null なら、内蔵の全曲。 */
     var bgmSongs: Set<String>? by mutableStateOf(preferences.getStringSet(BGM_SONGS, null)?.toSet())

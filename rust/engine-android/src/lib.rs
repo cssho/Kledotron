@@ -7,7 +7,8 @@ mod output;
 mod player;
 
 use engine_core::{
-    Destination, Leave, Part, Patch, MAX_BLOCK, MAX_PAD_VOICES, MAX_SAMPLE_FRAMES, MAX_SOURCES,
+    Destination, Join, Leave, Part, Patch, MAX_BLOCK, MAX_PAD_VOICES, MAX_SAMPLE_FRAMES,
+    MAX_SOURCES,
 };
 use jni::errors::{LogErrorAndDefault, ThrowRuntimeExAndDefault};
 use jni::objects::{JFloatArray, JLongArray, JObject, JShortArray, JString};
@@ -245,6 +246,20 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_hasLeft
     _this: JObject<'local>,
 ) -> jboolean {
     output::CONTROLS.has_left()
+}
+
+/// 曲のつなぎ方。0 = フェード、1 = フィルター、2 = エコー。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setJoin<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    join: jint,
+) {
+    output::CONTROLS.set_join(match join {
+        1 => Join::Filter,
+        2 => Join::Echo,
+        _ => Join::Fade,
+    });
 }
 
 /// どの曲にも使う時間変化。0 = なし、1 = 少し、2 = 大きく。負なら、曲ごとの設定に従う。

@@ -3,6 +3,7 @@ package io.github.cssho.kledotron.patch
 import io.github.cssho.kledotron.play.Bgm
 import io.github.cssho.kledotron.play.BgmOutput
 import io.github.cssho.kledotron.play.BgmPlan
+import io.github.cssho.kledotron.play.Join
 import io.github.cssho.kledotron.play.Leave
 import java.io.File
 import org.json.JSONObject
@@ -324,9 +325,14 @@ class PatchTest {
         val asked = mutableListOf<Leave>()
         var isSilent = false
         var level: Int? = null
+        var join: Join? = null
 
         override fun leave(how: Leave) {
             asked += how
+        }
+
+        override fun joinBy(join: Join) {
+            this.join = join
         }
 
         override fun hasLeft() = isSilent
@@ -345,8 +351,9 @@ class PatchTest {
         val home = holder.currentId
         val sound = FakeBgm()
         val bgm = Bgm(holder, sound)
-        bgm.start(BgmPlan(songs, minutes = 1, shuffles = false, variation = 1), isSounding = true)
+        bgm.start(BgmPlan(songs, minutes = 1, shuffles = false, variation = 1, join = Join.ECHO), isSounding = true)
         assertEquals(1, sound.level)
+        assertEquals(Join.ECHO, sound.join)
         assertEquals(edited, holder.patch)
         val stored = state.patch
 

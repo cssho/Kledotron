@@ -19,6 +19,7 @@ import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.samplesOf
 import io.github.cssho.kledotron.play.Bgm
 import io.github.cssho.kledotron.play.BgmOutput
+import io.github.cssho.kledotron.play.Join
 import io.github.cssho.kledotron.play.Leave
 import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.record.SoundRecording
@@ -69,6 +70,8 @@ class KledotronApp : Application() {
 
 private object EngineBgm : BgmOutput {
     override fun leave(how: Leave) = NativeEngine.setLeave(how.ordinal)
+
+    override fun joinBy(join: Join) = NativeEngine.setJoin(join.ordinal)
 
     override fun hasLeft() = NativeEngine.hasLeft()
 

@@ -9,9 +9,14 @@ import io.github.cssho.kledotron.patch.PatchHolder
 /** 曲を替える前に、今の曲をどう終えるか。順番は Rust 側の `Leave` と合わせる。 */
 enum class Leave { STAY, AT_LAP_END, NOW }
 
+/** 前の曲と次の曲の、つなぎ方。順番は Rust 側の `Join` と合わせる。 */
+enum class Join { FADE, FILTER, ECHO }
+
 /** 音声側への頼みごと。テストで差し替える。 */
 interface BgmOutput {
     fun leave(how: Leave)
+
+    fun joinBy(join: Join)
 
     /** [leave] で頼んだ曲が、消え終わったか。 */
     fun hasLeft(): Boolean
@@ -28,6 +33,7 @@ data class BgmPlan(
     val minutes: Int,
     val shuffles: Boolean,
     val variation: Int?,
+    val join: Join = Join.FADE,
 )
 
 /**
@@ -56,6 +62,7 @@ class Bgm(private val patches: PatchHolder, private val output: BgmOutput, priva
         this.plan = plan
         patches.beginVisit()
         output.useVariation(plan.variation)
+        output.joinBy(plan.join)
         restartTimer()
         val current = patches.currentId?.takeIf { it in plan.songs }
         queue.start(current)

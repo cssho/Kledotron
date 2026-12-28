@@ -90,6 +90,9 @@ object NativeEngine {
     /** 今の曲を終わらせる。0 = 終えない、1 = ひと回りの終わりで、2 = すぐに。 */
     external fun setLeave(leave: Int)
 
+    /** 曲のつなぎ方。0 = フェード、1 = フィルター、2 = エコー。 */
+    external fun setJoin(join: Int)
+
     /** [setLeave] で頼んだ曲が、消え終わったか。 */
     external fun hasLeft(): Boolean
 

@@ -1,6 +1,6 @@
 //! 曲を替える時に、前の曲がきちんと消えてから、次の曲が小さい音で始まること。
 
-use engine_core::{Controls, Engine, Leave, Patch};
+use engine_core::{Controls, Engine, Join, Leave, Patch};
 
 const RATE: usize = 48_000;
 const BLOCK: usize = 480;
@@ -114,4 +114,77 @@ fn one_variation_can_be_used_for_every_song() {
     };
     assert_eq!(notes(None), notes(Some(0)));
     assert_ne!(notes(None), notes(Some(1)));
+}
+
+/// 全体の大きさと、高い音の大きさ(2 回差を取り、低い音をほぼ消す)。
+fn tone(player: &mut Player, blocks: usize) -> (f32, f32) {
+    let (mut all, mut high, mut last, mut older) = (0.0, 0.0, 0.0, 0.0);
+    for _ in 0..blocks {
+        let mut block = [0.0; BLOCK];
+        player.engine.render(&mut block, 1, &player.controls);
+        for sample in block {
+            all += sample * sample;
+            high += (sample - 2.0 * last + older).powi(2);
+            older = last;
+            last = sample;
+        }
+    }
+    (all.sqrt(), high.sqrt())
+}
+
+#[test]
+fn a_filter_takes_the_treble_first_and_opens_on_the_next_song() {
+    let mut player = Player::new(&preset("neon"));
+    player.controls.set_join(Join::Filter);
+    player.peak(300);
+    let (_, bright) = tone(&mut player, 50);
+    player.controls.set_leave(Leave::Now);
+    player.peak(100);
+    let (level, dark) = tone(&mut player, 40);
+    assert!(
+        level > 0.1 && dark < bright * 0.3,
+        "{level} {dark} {bright}"
+    );
+    player.wait_until_left(80);
+    player.controls.set_patch(&preset("street"));
+    player.controls.set_leave(Leave::Stay);
+    let (_, dark) = tone(&mut player, 100);
+    player.peak(250);
+    let (_, bright) = tone(&mut player, 100);
+    assert!(dark < bright * 0.3, "{dark} {bright}");
+}
+
+#[test]
+fn an_echo_rings_on_and_the_next_song_starts_over_it() {
+    let mut player = Player::new(&preset("neon"));
+    player.controls.set_join(Join::Echo);
+    player.peak(300);
+    player.controls.set_leave(Leave::Now);
+    player.peak(65);
+    // 曲は止まり、くり返しだけが小さくなっていく。
+    let early = player.peak(40);
+    player.wait_until_left(60);
+    let late = player.peak(40);
+    assert!(late > 0.001 && late < early, "{late} {early}");
+    player.controls.set_patch(&preset("street"));
+    player.controls.set_leave(Leave::Stay);
+    assert!(player.peak(60) > 0.1);
+}
+
+#[test]
+fn every_join_is_free_of_jumps_and_ends_as_the_plain_song() {
+    for join in [Join::Fade, Join::Filter, Join::Echo] {
+        for leave in [Leave::Now, Leave::AtLapEnd] {
+            let mut player = Player::new(&preset("garden"));
+            player.controls.set_join(join);
+            player.peak(200);
+            player.controls.set_leave(leave);
+            player.wait_until_left(4000);
+            player.controls.set_patch(&preset("dawn"));
+            player.controls.set_leave(Leave::Stay);
+            let peak = player.peak(600);
+            assert!(peak.is_finite() && peak <= 1.0 && peak > 0.05, "{join:?}");
+            assert!(!player.controls.has_left());
+        }
+    }
 }

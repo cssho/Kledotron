@@ -26,6 +26,7 @@ import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Variation
 import io.github.cssho.kledotron.patch.songName
 import io.github.cssho.kledotron.play.BgmPlan
+import io.github.cssho.kledotron.play.Join
 
 /** BGM の決めごとを選んで、流し始める。 */
 @Composable
@@ -45,6 +46,24 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
             Modifier.weight(1f),
         )
         Picker(
+            stringResource(R.string.bgm_join),
+            settings.bgmJoin,
+            Join.entries,
+            { stringResource(it.label) },
+            settings::joinBgmBy,
+            Modifier.weight(1f),
+        )
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        Picker(
+            stringResource(R.string.bgm_order),
+            settings.bgmShuffles,
+            listOf(true, false),
+            { stringResource(if (it) R.string.bgm_shuffle else R.string.bgm_in_order) },
+            settings::shuffleBgm,
+            Modifier.weight(1f),
+        )
+        Picker(
             stringResource(R.string.key_variation),
             settings.bgmVariation,
             listOf(null) + Variation.entries,
@@ -53,15 +72,9 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
             Modifier.weight(1f),
         )
     }
-    Segments(
-        listOf(true, false),
-        settings.bgmShuffles,
-        { stringResource(if (it) R.string.bgm_shuffle else R.string.bgm_in_order) },
-        onSelect = settings::shuffleBgm,
-    )
     if (isRecordingSound) Text(stringResource(R.string.bgm_busy), color = QuietText, style = MaterialTheme.typography.bodySmall)
     MainButton(
-        { onStart(BgmPlan(songs, settings.bgmMinutes, settings.bgmShuffles, settings.bgmVariation?.ordinal)) },
+        { onStart(BgmPlan(songs, settings.bgmMinutes, settings.bgmShuffles, settings.bgmVariation?.ordinal, settings.bgmJoin)) },
         Modifier.fillMaxWidth(),
         enabled = songs.isNotEmpty() && !isRecordingSound,
     ) { Text(stringResource(R.string.bgm_start)) }
@@ -92,3 +105,10 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
         }
     }
 }
+
+private val Join.label
+    get() = when (this) {
+        Join.FADE -> R.string.bgm_join_fade
+        Join.FILTER -> R.string.bgm_join_filter
+        Join.ECHO -> R.string.bgm_join_echo
+    }

@@ -25,11 +25,12 @@ mod reverb;
 mod sample_ring;
 mod sampler;
 mod string;
+mod transition;
 mod variation;
 mod vocoder;
 mod voice;
 
-pub use controls::{Controls, Leave, Part};
+pub use controls::{Controls, Join, Leave, Part};
 pub use ear::VoiceRing;
 pub use engine::Engine;
 pub use harmony::MAX_PAD_VOICES;
