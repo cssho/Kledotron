@@ -5,3 +5,6 @@ build/
 local.properties
 *.iml
 rust/target/
+
+# SNS などに使う、撮った動画の原本
+/media/
