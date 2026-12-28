@@ -17,7 +17,8 @@ object NativeEngine {
     /** プロセスごとに 1 回だけ、ほかの関数より先に呼ぶ。 */
     external fun init(applicationContext: Context)
 
-    external fun start()
+    /** [isGentle] なら、一拍おいてから、曲の頭をゆっくり大きくする。 */
+    external fun start(isGentle: Boolean)
 
     external fun stop()
 

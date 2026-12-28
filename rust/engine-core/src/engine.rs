@@ -87,6 +87,10 @@ const TUNED_KICK_SECONDS: f32 = 0.4;
 
 /// 最初の音の立ち上がりを鈍らせないように、鳴り始めは短くする。
 const FADE_IN_SECONDS: f32 = 0.01;
+/// 自動で鳴り始める時に、無音で待つ長さ。端末のスピーカーが起き、センサーの値が落ち着くのを待つ。
+const GENTLE_WAIT_SECONDS: f32 = 1.0;
+/// 自動で鳴り始める時に、いきなり大きな音を出さないように、ゆっくり大きくする長さ。
+const GENTLE_FADE_IN_SECONDS: f32 = 2.5;
 /// 音がぶつ切りに聞こえないように、停止は余韻を残して消す。
 const FADE_OUT_SECONDS: f32 = 0.3;
 
@@ -144,6 +148,8 @@ pub struct Engine {
     playing: bool,
     fade: f32,
     fade_in_step: f32,
+    /// 鳴り始めるまでに、無音で待つフレーム数。
+    wait: u32,
     fade_out_step: f32,
     transition: Transition,
     /// パッチの代わりに使う時間変化。
@@ -197,6 +203,7 @@ impl Engine {
             playing: false,
             fade: 0.0,
             fade_in_step: 1.0 / (FADE_IN_SECONDS * sample_rate),
+            wait: 0,
             fade_out_step: 1.0 / (FADE_OUT_SECONDS * sample_rate),
             transition: Transition::new(sample_rate),
             wanted_variation: None,
@@ -205,6 +212,16 @@ impl Engine {
 
     pub fn set_playing(&mut self, playing: bool) {
         self.playing = playing;
+        if !playing {
+            self.wait = 0;
+            self.fade_in_step = 1.0 / (FADE_IN_SECONDS * self.sample_rate);
+        }
+    }
+
+    /// 次の鳴り始めだけ、一拍おいてから、曲の頭をゆっくり大きくする。鳴らす前に呼ぶ。
+    pub fn enter_gently(&mut self) {
+        self.wait = (GENTLE_WAIT_SECONDS * self.sample_rate) as u32;
+        self.fade_in_step = 1.0 / (GENTLE_FADE_IN_SECONDS * self.sample_rate);
     }
 
     /// 直前の `render` で鳴らした音と止めた音。起きた順に並ぶ。
@@ -394,6 +411,11 @@ impl Engine {
 
     fn next_frame(&mut self, targets: &Targets, voice: Option<f32>, bank: &SampleBank) -> [f32; 2] {
         if self.playing {
+            // 待つ間は拍を進めないので、曲は頭から始まる。
+            if self.wait > 0 {
+                self.wait -= 1;
+                return [0.0; 2];
+            }
             self.fade = (self.fade + self.fade_in_step).min(1.0);
         } else {
             self.fade = (self.fade - self.fade_out_step).max(0.0);

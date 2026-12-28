@@ -43,7 +43,8 @@ const CLOSE_TIMEOUT: Duration = Duration::from_millis(1500);
 const LONGEST_DRAIN_NANOS: u64 = 400_000_000;
 
 pub enum Command {
-    Start,
+    /// 一拍おいてから、ゆっくり大きくするか。
+    Start(bool),
     Stop,
     /// 反応の速さより、途切れにくさを優先するか。
     Relax(bool),
@@ -96,7 +97,7 @@ static BUSY_MICROS: AtomicU64 = AtomicU64::new(0);
 static AVAILABLE_MICROS: AtomicU64 = AtomicU64::new(0);
 
 pub fn send(command: Command) {
-    if matches!(command, Command::Start) {
+    if matches!(command, Command::Start(_)) {
         // 再試行の直後に、呼び出し元が前回のエラーを読まないようにする。
         let (error, stopped) = (Status::Error as u8, Status::Stopped as u8);
         let _ = STATUS.compare_exchange(error, stopped, Ordering::Relaxed, Ordering::Relaxed);
@@ -202,6 +203,8 @@ struct Controller {
     failures: u32,
     retry_at: Option<Instant>,
     is_relaxed: bool,
+    /// 次に開いた時の鳴り始めを、ゆっくり大きくするか。
+    is_gentle: bool,
     /// 鳴らしたまま替える、次の出力先。
     next: Option<Next>,
     /// 替えるのに失敗した。望みが変わるまで、今の出力先のまま続ける。
@@ -228,7 +231,7 @@ impl Controller {
                 commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
             };
             match command {
-                Ok(Command::Start) => self.start(),
+                Ok(Command::Start(is_gentle)) => self.start(is_gentle),
                 Ok(Command::Stop) => self.stop(),
                 Ok(Command::Relax(is_relaxed)) => {
                     self.is_relaxed = is_relaxed;
@@ -246,8 +249,9 @@ impl Controller {
         }
     }
 
-    fn start(&mut self) {
+    fn start(&mut self, is_gentle: bool) {
         if !self.wants_sound {
+            self.is_gentle = is_gentle;
             self.wants_sound = true;
             self.failures = 0;
             self.retry_at = None;
@@ -294,9 +298,12 @@ impl Controller {
         let bridge = self.bridge.clone().filter(|bridge| !bridge.is_over());
         // 長くためる開き方が合わない端末でも、鳴らせるようにする。
         let is_relaxed = self.is_relaxed && self.failures == 0;
-        match catch_unwind(AssertUnwindSafe(|| Output::open(bridge, is_relaxed))) {
+        match catch_unwind(AssertUnwindSafe(|| {
+            Output::open(bridge, is_relaxed, self.is_gentle)
+        })) {
             Ok(Ok(output)) => {
                 self.output = Some(output);
+                self.is_gentle = false;
                 set_status(Status::Playing);
             }
             Ok(Err(error)) => self.record_failure(&error.to_string()),
@@ -341,7 +348,9 @@ impl Controller {
         let bridge = Bridge::waiting(SAMPLE_RATE.load(Ordering::Relaxed));
         let is_relaxed = self.is_relaxed;
         let waiting = Arc::clone(&bridge);
-        let opened = catch_unwind(AssertUnwindSafe(|| Output::open(Some(waiting), is_relaxed)));
+        let opened = catch_unwind(AssertUnwindSafe(|| {
+            Output::open(Some(waiting), is_relaxed, false)
+        }));
         // 開く間に音の細かさが変わったら、続きを渡せない。
         let fits = bridge.sample_rate == SAMPLE_RATE.load(Ordering::Relaxed);
         if let (Ok(Ok(output)), true) = (opened, fits) {
@@ -438,7 +447,11 @@ struct Output {
 
 impl Output {
     /// `bridge` があれば、その演奏の続きから鳴らす。
-    fn open(bridge: Option<Arc<Bridge>>, is_relaxed: bool) -> Result<Self, cpal::Error> {
+    fn open(
+        bridge: Option<Arc<Bridge>>,
+        is_relaxed: bool,
+        is_gentle: bool,
+    ) -> Result<Self, cpal::Error> {
         let device = cpal::default_host()
             .default_output_device()
             .ok_or_else(|| cpal::Error::new(ErrorKind::DeviceNotAvailable))?;
@@ -472,7 +485,13 @@ impl Output {
             fits.then_some(bridge)
         });
         let mut held = Held {
-            player: bridge.is_none().then(|| Box::new(Player::new(sample_rate))),
+            player: bridge.is_none().then(|| {
+                let mut player = Box::new(Player::new(sample_rate));
+                if is_gentle {
+                    player.engine.enter_gently();
+                }
+                player
+            }),
             shared: Arc::clone(&shared),
         };
         let mut gain = if bridge.is_some() { 0.0 } else { 1.0 };

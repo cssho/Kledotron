@@ -37,9 +37,10 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_init<'l
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_start<'local>(
     mut env: EnvUnowned<'local>,
     _this: JObject<'local>,
+    is_gentle: jboolean,
 ) {
     env.with_env(|_| -> jni::errors::Result<()> {
-        output::send(output::Command::Start);
+        output::send(output::Command::Start(is_gentle));
         Ok(())
     })
     .resolve::<LogErrorAndDefault>()

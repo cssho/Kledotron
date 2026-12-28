@@ -58,6 +58,9 @@ class Playback(
     var isSounding = false
         private set
     private var isReading = false
+
+    /** 再生ボタンで鳴らすのか。起動や復帰で自動で鳴る時は、いきなり大きな音を出さない。 */
+    private var isPressed = false
     private var dropouts = 0
 
     private var service: PlaybackService? = null
@@ -134,7 +137,9 @@ class Playback(
     fun play() {
         hasError = false
         rules.play()
+        isPressed = true
         apply()
+        isPressed = false
     }
 
     fun stop() {
@@ -216,7 +221,7 @@ class Playback(
             midi.start()
         }
         if (plays && !isSounding) {
-            NativeEngine.start()
+            NativeEngine.start(isGentle = !isPressed)
             main.postDelayed(watch, STATUS_POLL_MILLIS)
         }
         if (!plays && isSounding) {

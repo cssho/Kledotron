@@ -270,6 +270,41 @@ fn restarting_during_the_fade_brings_the_sound_back() {
 }
 
 #[test]
+fn a_gentle_start_waits_then_plays_the_song_from_its_head() {
+    let controls = controls(BUSY);
+    let second = RATE as usize;
+    let (mut plain, mut gentle) = (vec![0.0; second * 6], vec![0.0; second * 7]);
+    playing_engine(RATE).render(&mut plain, 1, &controls);
+    let mut engine = playing_engine(RATE);
+    engine.enter_gently();
+    engine.render(&mut gentle, 1, &controls);
+
+    assert_eq!(peak(&gentle[..second]), 0.0);
+    // 待った後は、同じ曲が頭から、小さい音で始まる。
+    let (head, soft) = (&plain[..second / 2], &gentle[second..second * 3 / 2]);
+    assert!(peak(soft) > 0.0);
+    assert!(peak(soft) < peak(head) * 0.2);
+    // 大きくなった後は、ふつうに始めた時と同じ音になる。
+    let (full, risen) = (&plain[second * 3..], &gentle[second * 4..]);
+    assert!(full.iter().zip(risen).all(|(a, b)| (a - b).abs() < 1e-3));
+}
+
+#[test]
+fn stopping_during_the_gentle_wait_cancels_it() {
+    let controls = controls(BUSY);
+    let mut engine = playing_engine(RATE);
+    let mut out = vec![0.0; 4_800];
+    engine.enter_gently();
+    engine.render(&mut out, 1, &controls);
+    engine.set_playing(false);
+    engine.render(&mut out, 1, &controls);
+    assert!(engine.is_silent());
+    engine.set_playing(true);
+    engine.render(&mut out, 1, &controls);
+    assert!(peak(&out) > 0.05);
+}
+
+#[test]
 fn render_does_not_touch_the_allocator() {
     let (mut engine, controls, patches) = (playing_engine(RATE), Controls::new(), both_patches());
     controls.samples.load("hit", &[0.3; 20_000], 44_100);
