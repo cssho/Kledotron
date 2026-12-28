@@ -58,6 +58,7 @@ class Playback(
     var isSounding = false
         private set
     private var isReading = false
+    private var dropouts = 0
 
     private var service: PlaybackService? = null
     private var isServing = false
@@ -69,6 +70,7 @@ class Playback(
                 rules.stop()
                 apply()
             } else {
+                noteDropouts()
                 main.postDelayed(this, STATUS_POLL_MILLIS)
             }
         }
@@ -248,6 +250,13 @@ class Playback(
             !isWanted && isServing -> main.postDelayed(endService, IDLE_MILLIS)
         }
         service?.update()
+    }
+
+    /** どの曲のどこで音が途切れたかを、後から調べられるようにする。 */
+    private fun noteDropouts() {
+        val count = NativeEngine.xrunCount()
+        if (count > dropouts) Log.i("Kledotron", "xrun +${count - dropouts} step=${NativeEngine.songStep()} changing=${bgm.isChanging}")
+        dropouts = count
     }
 
     private fun report() {
