@@ -12,9 +12,9 @@
     <string name="sources_less">Hide other sources</string>
     <string name="tab_settings">Settings</string>
 
-    <string name="connect_unavailable">This source is not available now, so connecting it will not move the sound.</string>
+    <string name="connect_unavailable">No value right now, so the sound will not move</string>
     <string name="wire_title">%1$s → %2$s</string>
-    <string name="wire_hint">Draw a line to a part, or tap a part, to connect it.</string>
+    <string name="wire_hint">Tap a part to connect</string>
     <string name="wire_release">Release to connect to %1$s.</string>
     <string name="wire_link">%1$s: %2$s %3$s</string>
     <string name="effect_up">When %1$s goes up, %2$s goes up</string>
@@ -161,9 +161,9 @@
 
     <string name="playback_channel">Playback</string>
     <string name="playback_title">Playback</string>
-    <string name="playback_away">Keep playing in the background</string>
-    <string name="playback_away_hint">The music continues on the home screen and with the screen off. Stop it from the notification.</string>
-    <string name="cast_title">Listen on a TV or speaker</string>
+    <string name="playback_away">Background playback</string>
+    <string name="playback_away_hint">Stop it from the notification</string>
+    <string name="cast_title">Cast</string>
     <string name="cast_look">Find devices</string>
     <string name="cast_look_hint">Looks for Cast devices on the same Wi-Fi. While in use, the Google Cast library sends usage data to Google.</string>
     <string name="cast_explain_title">Listen on a device on your Wi-Fi</string>
@@ -172,13 +172,13 @@
     <string name="cast_denied">Nearby devices is not allowed. The music plays on this device as before. To use Cast, allow it in Settings.</string>
     <string name="cast_searching">Looking for Cast devices on the same Wi-Fi.</string>
     <string name="cast_unavailable">Cast is not available on this device.</string>
-    <string name="cast_delay">This device is silent while connected. Changes you make are heard after a short delay.</string>
+    <string name="cast_delay">This device stays silent. Your changes arrive a little late</string>
     <string name="cast_playing_on">Playing on %1$s</string>
     <string name="cast_rejoining">Reconnecting to %1$s</string>
     <string name="cast_volume">Volume</string>
     <string name="cast_failed">Could not connect. Check the Wi-Fi and choose the device again.</string>
     <string name="midi_title">MIDI output</string>
-    <string name="midi_no_device">Connect a MIDI device by USB and it appears here.</string>
+    <string name="midi_no_device">USB MIDI devices appear here</string>
     <string name="midi_failed">Could not connect. Turn it off and on again.</string>
     <string name="midi_app_waiting">Other apps on this device can choose “KLEDOTRON” as a MIDI input.</string>
     <string name="midi_app_connected">Another app is receiving these notes.</string>
@@ -194,7 +194,7 @@
     <string name="patch_delete">Delete</string>
     <string name="patch_delete_confirm">Delete “%1$s”? This cannot be undone.</string>
     <string name="patch_unsaved_title">Save your changes?</string>
-    <string name="patch_unsaved">You have edited “%1$s”. The changes are lost if you choose another patch.</string>
+    <string name="patch_unsaved">Unless you save, your changes to “%1$s” will be lost</string>
     <string name="patch_save">Save</string>
     <string name="patch_discard">Discard</string>
     <string name="patch_error">Could not save or load the patch.</string>
@@ -229,7 +229,7 @@
     <string name="source_mic_level">Room sound</string>
     <string name="source_mic_tone">Sound tone</string>
     <string name="mic_explain_title">Use the sound around you</string>
-    <string name="mic_explain">The loudness and tone of the sound around you change the music. It reacts to voices, claps and whistles, and also to the music from this device. Android requires the microphone permission for this.\n\nThe app keeps listening while the music plays, even after you leave the screen. To stop, turn it off under “Sensors” in Edit.</string>
+    <string name="mic_explain">The loudness and tone of the sound around you change the music. It reacts to voices, claps and whistles, and also to the music from this device. Android requires the microphone permission for this.\n\nThe app keeps listening while the music plays, even after you leave the screen. To stop, turn it off under “Sensors” in Settings.</string>
     <string name="mic_denied_title">Room sound is off</string>
     <string name="mic_denied">The microphone is not allowed. The other sources work as before. To use it, allow it in Settings.</string>
     <string name="wifi_scan_explain_title">Use nearby Wi-Fi</string>
@@ -247,10 +247,10 @@
     <string name="show_horizon">Horizon</string>
     <string name="show_kaleido">Kaleidoscope</string>
     <string name="show_record">Video</string>
-    <string name="sensor_title">Test and choose sensors</string>
-    <string name="sensor_about">“Reacted” appears when a value moves. Sensors you turn off disappear from the screen and no longer move the sound, but their connections stay in the patch. Proximity does not work on some devices.</string>
+    <string name="sensor_title">Sensors</string>
+    <string name="sensor_about">Sensors you turn off disappear and stop moving the sound. Their connections stay</string>
     <string name="sensor_reacted">Reacted</string>
-    <string name="sensor_missing">No value on this device now</string>
+    <string name="sensor_missing">Unavailable sensors</string>
     <string name="list_separator">", "</string>
     <string name="hint_tilt_side">Tilt left and right</string>
     <string name="hint_tilt_forward">Tilt forward and back</string>
@@ -277,8 +277,8 @@
     <string name="record_too_short">Not kept, because it was shorter than 1 second</string>
     <string name="record_failed">Could not save. Check the free space on the device</string>
     <string name="review_sound">Audio only</string>
-    <string name="review_movie_place">Saved in the KLEDOTRON folder in Movies</string>
-    <string name="review_sound_place">Saved in the KLEDOTRON folder in Music</string>
+    <string name="review_movie_place">Saved in Movies</string>
+    <string name="review_sound_place">Saved in Music</string>
     <string name="review_play">Play</string>
     <string name="review_pause">Pause</string>
     <string name="review_delete">Delete</string>
@@ -354,10 +354,10 @@
     <string name="timbre_hat_metal">Hi-hat metal</string>
     <string name="timbre_cowbell_tone">Cowbell pitch</string>
     <string name="show_caption">Show the title</string>
-    <string name="show_only">Picture only</string>
+    <string name="show_only">Preview</string>
     <string name="record_start">Start recording</string>
     <string name="record_busy">You can record video after the audio recording ends.</string>
-    <string name="settings_rest">Time without touching until only the picture shows</string>
+    <string name="settings_rest">Hide controls after</string>
     <string name="settings_rest_never">Never</string>
     <string name="settings_picture">Picture</string>
     <string name="patch_next">Next patch</string>

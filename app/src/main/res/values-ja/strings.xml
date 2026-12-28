@@ -10,9 +10,9 @@
     <string name="sources_less">ほかのソースをしまう</string>
     <string name="tab_settings">設定</string>
 
-    <string name="connect_unavailable">このソースは今は取れないので、つないでも音は動きません。</string>
+    <string name="connect_unavailable">今は値を取れないため、音は動きません</string>
     <string name="wire_title">%1$s → %2$s</string>
-    <string name="wire_hint">パートまで線を引くか、パートをタップすると、つながります。</string>
+    <string name="wire_hint">つなぐパートをタップ</string>
     <string name="wire_release">離すと「%1$s」につながります。</string>
     <string name="wire_link">%1$s・%2$s %3$s</string>
     <string name="effect_up">「%1$s」が上がると、%2$sも上がる</string>
@@ -159,9 +159,9 @@
 
     <string name="playback_channel">演奏</string>
     <string name="playback_title">再生</string>
-    <string name="playback_away">画面を離れても続ける</string>
-    <string name="playback_away_hint">ホームに戻っても、画面を消しても鳴り続けます。通知から止められます。</string>
-    <string name="cast_title">テレビやスピーカーで聴く</string>
+    <string name="playback_away">バックグラウンド再生</string>
+    <string name="playback_away_hint">通知から止められます</string>
+    <string name="cast_title">Cast</string>
     <string name="cast_look">機器を探す</string>
     <string name="cast_look_hint">同じ WiFi の Cast 機器を探します。使うと、Google の Cast ライブラリが利用状況を Google へ送ります。</string>
     <string name="cast_explain_title">同じ WiFi の機器で聴く</string>
@@ -170,13 +170,13 @@
     <string name="cast_denied">付近のデバイスが許可されていません。この端末ではこれまでどおり演奏できます。使う時は、設定で許可してください。</string>
     <string name="cast_searching">同じ WiFi の Cast 機器を探しています。</string>
     <string name="cast_unavailable">この端末では、Cast を使えません。</string>
-    <string name="cast_delay">つないでいる間、この端末からは音が出ません。操作した音は、少し遅れて届きます。</string>
+    <string name="cast_delay">この端末からは音が出ません。操作は少し遅れて届きます</string>
     <string name="cast_playing_on">「%1$s」で再生中</string>
     <string name="cast_rejoining">「%1$s」につなぎ直しています</string>
     <string name="cast_volume">音量</string>
     <string name="cast_failed">つなげませんでした。WiFi を確かめて、もう一度選んでください。</string>
     <string name="midi_title">MIDI の送り先</string>
-    <string name="midi_no_device">USB で MIDI 機器をつなぐと、ここに出ます。</string>
+    <string name="midi_no_device">USB の MIDI 機器がここに出ます</string>
     <string name="midi_failed">つなげませんでした。切ってから入れ直してください。</string>
     <string name="midi_app_waiting">同じ端末のほかのアプリからは、MIDI 入力の「KLEDOTRON」として選べます。</string>
     <string name="midi_app_connected">ほかのアプリが、この音を受け取っています。</string>
@@ -192,7 +192,7 @@
     <string name="patch_delete">削除</string>
     <string name="patch_delete_confirm">「%1$s」を削除しますか？元に戻せません。</string>
     <string name="patch_unsaved_title">変更を保存しますか？</string>
-    <string name="patch_unsaved">「%1$s」を変えています。別のパッチを選ぶと、変更は失われます。</string>
+    <string name="patch_unsaved">保存しないと「%1$s」の変更は失われます</string>
     <string name="patch_save">保存する</string>
     <string name="patch_discard">捨てる</string>
     <string name="patch_error">保存や読み込みができませんでした。</string>
@@ -227,7 +227,7 @@
     <string name="source_mic_level">まわりの音</string>
     <string name="source_mic_tone">音の明るさ</string>
     <string name="mic_explain_title">まわりの音を使う</string>
-    <string name="mic_explain">まわりの音の大きさと明るさで、演奏が変わります。声、拍手、口笛のほか、この端末から出ている演奏にも反応します。Android では、マイクの許可が必要です。\n\n画面を離れて演奏を続けている間も、聞き続けます。やめる時は、詳細の「センサー」で切れます。</string>
+    <string name="mic_explain">まわりの音の大きさと明るさで、演奏が変わります。声、拍手、口笛のほか、この端末から出ている演奏にも反応します。Android では、マイクの許可が必要です。\n\n画面を離れて演奏を続けている間も、聞き続けます。やめる時は、設定の「センサー」で切れます。</string>
     <string name="mic_denied_title">まわりの音は使えません</string>
     <string name="mic_denied">マイクが許可されていません。ほかのソースはそのまま使えます。使う場合は、設定で許可してください。</string>
     <string name="wifi_scan_explain_title">周辺 WiFi を使う</string>
@@ -245,10 +245,10 @@
     <string name="show_horizon">地平</string>
     <string name="show_kaleido">万華鏡</string>
     <string name="show_record">録画</string>
-    <string name="sensor_title">動作確認と、使うもの</string>
-    <string name="sensor_about">値を動かすと「反応あり」と出ます。切ったものは画面に出なくなり、音も動かしません。パッチの接続は残ります。近接は、反応しない機種があります。</string>
+    <string name="sensor_title">センサー</string>
+    <string name="sensor_about">切ると画面から消え、音も動かしません。つなぎ方は残ります</string>
     <string name="sensor_reacted">反応あり</string>
-    <string name="sensor_missing">今この端末で使えないもの</string>
+    <string name="sensor_missing">使えないセンサー</string>
     <string name="list_separator">、</string>
     <string name="hint_tilt_side">左右に傾ける</string>
     <string name="hint_tilt_forward">前後に傾ける</string>
@@ -275,8 +275,8 @@
     <string name="record_too_short">1 秒より短いので、残しませんでした</string>
     <string name="record_failed">保存できませんでした。端末の空き容量を確かめてください</string>
     <string name="review_sound">音声のみ</string>
-    <string name="review_movie_place">「ムービー」の KLEDOTRON フォルダに保存しました</string>
-    <string name="review_sound_place">「ミュージック」の KLEDOTRON フォルダに保存しました</string>
+    <string name="review_movie_place">「ムービー」に保存しました</string>
+    <string name="review_sound_place">「ミュージック」に保存しました</string>
     <string name="review_play">再生</string>
     <string name="review_pause">一時停止</string>
     <string name="review_delete">削除</string>
@@ -352,11 +352,11 @@
     <string name="timbre_hat_metal">ハイハットの金属感</string>
     <string name="timbre_cowbell_tone">カウベルの高さ</string>
     <string name="show_caption">曲名を入れる</string>
-    <string name="show_only">絵だけにする</string>
+    <string name="show_only">プレビュー</string>
     <string name="record_start">録画を始める</string>
     <string name="record_busy">録音が終わると、録画できます。</string>
-    <string name="settings_rest">触らない時、絵だけになるまで</string>
-    <string name="settings_rest_never">しない</string>
+    <string name="settings_rest">操作を隠すまで</string>
+    <string name="settings_rest_never">隠さない</string>
     <string name="settings_picture">絵</string>
     <string name="patch_next">次の曲</string>
     <string name="patch_previous">前の曲</string>
