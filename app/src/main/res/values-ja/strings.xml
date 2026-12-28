@@ -320,8 +320,8 @@
     <string name="sample_root">もとの音の高さ</string>
     <string name="sample_reverse">逆再生</string>
     <string name="sample_pitch">高さ(半音)</string>
-    <string name="sample_start">使う範囲の始まり</string>
-    <string name="sample_end">使う範囲の終わり</string>
+    <string name="sample_start">始まり</string>
+    <string name="sample_end">終わり</string>
     <string name="sample_wave">使う長さ %1$s 秒。両端の線を動かして変えます。</string>
     <string name="sample_missing">この音のデータが見つかりません。録り直すか、別の音を選んでください。</string>
     <string name="sample_preparing">まもなく録ります</string>

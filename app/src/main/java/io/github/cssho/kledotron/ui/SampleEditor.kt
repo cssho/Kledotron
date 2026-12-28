@@ -1,5 +1,11 @@
 package io.github.cssho.kledotron.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import io.github.cssho.kledotron.patch.movedEdge
+import kotlin.math.ceil
+import kotlin.math.floor
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,8 +66,12 @@ import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 使う範囲を、これより短くはしない(全体に対する割合)。 */
-private const val LEAST_RANGE = 0.01f
+/** 拡大した波形の 1 本が表す長さと、見せる長さ(秒)。 */
+private const val CLOSE_COLUMN_SECONDS = 0.002f
+private const val CLOSE_SECONDS = 0.3f
+
+/** ボタンで 1 回に動かす長さ(秒)。 */
+private const val NUDGE_SECONDS = 0.005f
 
 /** 録った音やファイルの音を、パッチに入れて整える所。 */
 @Composable
@@ -149,7 +159,8 @@ private sealed interface Wave {
 
     data object Missing : Wave
 
-    class Loaded(val peaks: FloatArray, val seconds: Float) : Wave
+    /** @param closePeaks 拡大して見せる時に使う、細かい波形。 */
+    class Loaded(val peaks: FloatArray, val closePeaks: FloatArray, val seconds: Float) : Wave
 }
 
 /** 波形。両端の線をなぞって、使う範囲を決める。 */
@@ -158,7 +169,10 @@ private fun Waveform(holder: PatchHolder, store: SampleStore, slot: Int, name: S
     val wave by produceState<Wave>(Wave.Loading, name) {
         value = Wave.Loading
         value = withContext(Dispatchers.IO) {
-            store.read(name)?.let { Wave.Loaded(it.peaks(SampleStudio.WAVE_COLUMNS), it.seconds) } ?: Wave.Missing
+            store.read(name)?.let {
+                val columns = (it.seconds / CLOSE_COLUMN_SECONDS).toInt().coerceAtLeast(1)
+                Wave.Loaded(it.peaks(SampleStudio.WAVE_COLUMNS), it.peaks(columns), it.seconds)
+            } ?: Wave.Missing
         }
     }
     val first = TimbreItem.ofSample(slot, "start")
@@ -169,7 +183,11 @@ private fun Waveform(holder: PatchHolder, store: SampleStore, slot: Int, name: S
         Text(stringResource(R.string.sample_missing), color = Color.White, style = MaterialTheme.typography.bodyMedium)
         return
     }
-    val length = seconds((loaded?.seconds ?: 0f) * (end - start).coerceAtLeast(0f))
+    val length = "%.2f".format(Locale.ROOT, (loaded?.seconds ?: 0f) * (end - start).coerceAtLeast(0f))
+    val move = { item: TimbreItem, to: Float ->
+        val other = holder.timbre[if (item == first) last else first]
+        holder.editTimbre(item, movedEdge(to, other, isStart = item == first))
+    }
     val description = stringResource(R.string.sample_wave, length)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
         Canvas(
@@ -191,15 +209,8 @@ private fun Waveform(holder: PatchHolder, store: SampleStore, slot: Int, name: S
                         onDragCancel = holder::saveLastState,
                     ) { pointer, amount ->
                         pointer.consume()
-                        position += amount / size.width
-                        val timbre = holder.timbre
-                        val value = if (item == first) {
-                            position.coerceIn(0f, (timbre[last] - LEAST_RANGE).coerceAtLeast(0f))
-                        } else {
-                            position.coerceIn((timbre[first] + LEAST_RANGE).coerceAtMost(1f), 1f)
-                        }
-                        position = position.coerceIn(0f, 1f)
-                        holder.editTimbre(item, item.valueAt(value))
+                        position = (position + amount / size.width).coerceIn(0f, 1f)
+                        move(item, position)
                     }
                 },
         ) {
@@ -211,6 +222,77 @@ private fun Waveform(holder: PatchHolder, store: SampleStore, slot: Int, name: S
             }
         }
         Text(description, color = QuietText, style = MaterialTheme.typography.bodySmall)
+        if (loaded != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                for (item in listOf(first, last)) {
+                    EdgeEditor(loaded, holder, item, start..end, { move(item, it) }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** 使う範囲の片方の端を、前後を拡大して細かく決める。端は真ん中に置いたまま、波形の方を動かす。 */
+@Composable
+private fun EdgeEditor(
+    wave: Wave.Loaded,
+    holder: PatchHolder,
+    item: TimbreItem,
+    range: ClosedFloatingPointRange<Float>,
+    onMove: (Float) -> Unit,
+    modifier: Modifier,
+) {
+    val edge = holder.timbre[item]
+    val nudge = { direction: Int ->
+        onMove(holder.timbre[item] + direction * NUDGE_SECONDS / wave.seconds)
+        holder.saveLastState()
+    }
+    Column(modifier, Arrangement.spacedBy(8.dp)) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .clip(ItemShape)
+                .background(Color.Black)
+                .pointerInput(wave, item) {
+                    var position = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { position = holder.timbre[item] },
+                        onDragEnd = holder::saveLastState,
+                        onDragCancel = holder::saveLastState,
+                    ) { pointer, amount ->
+                        pointer.consume()
+                        position = (position - amount / size.width * CLOSE_SECONDS / wave.seconds).coerceIn(0f, 1f)
+                        onMove(position)
+                    }
+                },
+        ) {
+            drawCloseWave(wave, edge, range)
+            drawLine(Color.White, Offset(center.x, 0f), Offset(center.x, size.height), 2.dp.toPx())
+        }
+        StepperFrame(
+            stringResource(item.label),
+            stringResource(R.string.unit_seconds, "%.3f".format(Locale.ROOT, edge * wave.seconds)),
+            onLess = { nudge(-1) }.takeIf { edge > 0f },
+            onMore = { nudge(1) }.takeIf { edge < 1f },
+        )
+    }
+}
+
+/** [edge] を真ん中にして、前後の波形を描く。 */
+private fun DrawScope.drawCloseWave(wave: Wave.Loaded, edge: Float, range: ClosedFloatingPointRange<Float>) {
+    val peaks = wave.closePeaks
+    val most = wave.peaks.max().coerceAtLeast(0.01f)
+    val pitch = size.width * wave.seconds / CLOSE_SECONDS / peaks.size
+    val origin = center.x - edge * peaks.size * pitch
+    val shown = floor(-origin / pitch).toInt()..ceil((size.width - origin) / pitch).toInt()
+    for (index in shown.first.coerceAtLeast(0)..shown.last.coerceAtMost(peaks.lastIndex)) {
+        val height = (peaks[index] / most * size.height * 0.9f).coerceAtLeast(1f)
+        drawRect(
+            if ((index + 0.5f) / peaks.size in range) UserColor else QuietLine,
+            Offset(origin + index * pitch, (size.height - height) / 2),
+            Size((pitch * 0.7f).coerceAtLeast(1f), height),
+        )
     }
 }
 

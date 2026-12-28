@@ -1,6 +1,7 @@
 package io.github.cssho.kledotron.patch
 
 import org.json.JSONArray
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
 /** 1 つのパッチに入れられる音の数。Rust 側の `SAMPLES` と合わせる。 */
@@ -26,6 +27,22 @@ data class Sample(val name: String, val label: String, val mode: SampleMode = Sa
 
 /** 使う範囲(0〜1)と、もとの高さ(MIDI ノート番号)。高さが分からない音では null。 */
 data class SampleShape(val start: Float, val end: Float, val root: Float? = null)
+
+/** 使う範囲を、これより短くはしない(全体に対する割合)。 */
+private const val LEAST_RANGE = 0.01f
+
+/** 8 秒の音でも、1 ミリ秒より細かく決められる桁。 */
+private const val RANGE_STEPS = 100_000
+
+/** 使う範囲の始まりか終わりを [to] へ動かした時の値。反対の端は越えない。 */
+fun movedEdge(to: Float, otherEdge: Float, isStart: Boolean): Float {
+    val limited = if (isStart) {
+        to.coerceIn(0f, (otherEdge - LEAST_RANGE).coerceAtLeast(0f))
+    } else {
+        to.coerceIn((otherEdge + LEAST_RANGE).coerceAtMost(1f), 1f)
+    }
+    return (limited * RANGE_STEPS).roundToInt() / RANGE_STEPS.toFloat()
+}
 
 /** パッチの `sound` に入っている音。入っていない所は null。 */
 fun samplesOf(sound: String): List<Sample?> {

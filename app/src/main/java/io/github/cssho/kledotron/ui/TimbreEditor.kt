@@ -57,12 +57,12 @@ private val NOTE_NAMES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G",
  * 音を出すパートの項目の分け方。並びは、書いた順。
  *
  * @param title 見出し。よく使う先頭の枠には付けない。
- * @param ids [TimbreItem.id]。パートにないものは出さない。
+ * @param ids [TimbreItem.id]。パートにないものは出さない。サンプルの使う範囲は、波形の下で決める。
  */
 enum class TimbreGroup(@param:StringRes val title: Int?, private vararg val ids: String) {
     MAIN(null, "level", "cutoff"),
     WOBBLE(R.string.destination_wobble, "wobble", "wobble_steps"),
-    SHAPE(R.string.timbre_shape, "attack", "decay", "sustain", "release", "start", "end"),
+    SHAPE(R.string.timbre_shape, "attack", "decay", "sustain", "release"),
     TONE(
         R.string.timbre_tone,
         "soft", "damping", "sweep", "pluck", "drive", "vowel", "growl", "pitch", "root", "register", "detune", "sub", "glide",
@@ -384,7 +384,7 @@ private val TimbreItem.shortLabel
         else -> label
     }
 
-private val TimbreItem.label
+internal val TimbreItem.label
     @StringRes get() = when (this) {
         TimbreItem.SAMPLE_1_LEVEL, TimbreItem.SAMPLE_2_LEVEL -> R.string.timbre_level
         TimbreItem.SAMPLE_1_CUTOFF, TimbreItem.SAMPLE_2_CUTOFF -> R.string.timbre_cutoff

@@ -57,4 +57,15 @@ class SamplesTest {
         assertEquals(listOf("abc", null), samplesOf(withoutSample(both, 1)).map { it?.name })
         assertFalse("sample_1" in withoutSample(both, 0))
     }
+
+    @Test
+    fun anEdgeMovesInFineStepsAndNeverCrossesTheOther() {
+        // 8 秒の音で 1 ミリ秒。
+        val step = 0.001f / 8
+        assertEquals(0.9f + step, movedEdge(0.9f + step, 0f, isStart = false), 0.00001f)
+        assertEquals(0.49f, movedEdge(0.8f, 0.5f, isStart = true), 0.00001f)
+        assertEquals(0.51f, movedEdge(0.2f, 0.5f, isStart = false), 0.00001f)
+        assertEquals(0f, movedEdge(-1f, 0.5f, isStart = true), 0f)
+        assertEquals(1f, movedEdge(2f, 0.5f, isStart = false), 0f)
+    }
 }

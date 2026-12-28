@@ -11,8 +11,8 @@ class TimbreGroupTest {
     fun everyItemBelongsToOneGroup() {
         for (part in TimbrePart.entries - TimbrePart.DRUMS - TimbrePart.EFFECTS) {
             val grouped = TimbreGroup.entries.flatMap { it.itemsOf(part) }
-            // 逆再生は、オンとオフだけのボタンが別にある。
-            val all = TimbreItem.entries.filter { it.part == part && it.id != "reverse" }
+            // 逆再生はボタンで、使う範囲は波形で決める。
+            val all = TimbreItem.entries.filter { it.part == part && it.id !in setOf("reverse", "start", "end") }
             assertEquals(part.name, all.sorted(), grouped.sorted())
         }
     }
