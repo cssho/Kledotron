@@ -203,6 +203,7 @@
     <string name="patch_error">保存や読み込みができませんでした。</string>
     <string name="cancel">キャンセル</string>
     <string name="close">閉じる</string>
+    <string name="back">戻る</string>
 
     <string name="source_macro_1">マクロ 1</string>
     <string name="source_macro_2">マクロ 2</string>
@@ -380,6 +381,7 @@
     <string name="guide_next">次へ</string>
     <string name="guide_skip">とばす</string>
     <string name="guide_done">始める</string>
+    <string name="licenses">ライセンス</string>
     <string name="guide_again">使い方</string>
     <string name="bgm_title">BGM</string>
     <string name="bgm_every">切り替え間隔</string>

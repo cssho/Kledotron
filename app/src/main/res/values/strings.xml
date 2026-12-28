@@ -205,6 +205,7 @@
     <string name="patch_error">Could not save or load the song.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
+    <string name="back">Back</string>
 
     <string name="source_macro_1">Macro 1</string>
     <string name="source_macro_2">Macro 2</string>
@@ -383,6 +384,7 @@
     <string name="guide_next">Next</string>
     <string name="guide_skip">Skip</string>
     <string name="guide_done">Start</string>
+    <string name="licenses">Licenses</string>
     <string name="guide_again">Show the guide again</string>
     <string name="bgm_title">BGM</string>
     <string name="bgm_every">Change song every</string>

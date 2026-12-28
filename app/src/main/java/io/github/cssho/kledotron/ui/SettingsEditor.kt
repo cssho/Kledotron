@@ -5,6 +5,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,6 +33,7 @@ fun SettingsEditor(
     onEnable: (Source) -> Unit,
     onGuide: () -> Unit,
 ) {
+    var showsLicenses by remember { mutableStateOf(false) }
     EditorSection(stringResource(R.string.settings_picture)) {
         PictureChoice(options)
     }
@@ -68,4 +71,6 @@ fun SettingsEditor(
         Modifier.fillMaxWidth(),
     )
     FrameButton(onGuide, Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_again)) }
+    FrameButton({ showsLicenses = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.licenses)) }
+    if (showsLicenses) LicenseDialog { showsLicenses = false }
 }
