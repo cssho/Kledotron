@@ -67,11 +67,13 @@ import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/** 閉じている時の、受け口より下の操作が占める範囲。 */
+private val ClosedRange = 0.2f..0.5f
 /** 引き出しの高さの割合。操作の範囲の高さに対する値。 */
-private val LowRange = 0.36f..0.5f
+private const val NORMAL = 0.5f
 private const val TALL = 0.64f
 /** 引き下げて、ここより低い所で離したら閉じる。 */
-private const val CLOSE_BElow = 0.32f
+private const val CLOSE_BELOW = 0.32f
 /** これより速く払ったら、離した所ではなく、払った向きで決める。 */
 private val Fling = 600.dp
 
@@ -103,34 +105,19 @@ class Drawer(private val scope: CoroutineScope) {
     var showsRhythm by mutableStateOf(false)
     var showsEffects by mutableStateOf(false)
 
-    /**
-     * 低い時の高さ。開く前の操作と同じ高さにして、受け口の位置を変えない。
-     *
-     * 続けて隣のパートを押した時に、外れないようにするため。
-     */
-    private var low = LowRange.endInclusive
+    /** 閉じている時の高さ。ここから開き、ここへ閉じて、受け口をなめらかに動かす。 */
+    private var closed = ClosedRange.endInclusive
+
+    /** 開いている時の高さ。続けてほかのパートを押せるように、中身では変えず、使う人が引いた時だけ変える。 */
+    private var opened = NORMAL
 
     /** @param below 受け口より下にある操作の高さ。 */
     fun fitTo(below: Dp, available: Dp) {
-        low = ((below - DrawerGap) / available).coerceIn(LowRange)
+        closed = ((below - DrawerGap) / available).coerceIn(ClosedRange)
     }
 
     /** 全体のうち、引き出しが占める高さ。 */
-    val height = Animatable(low)
-
-    /** 音色のスライダーは低くても収まる。段やコードを並べるものは、絵を縮めて高く開く。 */
-    private val restingHeight
-        get() = when (sheet) {
-            // 始めるボタンまで、送らずに見せる。
-            Sheet.Record -> (low + 0.1f).coerceAtMost(TALL)
-            Sheet.Settings -> TALL
-            else -> when (section) {
-                Section.PAD -> low
-                Section.GLOBAL -> if (showsEffects) low else TALL
-                Section.SAMPLES -> TALL
-                else -> if (showsRhythm) TALL else low
-            }
-        }
+    val height = Animatable(closed)
 
     /** 開いているパートをもう一度選ぶと、閉じる。 */
     fun toggle(next: Section) = toggle(Sheet.Part(next))
@@ -141,25 +128,15 @@ class Drawer(private val scope: CoroutineScope) {
         val isOpening = sheet == null
         sheet = next
         scope.launch {
-            if (isOpening) height.snapTo(low)
-            height.animateTo(restingHeight, tween(250))
+            if (isOpening) height.snapTo(closed)
+            height.animateTo(opened, tween(250))
         }
-    }
-
-    fun showRhythm(shows: Boolean) {
-        showsRhythm = shows
-        settle(restingHeight)
-    }
-
-    fun showEffects(shows: Boolean) {
-        showsEffects = shows
-        settle(restingHeight)
     }
 
     /** 受け口を元の高さに戻してから、元の操作に替える。 */
     fun close() {
         scope.launch {
-            height.animateTo(low, tween(180))
+            height.animateTo(closed, tween(180))
             sheet = null
         }
     }
@@ -172,14 +149,15 @@ class Drawer(private val scope: CoroutineScope) {
     fun release(speed: Float, fling: Float) {
         val at = height.value
         when {
-            speed > fling -> if (at > low) settle(low) else close()
+            speed > fling -> if (at > NORMAL) settle(NORMAL) else close()
             speed < -fling -> settle(TALL)
-            at < CLOSE_BElow -> close()
-            else -> settle(if (at < (low + TALL) / 2) low else TALL)
+            at < CLOSE_BELOW -> close()
+            else -> settle(if (at < (NORMAL + TALL) / 2) NORMAL else TALL)
         }
     }
 
     private fun settle(to: Float) {
+        opened = to
         scope.launch { height.animateTo(to, tween(250)) }
     }
 }
@@ -322,10 +300,10 @@ fun RowScope.DrawerTitle(@StringRes title: Int) =
 private fun RowScope.PartHeader(drawer: Drawer, section: Section, part: TimbrePart, holder: PatchHolder) {
     when {
         section == Section.GLOBAL -> Box(Modifier.weight(1f)) {
-            Choice(R.string.detail_song, R.string.timbre_effects, drawer.showsEffects, drawer::showEffects)
+            Choice(R.string.detail_song, R.string.timbre_effects, drawer.showsEffects) { drawer.showsEffects = it }
         }
         section.tracks.isNotEmpty() -> Box(Modifier.weight(1f)) {
-            Choice(R.string.detail_timbre, R.string.theory_rhythm, drawer.showsRhythm, drawer::showRhythm)
+            Choice(R.string.detail_timbre, R.string.theory_rhythm, drawer.showsRhythm) { drawer.showsRhythm = it }
         }
         else -> DrawerTitle(R.string.detail_timbre)
     }
