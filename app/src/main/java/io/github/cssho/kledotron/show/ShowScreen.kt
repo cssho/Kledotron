@@ -52,6 +52,8 @@ import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.localPatchName
 import io.github.cssho.kledotron.source.SourceRegistry
 import io.github.cssho.kledotron.ui.FrameButton
+import io.github.cssho.kledotron.ui.Symbol
+import io.github.cssho.kledotron.ui.Symbols
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 
@@ -132,7 +134,7 @@ fun ShowScreen(
                 }
                 recording == Recording.Running -> StopButton(renderer)
                 recording == Recording.Saving -> ShowButton(R.string.record_saving) {}
-                else -> ShowButton(R.string.show_close, onClick = onClose)
+                else -> FrameButton(onClose, container = ButtonFill) { Symbol(Symbols.Close, R.string.show_close) }
             }
         }
         RecordingMessage(recording, renderer.recordings::dismiss, Modifier.align(Alignment.Center))
@@ -199,8 +201,11 @@ private fun ShowButton(label: Int, modifier: Modifier = Modifier, onClick: () ->
 private fun ShowButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = FrameButton(
     onClick,
     modifier,
-    container = Color.Black.copy(alpha = 0.6f),
+    container = ButtonFill,
 ) { Text(label, maxLines = 1) }
+
+/** 明るい絵の上でも、ボタンの中が読める濃さ。 */
+private val ButtonFill = Color.Black.copy(alpha = 0.6f)
 
 /** 絵を描く役を用意し、今のパッチに合わせる。ショーとプレイ画面で、同じ絵を続けて使う。 */
 @Composable

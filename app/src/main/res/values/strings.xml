@@ -5,11 +5,11 @@
     <string name="language">en</string>
     <string name="play">Play</string>
     <string name="stop">Stop</string>
-    <string name="audio_error">Could not output sound. Press “Play” again.</string>
+    <string name="audio_error">Could not output sound. Play again.</string>
 
     <string name="bpm">%1$d BPM</string>
-    <string name="sources_more">More</string>
-    <string name="sources_less">Less</string>
+    <string name="sources_more">Show other sources</string>
+    <string name="sources_less">Hide other sources</string>
     <string name="tab_settings">Settings</string>
 
     <string name="connect_unavailable">This source is not available now, so connecting it will not move the sound.</string>

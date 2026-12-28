@@ -140,7 +140,7 @@ private fun Sources(studio: SampleStudio, slot: Int, hasSample: Boolean) {
             },
             Modifier.weight(1f),
         )
-        if (hasSample) ChoiceCell(stringResource(R.string.sample_remove), false, { studio.remove(slot) }, Modifier.weight(1f))
+        if (hasSample) FrameButton({ studio.remove(slot) }) { Symbol(Symbols.Trash, R.string.sample_remove) }
     }
 }
 

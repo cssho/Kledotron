@@ -260,7 +260,7 @@ fun DrawerSheet(drawer: Drawer, available: Dp, isWide: Boolean, header: @Composa
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 header()
-                TextAction(drawer::close) { Text(stringResource(R.string.show_close)) }
+                SymbolAction(Symbols.Close, R.string.show_close, drawer::close)
             }
         }
         key(drawer.sheet, drawer.showsRhythm, drawer.showsEffects) {

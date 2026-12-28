@@ -166,7 +166,7 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            Text("▾", color = QuietText)
+            Symbol(Symbols.ChevronDown, label = null, tint = QuietText, size = 18.dp)
             Text(
                 stringResource(R.string.bpm, holder.theory.tempo.roundToInt()),
                 color = QuietText,

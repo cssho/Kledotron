@@ -64,8 +64,8 @@ fun WiringPanel(wiring: Wiring, holder: PatchHolder, source: Source, modifier: M
                 val effect = effectOf(wiring, holder, source)
                 if (effect != null) Text(effect, color = QuietText, style = MaterialTheme.typography.bodySmall)
             }
-            if (section != null) TextAction(wiring::disconnect) { Text(stringResource(R.string.disconnect)) }
-            TextAction(wiring::close) { Text(stringResource(R.string.show_close)) }
+            if (section != null) SymbolAction(Symbols.Unplug, R.string.disconnect, wiring::disconnect, Modifier.padding(end = 8.dp))
+            SymbolAction(Symbols.Close, R.string.show_close, wiring::close)
         }
         Column(Modifier.padding(end = 8.dp)) {
             if (section == null) SourceLinks(wiring, holder, source) else Effects(wiring, holder, source, section)

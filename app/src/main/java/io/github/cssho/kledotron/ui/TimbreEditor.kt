@@ -78,8 +78,10 @@ fun TimbreEditor(part: TimbrePart, onPart: (TimbrePart) -> Unit, holder: PatchHo
     } else {
         Items(holder, basic, columns)
     }
-    FrameButton({ showsAll = !showsAll }, Modifier.fillMaxWidth()) {
-        Text(stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more))
+    val toggle = stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more)
+    FrameButton({ showsAll = !showsAll }, Modifier.fillMaxWidth().semantics { contentDescription = toggle }) {
+        Text(stringResource(R.string.timbre_more), Modifier.padding(end = 6.dp))
+        Symbol(if (showsAll) Symbols.ChevronUp else Symbols.ChevronDown, label = null, size = 18.dp)
     }
     // 逆再生は、オンとオフだけのボタンが別にある。
     if (showsAll && part != TimbrePart.DRUMS && part != TimbrePart.EFFECTS) Items(holder, others.filter { it.id != "reverse" }, columns)

@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -76,13 +77,13 @@ fun ProgressionEditor(holder: PatchHolder, settings: Settings, songStep: State<I
                 holder.editTheory { it.copy(chords = it.chords.moved(index, to)) }
                 selected = to
             }
-            Action(R.string.chord_earlier, enabled = index > 0) { move(index - 1) }
-            Action(R.string.chord_later, enabled = index < theory.chords.lastIndex) { move(index + 1) }
-            Action(R.string.chord_add, enabled = theory.chords.size < MAX_CHORDS) {
+            Action(Symbols.Left, R.string.chord_earlier, enabled = index > 0) { move(index - 1) }
+            Action(Symbols.Right, R.string.chord_later, enabled = index < theory.chords.lastIndex) { move(index + 1) }
+            Action(Symbols.Add, R.string.chord_add, enabled = theory.chords.size < MAX_CHORDS) {
                 holder.editTheory { it.copy(chords = it.chords.take(index + 1) + chord + it.chords.drop(index + 1)) }
                 selected = index + 1
             }
-            Action(R.string.chord_remove, enabled = theory.chords.size > 1) {
+            Action(Symbols.Trash, R.string.chord_remove, enabled = theory.chords.size > 1) {
                 holder.editTheory { it.copy(chords = it.chords.filterIndexed { i, _ -> i != index }) }
                 selected = (index - 1).coerceAtLeast(0)
             }
@@ -178,7 +179,7 @@ private fun KindChoices(theory: Theory, chord: ChordStep, showsOutside: Boolean,
 }
 
 @Composable
-private fun RowScope.Action(@StringRes label: Int, enabled: Boolean, onClick: () -> Unit) =
-    TextAction(onClick, Modifier.weight(1f), enabled) { Text(stringResource(label), maxLines = 1) }
+private fun RowScope.Action(image: ImageVector, @StringRes label: Int, enabled: Boolean, onClick: () -> Unit) =
+    TextAction(onClick, Modifier.weight(1f).heightIn(min = 48.dp), enabled) { Symbol(image, label) }
 
 private fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }

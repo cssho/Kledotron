@@ -3,11 +3,11 @@
     <string name="language">ja</string>
     <string name="play">再生</string>
     <string name="stop">停止</string>
-    <string name="audio_error">音声を出力できません。もう一度「再生」を押してください。</string>
+    <string name="audio_error">音声を出力できません。もう一度再生してください。</string>
 
     <string name="bpm">%1$d BPM</string>
-    <string name="sources_more">ほか</string>
-    <string name="sources_less">戻す</string>
+    <string name="sources_more">ほかのソースを出す</string>
+    <string name="sources_less">ほかのソースをしまう</string>
     <string name="tab_settings">設定</string>
 
     <string name="connect_unavailable">このソースは今は取れないので、つないでも音は動きません。</string>

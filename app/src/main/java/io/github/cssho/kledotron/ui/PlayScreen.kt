@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -464,7 +466,7 @@ private fun Ports(
     }
 }
 
-/** 今の曲につながっているソース。絵を隠さないように、ほかは「ほか」を押した時だけ並べる。 */
+/** 今の曲につながっているソース。絵を隠さないように、ほかは最後のボタンを押した時だけ並べる。 */
 @Composable
 private fun Meters(
     sources: SourceRegistry,
@@ -531,24 +533,12 @@ private fun Meters(
 
 /** つながっていないソースを出し入れする。メーターと同じ大きさで、並びの最後に置く。 */
 @Composable
-private fun MoreButton(isOpen: Boolean, diameter: Dp, onClick: () -> Unit, modifier: Modifier) = Column(
-    modifier.clip(ItemShape).clickable(role = Role.Button, onClick = onClick),
-    horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    Canvas(Modifier.size(diameter)) {
-        val stroke = 1.5.dp.toPx()
-        val reach = size.width * 0.17f
-        drawCircle(MarkLine, size.width / 2 - stroke, style = Stroke(stroke))
-        drawLine(Color.White, center - Offset(reach, 0f), center + Offset(reach, 0f), stroke)
-        if (!isOpen) drawLine(Color.White, center - Offset(0f, reach), center + Offset(0f, reach), stroke)
+private fun MoreButton(isOpen: Boolean, diameter: Dp, onClick: () -> Unit, modifier: Modifier) =
+    Box(modifier.clip(ItemShape).clickable(role = Role.Button, onClick = onClick), Alignment.TopCenter) {
+        Box(Modifier.size(diameter).border(1.5.dp, MarkLine, CircleShape), Alignment.Center) {
+            if (isOpen) Symbol(Symbols.ChevronUp, R.string.sources_less, tint = Color.White) else Symbol(Symbols.ChevronDown, R.string.sources_more, tint = Color.White)
+        }
     }
-    Text(
-        stringResource(if (isOpen) R.string.sources_less else R.string.sources_more),
-        color = Color.White,
-        style = MaterialTheme.typography.labelSmall,
-        maxLines = 1,
-    )
-}
 
 /** 左から [step] ずつずらし、[rows] 段に順に置く。 */
 @Composable

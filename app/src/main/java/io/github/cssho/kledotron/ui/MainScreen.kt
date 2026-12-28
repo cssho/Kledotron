@@ -72,6 +72,9 @@ import io.github.cssho.kledotron.show.rememberShowRenderer
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import io.github.cssho.kledotron.ui.MainButton
+import io.github.cssho.kledotron.ui.Symbol
+import io.github.cssho.kledotron.ui.SymbolAction
+import io.github.cssho.kledotron.ui.Symbols
 import io.github.cssho.kledotron.ui.TextAction
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
@@ -229,8 +232,11 @@ fun MainScreen(
                                 },
                             ) {
                                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly) {
-                                    TextAction({ drawer.open(Sheet.Settings) }) { Text(stringResource(R.string.tab_settings)) }
-                                    TextAction({ drawer.open(Sheet.Record) }) { Text(stringResource(R.string.show_record)) }
+                                    SymbolAction(Symbols.Settings, R.string.tab_settings, { drawer.open(Sheet.Settings) })
+                                    TextAction({ drawer.open(Sheet.Record) }) {
+                                        Symbol(Symbols.Video, label = null, Modifier.padding(end = 8.dp))
+                                        Text(stringResource(R.string.show_record))
+                                    }
                                 }
                             }
                         }
@@ -257,7 +263,7 @@ private fun Header(
         Box(Modifier.weight(1f)) { patchPicker() }
         recordButton()
         MainButton(onToggle) {
-            Text(stringResource(if (isPlaying) R.string.stop else R.string.play))
+            if (isPlaying) Symbol(Symbols.Stop, R.string.stop) else Symbol(Symbols.Play, R.string.play)
         }
     }
 }

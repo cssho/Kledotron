@@ -150,7 +150,7 @@ fun <T> Picker(
         LabeledBox(label, Modifier.clickable(role = Role.DropdownList) { isOpen = true }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(nameOf(selected), Modifier.weight(1f), Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("▾", color = Color.White)
+                Symbol(Symbols.ChevronDown, label = null, tint = Color.White, size = 18.dp)
             }
         }
         DropdownMenu(isOpen, onDismissRequest = { isOpen = false }) {

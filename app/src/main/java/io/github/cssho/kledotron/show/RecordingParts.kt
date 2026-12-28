@@ -25,11 +25,12 @@ import androidx.lifecycle.withStarted
 import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.record.SoundRecording
 import io.github.cssho.kledotron.ui.FrameButton
+import io.github.cssho.kledotron.ui.Symbol
+import io.github.cssho.kledotron.ui.Symbols
 import kotlinx.coroutines.delay
 
 private const val SECONDS_CHECK_MILLIS = 200L
 private const val MESSAGE_MILLIS = 3_000L
-private val RecordingRed = Color(0xFFFF4040)
 
 /** 録音を始める。録っている間は長さを見せ、押すと、そこまでを保存する。 */
 @Composable
@@ -38,12 +39,12 @@ fun SoundButton(sound: SoundRecording, isPlaying: Boolean) {
         val seconds by produceSeconds(sound::seconds)
         val stop = stringResource(R.string.sound_stop)
         FrameButton(sound::finish, Modifier.semantics { contentDescription = stop }) {
-            Text("●", Modifier.padding(end = 8.dp), color = RecordingRed, maxLines = 1)
+            Symbol(Symbols.StopRecording, label = null, Modifier.padding(end = 8.dp))
             Text(stringResource(R.string.sound_length, seconds / 60, seconds % 60), maxLines = 1)
         }
     } else {
         FrameButton(sound::start, enabled = isPlaying && sound.state != Recording.Saving) {
-            Text(stringResource(R.string.sound_record), maxLines = 1)
+            Symbol(Symbols.Record, R.string.sound_record)
         }
     }
 }

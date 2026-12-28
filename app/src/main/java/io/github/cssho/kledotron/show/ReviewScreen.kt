@@ -36,6 +36,8 @@ import io.github.cssho.kledotron.R
 import io.github.cssho.kledotron.ui.DialogFrame
 import io.github.cssho.kledotron.ui.FrameButton
 import io.github.cssho.kledotron.ui.MainButton
+import io.github.cssho.kledotron.ui.Symbol
+import io.github.cssho.kledotron.ui.Symbols
 import io.github.cssho.kledotron.ui.TextAction
 
 /** 録ったものをくり返し再生し、共有するか消すかを選ぶ。閉じても、ファイルは残る。 */
@@ -68,15 +70,15 @@ fun ReviewScreen(saved: Recording.Saved, onClose: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            FrameButton(onClose) { Text(stringResource(R.string.show_close)) }
+            FrameButton(onClose) { Symbol(Symbols.Close, R.string.show_close) }
             FrameButton({ isPlaying = !isPlaying }) {
-                Text(stringResource(if (isPlaying) R.string.review_pause else R.string.review_play))
+                if (isPlaying) Symbol(Symbols.Pause, R.string.review_pause) else Symbol(Symbols.Play, R.string.review_play)
             }
-            FrameButton({ asksDelete = true }) { Text(stringResource(R.string.review_delete)) }
+            FrameButton({ asksDelete = true }) { Symbol(Symbols.Trash, R.string.review_delete) }
             MainButton({
                 isPlaying = false
                 share(context, saved)
-            }) { Text(stringResource(R.string.review_share)) }
+            }) { Symbol(Symbols.Share, R.string.review_share) }
         }
     }
     if (asksDelete) {

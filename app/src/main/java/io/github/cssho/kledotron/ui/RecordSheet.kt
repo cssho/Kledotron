@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -87,6 +88,9 @@ fun RecordEditor(
     if (isRecordingSound) Text(stringResource(R.string.record_busy), color = QuietText, style = MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         FrameButton(onPictureOnly, Modifier.weight(1f)) { Text(stringResource(R.string.show_only), maxLines = 1) }
-        MainButton({ onRecord(loop) }, Modifier.weight(1f), enabled = !isRecordingSound) { Text(stringResource(R.string.record_start), maxLines = 1) }
+        MainButton({ onRecord(loop) }, Modifier.weight(1f), enabled = !isRecordingSound) {
+            Symbol(Symbols.Record, label = null, Modifier.padding(end = 6.dp), size = 18.dp)
+            Text(stringResource(R.string.record_start), maxLines = 1)
+        }
     }
 }
