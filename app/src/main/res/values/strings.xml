@@ -248,7 +248,7 @@
 
     <!-- ショー画面 -->
     <string name="show_close">Close</string>
-    <string name="show_picture">A picture that moves with the sound. Drag on it to change the sound</string>
+    <string name="show_picture">Visuals that move with the sound. Drag on them to change the sound</string>
     <string name="show_orbit">Orbit</string>
     <string name="show_horizon">Horizon</string>
     <string name="show_kaleido">Kaleidoscope</string>
@@ -367,10 +367,11 @@
     <string name="language_system">System default</string>
     <string name="settings_rest">Hide controls after</string>
     <string name="settings_rest_never">Never</string>
-    <string name="settings_picture">Picture</string>
+    <string name="settings_picture">Visuals</string>
+    <string name="settings_controls">Controls</string>
     <string name="patch_next">Next patch</string>
     <string name="patch_previous">Previous patch</string>
-    <string name="guide_trace">Drag on the picture</string>
+    <string name="guide_trace">Drag on the visuals</string>
     <string name="guide_trace_text">The sound changes with the position of your finger.</string>
     <string name="guide_part">Tap a part</string>
     <string name="guide_part_text">You can change its sound and rhythm.</string>

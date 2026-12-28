@@ -246,7 +246,7 @@
 
     <!-- ショー画面 -->
     <string name="show_close">閉じる</string>
-    <string name="show_picture">音に合わせて動く絵。なぞると音が変わります</string>
+    <string name="show_picture">音に合わせて動く映像。なぞると音が変わります</string>
     <string name="show_orbit">軌道</string>
     <string name="show_horizon">地平</string>
     <string name="show_kaleido">万華鏡</string>
@@ -365,10 +365,11 @@
     <string name="language_system">端末に合わせる</string>
     <string name="settings_rest">操作を隠すまで</string>
     <string name="settings_rest_never">隠さない</string>
-    <string name="settings_picture">絵</string>
+    <string name="settings_picture">映像</string>
+    <string name="settings_controls">操作</string>
     <string name="patch_next">次の曲</string>
     <string name="patch_previous">前の曲</string>
-    <string name="guide_trace">絵をなぞる</string>
+    <string name="guide_trace">映像をなぞる</string>
     <string name="guide_trace_text">なぞった位置で、音が変わります。</string>
     <string name="guide_part">パートをタップ</string>
     <string name="guide_part_text">音色とリズムを変えられます。</string>

@@ -33,6 +33,8 @@ fun SettingsEditor(
 ) {
     EditorSection(stringResource(R.string.settings_picture)) {
         PictureChoice(options)
+    }
+    EditorSection(stringResource(R.string.settings_controls)) {
         Picker(
             stringResource(R.string.settings_rest),
             settings.restSeconds,
