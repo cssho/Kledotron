@@ -141,8 +141,7 @@ fun MainScreen(
         return
     }
     if (bgm.isOn) {
-        LaunchedEffect(Unit) { renderer.setCaption(null) }
-        BgmScreen(bgm, playback, renderer, sources, patchHolder, settings.picture)
+        BgmScreen(bgm, playback, renderer, sources, patchHolder, settings.picture, settings.bgmCaption)
         return
     }
     val frame = rememberMeterFrame()

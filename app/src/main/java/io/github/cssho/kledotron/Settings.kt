@@ -29,6 +29,7 @@ private const val BGM_VARIATION = "bgm_variation"
 private const val BGM_SONGS = "bgm_songs"
 private const val BGM_JOIN = "bgm_join"
 private const val BGM_PICTURE = "bgm_picture"
+private const val BGM_CAPTION = "bgm_caption"
 
 /** BGM で曲を替える間隔(分)。0 は、替えない。 */
 val BGM_MINUTE_CHOICES = listOf(1, 3, 5, 10, 15, 30, 60, 0)
@@ -94,6 +95,15 @@ class Settings(private val preferences: SharedPreferences) {
     fun chooseBgmPicture(picture: Picture?) {
         bgmPicture = picture
         preferences.edit { putString(BGM_PICTURE, picture?.name.orEmpty()) }
+    }
+
+    /** BGM の絵に、アプリ名と曲名を重ねるか。 */
+    var bgmCaption by mutableStateOf(preferences.getBoolean(BGM_CAPTION, true))
+        private set
+
+    fun captionBgm(shows: Boolean) {
+        bgmCaption = shows
+        preferences.edit { putBoolean(BGM_CAPTION, shows) }
     }
 
     /** BGM で流す曲の ID。null なら、内蔵の全曲。 */

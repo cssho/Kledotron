@@ -51,6 +51,7 @@ import io.github.cssho.kledotron.play.Playback
 import io.github.cssho.kledotron.show.HideSystemBars
 import io.github.cssho.kledotron.show.Picture
 import io.github.cssho.kledotron.show.ShowRenderer
+import io.github.cssho.kledotron.show.captionImage
 import io.github.cssho.kledotron.source.SourceRegistry
 import kotlinx.coroutines.delay
 
@@ -61,7 +62,7 @@ private const val VEIL_MILLIS = 400
 /** BGM を流している間の画面。ふだんは絵だけで、触ると操作が出る。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: SourceRegistry, holder: PatchHolder, usualPicture: Picture) {
+fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: SourceRegistry, holder: PatchHolder, usualPicture: Picture, hasCaption: Boolean) {
     var touches by remember { mutableIntStateOf(0) }
     var isAwake by remember { mutableStateOf(true) }
     val isPlaying = playback.isPlaying
@@ -73,6 +74,12 @@ fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: Sou
         if (!isPlaying || isExploring) return@LaunchedEffect
         delay(SHOWN_MILLIS)
         isAwake = false
+    }
+    val appName = stringResource(R.string.app_name)
+    val name = holder.shownName
+    // 操作と一緒に曲名を出すので、その間は重ねない。
+    LaunchedEffect(isAwake, name, hasCaption) {
+        renderer.setCaption(if (!isAwake && hasCaption) captionImage(appName, name) else null)
     }
     val veil = remember { Animatable(0f) }
     var isFirst by remember { mutableStateOf(true) }
@@ -103,7 +110,7 @@ fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: Sou
             Resting(isAwake) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        holder.shownName,
+                        name,
                         color = Color.White,
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,

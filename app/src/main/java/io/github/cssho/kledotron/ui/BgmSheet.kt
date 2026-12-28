@@ -90,6 +90,7 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
         Modifier.fillMaxWidth(),
         enabled = songs.isNotEmpty() && !isRecordingSound,
     ) { Text(stringResource(R.string.bgm_start)) }
+    SwitchRow(stringResource(R.string.show_caption), settings.bgmCaption, settings::captionBgm)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.bgm_songs), Modifier.weight(1f), QuietText, style = MaterialTheme.typography.labelMedium)
         if (songs.size < entries.size) {
