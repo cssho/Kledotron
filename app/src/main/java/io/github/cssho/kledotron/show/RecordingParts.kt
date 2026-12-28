@@ -44,7 +44,9 @@ fun SoundButton(sound: SoundRecording, isPlaying: Boolean) {
         }
     } else {
         FrameButton(sound::start, enabled = isPlaying && sound.state != Recording.Saving) {
-            Symbol(Symbols.Record, R.string.sound_record)
+            // 丸だけでは、何のボタンか伝わりにくい。
+            Symbol(Symbols.Microphone, R.string.sound_record)
+            Symbol(Symbols.Record, label = null, Modifier.padding(start = 4.dp), size = 18.dp)
         }
     }
 }

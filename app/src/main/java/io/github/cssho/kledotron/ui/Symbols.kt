@@ -29,6 +29,7 @@ object Symbols {
     val Play = symbol(fill = "M8,5 L19,12 L8,19 Z")
     val Pause = symbol(fill = "M7,5.5 h3.5 v13 h-3.5 Z M13.5,5.5 h3.5 v13 h-3.5 Z")
     val Stop = symbol(fill = "M6.5,6.5 h11 v11 h-11 Z")
+    val Microphone = symbol("M12,3 A3,3 0 0 1 15,6 V11 A3,3 0 0 1 9,11 V6 A3,3 0 0 1 12,3 Z M5.5,11 A6.5,6.5 0 0 0 18.5,11 M12,17.5 V21 M8.5,21 H15.5")
     val Record = symbol(fill = circle(12f, 12f, 6f))
 
     /** 隣の、演奏を止める [Stop] と見分けられるように、丸で囲む。 */

@@ -75,7 +75,6 @@ import io.github.cssho.kledotron.ui.MainButton
 import io.github.cssho.kledotron.ui.Symbol
 import io.github.cssho.kledotron.ui.SymbolAction
 import io.github.cssho.kledotron.ui.Symbols
-import io.github.cssho.kledotron.ui.TextAction
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -233,10 +232,7 @@ fun MainScreen(
                             ) {
                                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly) {
                                     SymbolAction(Symbols.Settings, R.string.tab_settings, { drawer.open(Sheet.Settings) })
-                                    TextAction({ drawer.open(Sheet.Record) }) {
-                                        Symbol(Symbols.Video, label = null, Modifier.padding(end = 8.dp))
-                                        Text(stringResource(R.string.show_record))
-                                    }
+                                    SymbolAction(Symbols.Video, R.string.show_record, { drawer.open(Sheet.Record) })
                                 }
                             }
                         }
