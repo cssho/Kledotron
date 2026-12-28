@@ -58,7 +58,7 @@
     <string name="timbre_attack">立ち上がり</string>
     <string name="timbre_release">余韻</string>
     <string name="timbre_soft">波形の丸さ</string>
-    <string name="timbre_reverb">残響</string>
+    <string name="timbre_reverb">リバーブ</string>
     <string name="timbre_resonance">フィルターのくせ</string>
     <string name="timbre_register">高さ</string>
     <string name="timbre_detune">2 つの音のずれ</string>
@@ -97,8 +97,8 @@
     <string name="timbre_delay_steps">ディレイの間隔(16 分音符)</string>
     <string name="timbre_delay_feedback">ディレイのくり返し</string>
     <string name="timbre_delay_cutoff">ディレイの明るさ</string>
-    <string name="timbre_reverb_level">残響の量</string>
-    <string name="timbre_reverb_seconds">残響の長さ</string>
+    <string name="timbre_reverb_level">リバーブの量</string>
+    <string name="timbre_reverb_seconds">リバーブの長さ</string>
     <string name="timbre_vocoder">ボコーダー(声を歌わせる)</string>
     <string name="vocoder_enable">マイクを有効化</string>
     <string name="vocoder_note">マイクに向かって話すと、声が曲のコードで歌います。録音と録画にも、その声が入ります。</string>
@@ -106,7 +106,7 @@
     <string name="vocoder_explain">マイクの声が、曲のコードで歌います。Android では、マイクの許可が必要です。\n\n画面を離れて演奏を続けている間も、聞き続けます。やめる時は、ボコーダーを 0 にしてください。</string>
     <string name="vocoder_denied_title">ボコーダーは使えません</string>
     <string name="vocoder_denied">マイクが許可されていません。ほかの音はそのまま鳴ります。使う場合は、設定で許可してください。</string>
-    <string name="timbre_reverb_cutoff">残響の明るさ</string>
+    <string name="timbre_reverb_cutoff">リバーブの明るさ</string>
     <string name="unit_percent">%1$d%%</string>
     <string name="unit_seconds">%1$s 秒</string>
     <string name="unit_milliseconds">%1$s ミリ秒</string>
@@ -292,7 +292,7 @@
     <string name="section_bass">ベース</string>
     <string name="destination_wobble">うねり</string>
     <string name="timbre_bass_sub">低い丸い音</string>
-    <string name="timbre_drive">歪み</string>
+    <string name="timbre_drive">ディストーション</string>
     <string name="timbre_wobble">うねりの深さ</string>
     <string name="timbre_vowel">声のような響き</string>
     <string name="timbre_growl">金属的なうなり</string>
