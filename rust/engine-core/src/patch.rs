@@ -294,6 +294,16 @@ sound!(Effects {
     reverb_cutoff: 5000.0, 500.0, 16_000.0;
     /// マイクの声を、コードの和音で歌わせる大きさ。
     vocoder: 0.0, 0.0, 1.0;
+    drive: 0.0, 0.0, 1.0;
+    crush: 0.0, 0.0, 1.0;
+    chorus: 0.0, 0.0, 1.0;
+    phaser: 0.0, 0.0, 1.0;
+    /// うねり 1 回の長さ(16 分音符の数)。
+    phaser_steps: 16.0, 1.0, 32.0;
+    /// 音を拍に合わせて刻む深さ。
+    gate: 0.0, 0.0, 1.0;
+    /// 開いて閉じるまでの長さ(16 分音符の数)。
+    gate_steps: 2.0, 1.0, 8.0;
 });
 
 /// 音色の部分。曲の途中で変えると、拍を待たずに滑らかに移る。
@@ -332,6 +342,8 @@ impl Timbre {
         self.bass.register = before.bass.register;
         self.bass.wobble_steps = before.bass.wobble_steps;
         self.effects.delay_steps = before.effects.delay_steps;
+        self.effects.phaser_steps = target.effects.phaser_steps;
+        self.effects.gate_steps = target.effects.gate_steps;
     }
 }
 

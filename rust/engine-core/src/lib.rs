@@ -12,6 +12,7 @@ mod harmony;
 mod limiter;
 mod listener;
 mod loop_fade;
+mod master;
 mod modulation;
 mod note_queue;
 mod notes;

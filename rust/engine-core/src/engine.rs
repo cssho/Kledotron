@@ -8,6 +8,7 @@ use crate::ear::Ear;
 use crate::harmony::{Chord, Key, MAX_PAD_VOICES, MIN_PAD_VOICES};
 use crate::limiter::Limiter;
 use crate::loop_fade;
+use crate::master::{Master, Place};
 use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
 use crate::patch::{ArpStep, BassStep, SampleSlot, Timbre, DRUMS, SAMPLES};
@@ -133,6 +134,7 @@ pub struct Engine {
     vocoder: Vocoder,
     delay: Delay,
     reverb: Reverb,
+    master: Master,
     limiter: Limiter,
     notes: Notes,
     mix: Mix,
@@ -183,6 +185,7 @@ impl Engine {
             vocoder: Vocoder::new(sample_rate),
             delay: Delay::new(sample_rate),
             reverb: Reverb::new(sample_rate),
+            master: Master::new(sample_rate),
             limiter: Limiter::new(sample_rate),
             notes: Notes::new(sample_rate),
             mix: Mix::new(sample_rate),
@@ -376,7 +379,8 @@ impl Engine {
             }
         }
 
-        let frame = self.mix_voices(voice, bank);
+        let mixed = self.mix_voices(voice, bank);
+        let frame = self.master.process(mixed);
         // 両端の傾きが 0 の曲線で、消え際の角をなくす。
         let fade = self.fade * self.fade * (3.0 - 2.0 * self.fade);
         self.limiter.process(frame).map(|sample| sample * fade)
@@ -420,6 +424,11 @@ impl Engine {
         let seconds = mix.reverb_seconds.value();
         self.reverb
             .control(seconds, effects.reverb_cutoff, CONTROL_FRAMES);
+        let place = Place {
+            position: position.max(0.0),
+            lap: (lap_beats(&self.patch) * STEPS_PER_BEAT) as f64,
+        };
+        self.master.control(effects, place);
     }
 
     fn delay_frames(&self) -> f32 {

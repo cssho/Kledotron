@@ -558,8 +558,8 @@ fn dragging_any_timbre_item_does_not_click_or_break() {
         ),
         (
             "effects",
-            r#"{"delay_steps":1,"delay_feedback":0,"delay_cutoff":300,"reverb_level":0,"reverb_seconds":0.3,"reverb_cutoff":500}"#,
-            r#"{"delay_steps":8,"delay_feedback":0.85,"delay_cutoff":16000,"reverb_level":1,"reverb_seconds":12,"reverb_cutoff":16000}"#,
+            r#"{"delay_steps":1,"delay_feedback":0,"delay_cutoff":300,"reverb_level":0,"reverb_seconds":0.3,"reverb_cutoff":500,"drive":0,"chorus":0,"phaser":0,"gate":0}"#,
+            r#"{"delay_steps":8,"delay_feedback":0.85,"delay_cutoff":16000,"reverb_level":1,"reverb_seconds":12,"reverb_cutoff":16000,"drive":1,"chorus":1,"phaser":1,"gate":1}"#,
         ),
     ];
     std::thread::scope(|scope| {
@@ -633,5 +633,45 @@ fn solo_leaves_only_one_part_and_comes_back() {
             rms(&error) < rms(&plain[last]) * 0.02,
             "{part:?} did not come back"
         );
+    }
+}
+
+#[test]
+fn master_effects_change_the_sound_without_changing_its_size_much() {
+    let render = |effects: &str| {
+        let controls = controls(BUSY);
+        controls.set_patch(&with_sound(BUSY, "effects", effects));
+        let mut engine = playing_engine(RATE);
+        let mut out = vec![0.0; RATE as usize * 2 * 6];
+        let before = ALLOCATIONS.with(Cell::get);
+        for chunk in out.chunks_mut(960 * 2) {
+            engine.render(chunk, 2, &controls);
+        }
+        assert_eq!(ALLOCATIONS.with(Cell::get), before, "{effects}");
+        assert!(out.iter().all(|s| s.is_finite() && s.abs() < 0.99));
+        out
+    };
+    let rms = |samples: &[f32]| {
+        (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt()
+    };
+    let plain = render("{}");
+    for (effects, most) in [
+        (r#"{"drive":1}"#, 3.0),
+        (r#"{"crush":1}"#, 3.0),
+        (r#"{"chorus":1}"#, 3.0),
+        (r#"{"phaser":1}"#, 3.0),
+        // 半分の時間は閉じるので、その分は小さくなる。
+        (r#"{"gate":1}"#, 6.0),
+        (
+            r#"{"drive":1,"crush":1,"chorus":1,"phaser":1,"phaser_steps":3,"gate":1,"gate_steps":1}"#,
+            7.0,
+        ),
+    ] {
+        let wet = render(effects);
+        let change = 20.0 * (rms(&wet) / rms(&plain)).log10();
+        println!("{effects} {change:.1} dB");
+        assert!(change.abs() < most, "{effects}: {change} dB");
+        let difference: Vec<f32> = wet.iter().zip(&plain).map(|(a, b)| a - b).collect();
+        assert!(rms(&difference) > rms(&plain) * 0.1, "{effects}");
     }
 }

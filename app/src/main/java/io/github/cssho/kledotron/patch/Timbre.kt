@@ -169,6 +169,13 @@ enum class TimbreItem(
     REVERB_LEVEL(TimbrePart.EFFECTS, "reverb_level", TimbreScale.SHARE, 0.6f, 0f, 1f, true),
     REVERB_SECONDS(TimbrePart.EFFECTS, "reverb_seconds", TimbreScale.SECONDS, 2.5f, 0.3f, 12f, true),
     VOCODER(TimbrePart.EFFECTS, "vocoder", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    DRIVE(TimbrePart.EFFECTS, "drive", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    CRUSH(TimbrePart.EFFECTS, "crush", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    CHORUS(TimbrePart.EFFECTS, "chorus", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    PHASER(TimbrePart.EFFECTS, "phaser", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    PHASER_STEPS(TimbrePart.EFFECTS, "phaser_steps", TimbreScale.STEPS, 16f, 1f, 32f, true),
+    GATE(TimbrePart.EFFECTS, "gate", TimbreScale.SHARE, 0f, 0f, 1f, true),
+    GATE_STEPS(TimbrePart.EFFECTS, "gate_steps", TimbreScale.STEPS, 2f, 1f, 8f, true),
     DELAY_CUTOFF(TimbrePart.EFFECTS, "delay_cutoff", TimbreScale.HERTZ, 3500f, 300f, 16_000f),
     REVERB_CUTOFF(TimbrePart.EFFECTS, "reverb_cutoff", TimbreScale.HERTZ, 5000f, 500f, 16_000f),
     ;

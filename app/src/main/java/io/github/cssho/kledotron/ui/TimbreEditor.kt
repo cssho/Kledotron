@@ -73,15 +73,16 @@ fun TimbreEditor(part: TimbrePart, onPart: (TimbrePart) -> Unit, holder: PatchHo
         if (holder.samples[part.slot] == null) return
     } else if (part == TimbrePart.DRUMS) {
         DrumItems(holder, showsAll, columns)
+    } else if (part == TimbrePart.EFFECTS) {
+        EffectItems(holder, tools.sources, showsAll, columns)
     } else {
         Items(holder, basic, columns)
     }
-    if (part == TimbrePart.EFFECTS) VoiceNote(holder, tools.sources)
     FrameButton({ showsAll = !showsAll }, Modifier.fillMaxWidth()) {
         Text(stringResource(if (showsAll) R.string.timbre_less else R.string.timbre_more))
     }
     // 逆再生は、オンとオフだけのボタンが別にある。
-    if (showsAll && part != TimbrePart.DRUMS) Items(holder, others.filter { it.id != "reverse" }, columns)
+    if (showsAll && part != TimbrePart.DRUMS && part != TimbrePart.EFFECTS) Items(holder, others.filter { it.id != "reverse" }, columns)
 }
 
 /** 打楽器のうち、1 つの楽器だけに効く項目。先頭は音量。 */
@@ -115,6 +116,28 @@ private fun DrumItems(holder: PatchHolder, showsAll: Boolean, columns: Int) {
         Group(stringResource(R.string.timbre_drum_levels)) {
             Items(holder, Drum.entries.map { it.items.first() }, columns)
         }
+    }
+}
+
+/** 響きを足すもの、曲全体の音を変えるもの、声の順に、エフェクトごとに分けて並べる。 */
+@Composable
+private fun EffectItems(holder: PatchHolder, sources: SourceRegistry, showsAll: Boolean, columns: Int) {
+    @Composable
+    fun Effect(@StringRes title: Int, vararg items: TimbreItem) {
+        Group(stringResource(title)) {
+            Items(holder, items.filter { showsAll || it.isBasic }, columns) { it.shortLabel }
+        }
+    }
+    Effect(R.string.timbre_reverb, TimbreItem.REVERB_LEVEL, TimbreItem.REVERB_SECONDS, TimbreItem.REVERB_CUTOFF)
+    Effect(R.string.timbre_delay, TimbreItem.DELAY_STEPS, TimbreItem.DELAY_FEEDBACK, TimbreItem.DELAY_CUTOFF)
+    Group(stringResource(R.string.timbre_texture)) {
+        Items(holder, listOf(TimbreItem.DRIVE, TimbreItem.CRUSH, TimbreItem.CHORUS), columns)
+    }
+    Effect(R.string.timbre_phaser, TimbreItem.PHASER, TimbreItem.PHASER_STEPS)
+    Effect(R.string.timbre_gate, TimbreItem.GATE, TimbreItem.GATE_STEPS)
+    Group(stringResource(R.string.timbre_vocoder)) {
+        Items(holder, listOf(TimbreItem.VOCODER), columns) { it.shortLabel }
+        VoiceNote(holder, sources)
     }
 }
 
@@ -177,8 +200,9 @@ private fun Item(holder: PatchHolder, item: TimbreItem, @StringRes title: Int, m
             return { holder.editTimbre(item, next).also { holder.saveLastState() } }.takeIf { next in item.min..item.max }
         }
         val isChanged = value != original
+        val shown = stringResource(title)
         StepperFrame(
-            if (isChanged) stringResource(R.string.timbre_original, label, item.format(original)) else label,
+            if (isChanged) stringResource(R.string.timbre_original, shown, item.format(original)) else shown,
             item.format(value),
             onLess = step(-1),
             onMore = step(1),
@@ -206,7 +230,7 @@ private fun Item(holder: PatchHolder, item: TimbreItem, @StringRes title: Int, m
  * 触れただけでは動かないので、縦のスクロールの途中で値が変わることはない。
  *
  * @param label 読み上げる名前。
- * @param title 表示する名前。見出しの下では、楽器の名前を省く。
+ * @param title 表示する名前。見出しの下では、楽器やエフェクトの名前を省く。
  */
 @Composable
 private fun TimbreSlider(
@@ -308,7 +332,7 @@ private val TimbrePart.label
         TimbrePart.EFFECTS -> R.string.timbre_effects
     }
 
-/** 楽器の見出しの下で使う、楽器の名前を省いた名前。 */
+/** 楽器やエフェクトの見出しの下で使う、その名前を省いた名前。 */
 private val TimbreItem.shortLabel
     @StringRes get() = when (this) {
         TimbreItem.DRUM_LEVEL,
@@ -331,6 +355,13 @@ private val TimbreItem.shortLabel
         TimbreItem.DRUM_KICK_SWEEP -> R.string.timbre_attack_pitch
         TimbreItem.DRUM_SNARE_RING -> R.string.timbre_ring
         TimbreItem.DRUM_HAT_METAL -> R.string.timbre_metal
+        TimbreItem.REVERB_LEVEL, TimbreItem.VOCODER -> R.string.timbre_amount
+        TimbreItem.REVERB_SECONDS -> R.string.timbre_decay
+        TimbreItem.REVERB_CUTOFF, TimbreItem.DELAY_CUTOFF -> R.string.timbre_cutoff
+        TimbreItem.DELAY_STEPS -> R.string.timbre_interval
+        TimbreItem.DELAY_FEEDBACK -> R.string.timbre_repeats
+        TimbreItem.PHASER, TimbreItem.GATE -> R.string.timbre_depth
+        TimbreItem.PHASER_STEPS, TimbreItem.GATE_STEPS -> R.string.timbre_cycle
         else -> label
     }
 
@@ -394,5 +425,12 @@ private val TimbreItem.label
         TimbreItem.REVERB_LEVEL -> R.string.timbre_reverb_level
         TimbreItem.REVERB_SECONDS -> R.string.timbre_reverb_seconds
         TimbreItem.VOCODER -> R.string.timbre_vocoder
+        TimbreItem.DRIVE -> R.string.timbre_drive
+        TimbreItem.CRUSH -> R.string.timbre_crush
+        TimbreItem.CHORUS -> R.string.timbre_chorus
+        TimbreItem.PHASER -> R.string.timbre_phaser
+        TimbreItem.PHASER_STEPS -> R.string.timbre_phaser_steps
+        TimbreItem.GATE -> R.string.timbre_gate
+        TimbreItem.GATE_STEPS -> R.string.timbre_gate_steps
         TimbreItem.REVERB_CUTOFF -> R.string.timbre_reverb_cutoff
     }
