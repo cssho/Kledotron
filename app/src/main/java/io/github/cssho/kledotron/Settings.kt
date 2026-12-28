@@ -20,6 +20,7 @@ private const val REST_SECONDS = "rest_seconds"
 private const val RETURNS_TOUCH = "returns_touch"
 private const val HAS_SEEN_GUIDE = "has_seen_guide"
 private const val HEARS_ROOM = "hears_room"
+private const val MICROPHONE = "microphone"
 private const val MIDI_DESTINATIONS = "midi_destinations"
 private const val UNUSED_SOURCES = "unused_sources"
 private const val ARRANGEMENTS = "arrangements"
@@ -150,6 +151,15 @@ class Settings(private val preferences: SharedPreferences) {
     fun hearRoom() {
         hearsRoom = true
         preferences.edit { putBoolean(HEARS_ROOM, true) }
+    }
+
+    /** 使うマイクの名前。空なら、Android に任せる。 */
+    var microphone by mutableStateOf(preferences.getString(MICROPHONE, null).orEmpty())
+        private set
+
+    fun useMicrophone(key: String) {
+        microphone = key
+        preferences.edit { putString(MICROPHONE, key) }
     }
 
     fun setSourceUsed(id: String, isUsed: Boolean) {

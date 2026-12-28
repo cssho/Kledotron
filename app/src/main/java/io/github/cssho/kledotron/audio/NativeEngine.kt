@@ -63,6 +63,9 @@ object NativeEngine {
     /** マイクを聞き始める、またはやめる。マイクの許可がある時だけ呼ぶ。 */
     external fun listen(listens: Boolean)
 
+    /** 使うマイクの、Android での番号。0 なら Android に任せる。聞いている途中なら、開き直す。 */
+    external fun useMicrophone(id: Int)
+
     /** マイクの音の大きさ(dB)。聞いていない間は NaN。 */
     external fun heardLevel(): Float
 

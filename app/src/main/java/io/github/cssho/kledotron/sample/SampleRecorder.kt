@@ -2,6 +2,7 @@ package io.github.cssho.kledotron.sample
 
 import android.annotation.SuppressLint
 import android.media.AudioFormat
+import android.media.AudioDeviceInfo
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import java.io.IOException
@@ -15,6 +16,8 @@ const val COUNTDOWN_SECONDS = 3
 
 /** 数えてから、マイクで 1 回録る。どの関数も、録音用のスレッドから呼ぶ。 */
 class SampleRecorder(
+    /** 使うマイク。null なら、Android に任せる。 */
+    private val microphone: AudioDeviceInfo?,
     /** 録り始めるまでの、残りの秒数。 */
     private val onCount: (left: Int) -> Unit,
     /** 録った長さ(秒)。 */
@@ -46,6 +49,7 @@ class SampleRecorder(
                 AudioFormat.ENCODING_PCM_16BIT,
                 maxOf(least, BLOCK * 8),
             )
+            recorder.preferredDevice = microphone
             recorder.startRecording()
             countDown(recorder)
             read(recorder)

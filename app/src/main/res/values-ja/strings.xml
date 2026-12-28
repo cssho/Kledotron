@@ -310,6 +310,11 @@
     <string name="sample_hint">内蔵の音、マイクで録った音、音声ファイルを、曲に重ねて鳴らせます。長さは最大 8 秒です。</string>
     <string name="sample_record">録音</string>
     <string name="sample_pick">ファイル</string>
+    <string name="microphone">マイク</string>
+    <string name="microphone_auto">自動</string>
+    <string name="microphone_built_in">本体</string>
+    <string name="microphone_wired">有線マイク</string>
+    <string name="microphone_missing">%1$s(未接続)</string>
     <string name="sample_built_in">内蔵の音</string>
     <string name="sample_remove">外す</string>
     <string name="sample_hit">打つ</string>

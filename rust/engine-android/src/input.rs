@@ -4,9 +4,9 @@
 
 use crate::log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{BufferSize, ErrorKind, StreamConfig};
+use cpal::{BufferSize, DeviceId, ErrorKind, HostId, StreamConfig};
 use engine_core::Listener;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, OnceLock};
 use std::thread;
@@ -19,6 +19,14 @@ const LOGGED_FAILURES: u32 = 3;
 
 static LEVEL: AtomicU32 = AtomicU32::new(f32::NAN.to_bits());
 static TONE: AtomicU32 = AtomicU32::new(f32::NAN.to_bits());
+
+/// 使うマイクの番号。0 なら Android に任せる。
+static MICROPHONE: AtomicI32 = AtomicI32::new(0);
+
+/// 聞いている途中なら、専用のスレッドが次に起きた時に開き直す。
+pub fn use_microphone(id: i32) {
+    MICROPHONE.store(id, Ordering::Relaxed);
+}
 
 pub fn listen(listens: bool) {
     static COMMANDS: OnceLock<Sender<bool>> = OnceLock::new();
@@ -40,6 +48,7 @@ pub fn heard() -> [f32; 2] {
 struct Input {
     _stream: cpal::Stream,
     failed: Arc<AtomicBool>,
+    microphone: i32,
 }
 
 fn run(commands: &Receiver<bool>) {
@@ -57,7 +66,10 @@ fn run(commands: &Receiver<bool>) {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        let is_broken = |input: &Input| input.failed.load(Ordering::Relaxed);
+        let is_broken = |input: &Input| {
+            input.failed.load(Ordering::Relaxed)
+                || input.microphone != MICROPHONE.load(Ordering::Relaxed)
+        };
         if !listens || input.as_ref().is_some_and(is_broken) {
             input = None;
             forget();
@@ -86,8 +98,14 @@ fn forget() {
 }
 
 fn open() -> Result<Input, cpal::Error> {
-    let device = cpal::default_host()
-        .default_input_device()
+    let microphone = MICROPHONE.load(Ordering::Relaxed);
+    let host = cpal::default_host();
+    // 選んだマイクが外れた直後は見つからないので、その間は Android に任せる。
+    let chosen = (microphone != 0)
+        .then(|| DeviceId::new(HostId::AAudio, microphone.to_string()))
+        .and_then(|id| host.device_by_id(&id));
+    let device = chosen
+        .or_else(|| host.default_input_device())
         .ok_or_else(|| cpal::Error::new(ErrorKind::DeviceNotAvailable))?;
     let sample_rate = device.default_input_config()?.sample_rate();
     let config = StreamConfig {
@@ -116,5 +134,6 @@ fn open() -> Result<Input, cpal::Error> {
     Ok(Input {
         _stream: stream,
         failed,
+        microphone,
     })
 }

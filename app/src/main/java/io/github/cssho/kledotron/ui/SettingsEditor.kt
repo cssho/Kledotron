@@ -53,6 +53,7 @@ fun SettingsEditor(
     }
     PlaybackSection(settings.continuesAway, playback::setContinuesAway)
     SensorSection(sources, settings, frame, isWide = false, onEnable)
+    MicrophonePicker()
     MidiSection(midi)
     CastSection()
     Picker(

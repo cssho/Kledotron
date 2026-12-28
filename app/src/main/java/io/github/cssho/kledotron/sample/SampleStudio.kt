@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.audio.Microphones
 import io.github.cssho.kledotron.patch.BuiltInSample
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Sample
@@ -31,6 +32,7 @@ class SampleStudio(
     private val worker: ExecutorService,
     private val playback: Playback,
     private val holder: PatchHolder,
+    private val microphones: Microphones,
     /** 選んでいる言語の文言。 */
     private val words: () -> Context,
 ) {
@@ -79,6 +81,7 @@ class SampleStudio(
         quiet()
         lateinit var own: SampleRecorder
         own = SampleRecorder(
+            microphones.device,
             onCount = { countdown = it },
             onStep = { recordedSeconds = it },
             onDone = { pcm ->

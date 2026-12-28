@@ -102,6 +102,7 @@ fun SampleEditor(
         )
     }
     Sources(studio, slot, hasSample = sample != null)
+    MicrophonePicker()
     studio.failure?.let { Text(stringResource(it), color = Color.White, style = MaterialTheme.typography.bodyMedium) }
     if (sample == null) {
         Text(stringResource(R.string.sample_hint), color = QuietText, style = MaterialTheme.typography.bodySmall)

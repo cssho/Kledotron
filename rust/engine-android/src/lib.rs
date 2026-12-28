@@ -476,6 +476,16 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_listen<
     input::listen(listens);
 }
 
+/// 使うマイクの番号。0 なら Android に任せる。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_useMicrophone<'local>(
+    _env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    id: jint,
+) {
+    input::use_microphone(id);
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_heardLevel<'local>(
     _env: EnvUnowned<'local>,

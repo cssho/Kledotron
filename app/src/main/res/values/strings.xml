@@ -313,6 +313,11 @@
     <string name="sample_hint">Layer built-in sounds, your own recordings or audio files over the song, up to 8 seconds each.</string>
     <string name="sample_record">Record</string>
     <string name="sample_pick">File</string>
+    <string name="microphone">Microphone</string>
+    <string name="microphone_auto">Automatic</string>
+    <string name="microphone_built_in">This device</string>
+    <string name="microphone_wired">Wired mic</string>
+    <string name="microphone_missing">%1$s (not connected)</string>
     <string name="sample_built_in">Built-in</string>
     <string name="sample_remove">Remove</string>
     <string name="sample_hit">Hit</string>

@@ -3,6 +3,7 @@ package io.github.cssho.kledotron
 import android.app.Application
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.cssho.kledotron.audio.Microphones
 import io.github.cssho.kledotron.audio.NativeEngine
 import io.github.cssho.kledotron.cast.Caster
 import io.github.cssho.kledotron.midi.MidiOutput
@@ -47,7 +48,8 @@ class KledotronApp : Application() {
     val bgm by lazy { Bgm(patchHolder, EngineBgm) }
     private val worker = Executors.newSingleThreadExecutor()
     val samples by lazy { SampleStore(assets, File(filesDir, "samples"), worker) }
-    val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder) { inLanguage(settings.language) } }
+    val studio by lazy { SampleStudio(this, samples, worker, playback, patchHolder, microphones) { inLanguage(settings.language) } }
+    val microphones by lazy { Microphones(this, settings) }
     val caster by lazy { Caster(this, worker) }
     val patchHolder by lazy {
         val sourceIds = sources.all.map { it.id }
@@ -65,6 +67,8 @@ class KledotronApp : Application() {
     override fun onCreate() {
         super.onCreate()
         NativeEngine.init(this)
+        // 演奏より先に、使うマイクを伝える。
+        microphones
     }
 }
 
