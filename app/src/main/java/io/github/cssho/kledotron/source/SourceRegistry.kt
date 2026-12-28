@@ -152,6 +152,17 @@ class SourceRegistry(
     val all: List<Source> = macros + metered
 
     /** 使わない設定にできるソース。指とつまみは、いつも使う。 */
+    /** 指を離した時に、タッチを真ん中へ戻すかを決める。 */
+    fun returnTouch(returns: Boolean) {
+        touchX.returnsToCenter = returns
+        touchY.returnsToCenter = returns
+    }
+
+    fun releaseTouch() {
+        touchX.release()
+        touchY.release()
+    }
+
     val switchable: List<Source> = metered - setOf(touchX, touchY)
 
     /** 画面に出すソース。 */

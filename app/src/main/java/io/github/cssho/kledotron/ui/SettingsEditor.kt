@@ -41,6 +41,10 @@ fun SettingsEditor(
             settings::restAfter,
             Modifier.fillMaxWidth(),
         )
+        SwitchRow(stringResource(R.string.settings_return_touch), settings.returnsTouch, {
+            settings.returnTouch(it)
+            sources.returnTouch(it)
+        })
     }
     PlaybackSection(settings.continuesAway, playback::setContinuesAway)
     SensorSection(sources, settings, frame, isWide = false, onEnable)

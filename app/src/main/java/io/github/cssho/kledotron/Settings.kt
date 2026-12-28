@@ -17,6 +17,7 @@ private const val CONTINUES_AWAY = "continues_away"
 private const val PICTURE = "picture"
 private const val LANGUAGE = "language"
 private const val REST_SECONDS = "rest_seconds"
+private const val RETURNS_TOUCH = "returns_touch"
 private const val HAS_SEEN_GUIDE = "has_seen_guide"
 private const val HEARS_ROOM = "hears_room"
 private const val MIDI_DESTINATIONS = "midi_destinations"
@@ -50,6 +51,10 @@ class Settings(private val preferences: SharedPreferences) {
 
     /** 触らない時に絵だけにするまでの秒数。0 は、絵だけにしない。 */
     var restSeconds by mutableIntStateOf(preferences.getInt(REST_SECONDS, 10))
+        private set
+
+    /** 指を離したら、タッチを真ん中へ戻すか。 */
+    var returnsTouch by mutableStateOf(preferences.getBoolean(RETURNS_TOUCH, false))
         private set
 
     /** 表示に使う言語。 */
@@ -157,6 +162,11 @@ class Settings(private val preferences: SharedPreferences) {
     fun restAfter(seconds: Int) {
         restSeconds = seconds
         preferences.edit { putInt(REST_SECONDS, seconds) }
+    }
+
+    fun returnTouch(returns: Boolean) {
+        returnsTouch = returns
+        preferences.edit { putBoolean(RETURNS_TOUCH, returns) }
     }
 
     fun chooseLanguage(next: Language) {

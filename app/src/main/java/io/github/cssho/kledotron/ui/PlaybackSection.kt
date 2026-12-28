@@ -21,19 +21,23 @@ import io.github.cssho.kledotron.R
 @Composable
 fun PlaybackSection(continuesAway: Boolean, onChange: (Boolean) -> Unit) {
     EditorSection(stringResource(R.string.playback_title)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(continuesAway, role = Role.Switch, onValueChange = onChange),
-            Arrangement.spacedBy(12.dp),
-            Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.playback_away), color = Color.White)
-                Hint(stringResource(R.string.playback_away_hint))
-            }
-            Switch(continuesAway, onCheckedChange = null)
-        }
+        SwitchRow(stringResource(R.string.playback_away), continuesAway, onChange, stringResource(R.string.playback_away_hint))
     }
+}
+
+/** 名前とスイッチの 1 行。どこを押しても切り替わる。 */
+@Composable
+fun SwitchRow(text: String, isOn: Boolean, onChange: (Boolean) -> Unit, hint: String? = null) = Row(
+    Modifier
+        .fillMaxWidth()
+        .heightIn(min = 48.dp)
+        .toggleable(isOn, role = Role.Switch, onValueChange = onChange),
+    Arrangement.spacedBy(12.dp),
+    Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(text, color = Color.White)
+        if (hint != null) Hint(hint)
+    }
+    Switch(isOn, onCheckedChange = null)
 }

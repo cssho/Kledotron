@@ -39,7 +39,7 @@ class KledotronApp : Application() {
             NativeEngine::setPadVoices,
             settings.unusedSources,
             settings::hearsRoom,
-        )
+        ).also { it.returnTouch(settings.returnsTouch) }
     }
     val sound by lazy { SoundRecording(this) }
     val midi by lazy { MidiOutput(this, settings) }

@@ -21,6 +21,10 @@ class Normalizer(
     private var low = Float.NaN
     private var high = Float.NaN
 
+    /** 決めておくと、片側だけに動かした後でも、この値がいつも 0.5 になる。 */
+    @Volatile
+    var center: Float? = null
+
     var value = 0.5f
         private set
 
@@ -39,7 +43,12 @@ class Normalizer(
         high += (raw - high) * shrink
         keepMinSpan()
 
-        val target = ((raw - low) / (high - low)).coerceIn(0f, 1f)
+        val center = center
+        val target = if (center == null) {
+            (raw - low) / (high - low)
+        } else {
+            0.5f + (raw - center) / (2 * maxOf(center - low, high - center))
+        }.coerceIn(0f, 1f)
         value = if (isFirst) target else value + (target - value) * approach(seconds, slewSeconds)
         return value
     }

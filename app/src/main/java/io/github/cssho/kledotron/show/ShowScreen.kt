@@ -275,6 +275,7 @@ fun ShowPicture(renderer: ShowRenderer, sources: SourceRegistry, modifier: Modif
                         }
                     } finally {
                         renderer.isTouched = false
+                        sources.releaseTouch()
                     }
                 }
             },

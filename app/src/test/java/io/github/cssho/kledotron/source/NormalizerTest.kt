@@ -87,4 +87,17 @@ class NormalizerTest {
         }
         for (raw in listOf(1e9f, -1e9f, 0f, 3f)) assertTrue(n.update(raw, 0.02f) in 0f..1f)
     }
+
+    @Test
+    fun aFixedCenterStaysNeutralAfterMovingToOneSideOnly() {
+        for (side in listOf(0f, 1f)) {
+            val normalizer = Normalizer(minSpan = 0.5f, shrinkSeconds = 300f, slewSeconds = 0.03f, bounds = 0f..1f)
+            normalizer.center = 0.5f
+            repeat(100) { normalizer.update(0.5f, 0.02f) }
+            repeat(100) { normalizer.update(side, 0.02f) }
+            assertEquals(side, normalizer.value, 0.01f)
+            repeat(100) { normalizer.update(0.5f, 0.02f) }
+            assertEquals(0.5f, normalizer.value, 0.001f)
+        }
+    }
 }
