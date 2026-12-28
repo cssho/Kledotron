@@ -1,5 +1,6 @@
 package io.github.cssho.kledotron.ui
 
+import android.util.Log
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import io.github.cssho.kledotron.Language
 import io.github.cssho.kledotron.R
@@ -33,6 +36,8 @@ fun SettingsEditor(
     onEnable: (Source) -> Unit,
     onGuide: () -> Unit,
 ) {
+    val links = LocalUriHandler.current
+    val policyUrl = stringResource(R.string.privacy_policy_url)
     var showsLicenses by remember { mutableStateOf(false) }
     EditorSection(stringResource(R.string.settings_picture)) {
         PictureChoice(options)
@@ -72,6 +77,16 @@ fun SettingsEditor(
         Modifier.fillMaxWidth(),
     )
     FrameButton(onGuide, Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_again)) }
+    FrameButton({ links.openOrIgnore(policyUrl) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.privacy_policy)) }
     FrameButton({ showsLicenses = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.licenses)) }
     if (showsLicenses) LicenseDialog { showsLicenses = false }
+}
+
+/** ブラウザのない端末では、何もしない。 */
+private fun UriHandler.openOrIgnore(url: String) {
+    try {
+        openUri(url)
+    } catch (error: IllegalArgumentException) {
+        Log.w("Kledotron", "no app can open a link", error)
+    }
 }
