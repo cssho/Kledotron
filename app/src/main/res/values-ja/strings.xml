@@ -48,10 +48,10 @@
     <string name="timbre_shape">音の形</string>
     <string name="timbre_tone">音質</string>
     <string name="timbre_space">響き</string>
-    <string name="timbre_solo">これだけ聴く</string>
+    <string name="timbre_solo">フォーカス</string>
     <string name="timbre_solo_off">切</string>
     <string name="sample_add">サンプラーを有効化</string>
-    <string name="timbre_solo_on">これだけ聴いています</string>
+    <string name="timbre_solo_on">入</string>
     <string name="timbre_original">%1$s(元は %2$s)</string>
     <string name="timbre_level">音量</string>
     <string name="timbre_cutoff">明るさ</string>

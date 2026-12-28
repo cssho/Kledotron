@@ -50,10 +50,10 @@
     <string name="timbre_shape">Shape</string>
     <string name="timbre_tone">Tone</string>
     <string name="timbre_space">Space</string>
-    <string name="timbre_solo">Solo</string>
+    <string name="timbre_solo">Focus</string>
     <string name="timbre_solo_off">Off</string>
     <string name="sample_add">Enable sampler</string>
-    <string name="timbre_solo_on">Soloed</string>
+    <string name="timbre_solo_on">On</string>
     <string name="timbre_original">%1$s (was %2$s)</string>
     <string name="timbre_level">Volume</string>
     <string name="timbre_cutoff">Brightness</string>

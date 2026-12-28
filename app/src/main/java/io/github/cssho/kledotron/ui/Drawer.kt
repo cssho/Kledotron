@@ -62,7 +62,6 @@ import io.github.cssho.kledotron.sample.SampleStore
 import io.github.cssho.kledotron.sample.SampleStudio
 import io.github.cssho.kledotron.source.SourceRegistry
 import io.github.cssho.kledotron.ui.FrameButton
-import io.github.cssho.kledotron.ui.TextAction
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -313,8 +312,12 @@ private fun RowScope.PartHeader(drawer: Drawer, section: Section, part: TimbrePa
     if (part.canSolo && !isEmptySlot) {
         val isSolo = holder.solo == part
         val state = stringResource(if (isSolo) R.string.timbre_solo_on else R.string.timbre_solo_off)
-        TextAction({ holder.soloOnly(if (isSolo) null else part) }, Modifier.semantics { stateDescription = state }) {
-            Text(stringResource(R.string.timbre_solo), color = if (isSolo) UserColor else Color.White)
+        FrameButton(
+            { holder.soloOnly(if (isSolo) null else part) },
+            Modifier.semantics { stateDescription = state },
+            container = if (isSolo) SelectedFill else Color.Transparent,
+        ) {
+            Text(stringResource(R.string.timbre_solo), color = if (isSolo) UserColor else Color.White, maxLines = 1)
         }
     }
 }
