@@ -11,7 +11,7 @@ use crate::loop_fade;
 use crate::master::{Master, Place};
 use crate::notes::{NoteEvent, Notes};
 use crate::pad::Pad;
-use crate::patch::{ArpStep, BassStep, SampleSlot, Timbre, DRUMS, SAMPLES};
+use crate::patch::{ArpStep, BassStep, Effects, SampleSlot, Timbre, DRUMS, SAMPLES};
 use crate::percussion::Percussion;
 use crate::quantizer::midi_to_hz;
 use crate::rain::Rain;
@@ -45,6 +45,8 @@ const SEND_BOOST: f32 = 1.5;
 /// アルペジオの送り量を増やすと、くり返しの回数も増える。
 const FEEDBACK_BOOST: f32 = 0.45;
 const MAX_FEEDBACK: f32 = 0.85;
+/// 変調で動かす歪みとローファイの幅。曲全体にかかるので、端まで動かしても曲が崩れないようにする。
+const ROUGH_RANGE: f32 = 0.6;
 /// リバーブを深くすると、響きが大きく長くなり、元の音は奥へ下がる。
 const REVERB_BOOST: f32 = 2.4;
 const REVERB_LENGTH_OCTAVES: f32 = 1.6;
@@ -428,7 +430,16 @@ impl Engine {
             position: position.max(0.0),
             lap: (lap_beats(&self.patch) * STEPS_PER_BEAT) as f64,
         };
-        self.master.control(effects, place);
+        let moved = |amount: f32, d, range: f32| (amount + targets.get(d) * range).clamp(0.0, 1.0);
+        let effects = Effects {
+            drive: moved(effects.drive, Destination::Drive, ROUGH_RANGE),
+            crush: moved(effects.crush, Destination::Crush, ROUGH_RANGE),
+            chorus: moved(effects.chorus, Destination::Chorus, 1.0),
+            phaser: moved(effects.phaser, Destination::Phaser, 1.0),
+            gate: moved(effects.gate, Destination::Gate, 1.0),
+            ..*effects
+        };
+        self.master.control(&effects, place);
     }
 
     fn delay_frames(&self) -> f32 {
@@ -942,7 +953,13 @@ impl Mix {
         };
         set(&mut self.dry_level, 1.0 - depth.max(0.0) * REVERB_DRY_CUT);
         let more_echo = targets.get(D::ArpSend).max(0.0) * FEEDBACK_BOOST;
-        let feedback = (patch.effects.delay_feedback + more_echo).min(MAX_FEEDBACK);
+        let repeats = targets.get(D::DelayFeedback);
+        let feedback = if repeats < 0.0 {
+            patch.effects.delay_feedback * (1.0 + repeats)
+        } else {
+            patch.effects.delay_feedback + repeats * FEEDBACK_BOOST
+        };
+        let feedback = (feedback + more_echo).min(MAX_FEEDBACK);
         set(&mut self.feedback, feedback);
         set(&mut self.rain_level, drums.rain);
         set(&mut self.rain_strength, targets.get(D::DrumDensity));

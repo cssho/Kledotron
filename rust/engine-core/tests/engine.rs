@@ -675,3 +675,39 @@ fn master_effects_change_the_sound_without_changing_its_size_much() {
         assert!(rms(&difference) > rms(&plain) * 0.1, "{effects}");
     }
 }
+
+#[test]
+fn sources_move_the_effects_only_while_they_are_away_from_rest() {
+    let render = |destination: Option<Destination>, contribution: f32| {
+        let controls = controls(BUSY);
+        if let Some(destination) = destination {
+            controls.matrix.set_amount(0, destination, 1.0);
+            controls.matrix.set_contribution(0, contribution);
+        }
+        let mut engine = playing_engine(RATE);
+        let mut out = vec![0.0; RATE as usize * 2 * 3];
+        for chunk in out.chunks_mut(960 * 2) {
+            engine.render(chunk, 2, &controls);
+        }
+        assert!(out.iter().all(|s| s.is_finite() && s.abs() < 0.99));
+        out
+    };
+    let plain = render(None, 0.0);
+    for destination in [
+        Destination::Drive,
+        Destination::Crush,
+        Destination::Chorus,
+        Destination::Phaser,
+        Destination::Gate,
+        Destination::DelayFeedback,
+    ] {
+        assert!(render(Some(destination), 0.0) == plain, "{destination:?}");
+        let moved = render(Some(destination), 1.0);
+        let changed = moved.iter().zip(&plain).map(|(a, b)| (a - b).abs());
+        assert!(changed.fold(0.0, f32::max) > 0.05, "{destination:?}");
+        // もとが 0 のエフェクトは、逆向きに動かしても 0 のまま。
+        if destination != Destination::DelayFeedback {
+            assert!(render(Some(destination), -1.0) == plain, "{destination:?}");
+        }
+    }
+}

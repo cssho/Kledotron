@@ -26,6 +26,9 @@
     <string name="destination_density">密度</string>
     <string name="destination_send">エフェクト送り</string>
     <string name="destination_tempo">テンポ</string>
+    <string name="destination_phaser">フェイザー</string>
+    <string name="destination_gate">ゲート</string>
+    <string name="wire_song">テンポと響き</string>
     <string name="destination_reverb_depth">リバーブの深さ</string>
     <string name="section_pad">パッド</string>
     <string name="section_arpeggio">アルペジオ</string>

@@ -28,6 +28,9 @@
     <string name="destination_density">Density</string>
     <string name="destination_send">Effect send</string>
     <string name="destination_tempo">Tempo</string>
+    <string name="destination_phaser">Phaser</string>
+    <string name="destination_gate">Gate</string>
+    <string name="wire_song">Tempo and space</string>
     <string name="destination_reverb_depth">Reverb depth</string>
     <string name="section_pad">Pad</string>
     <string name="section_arpeggio">Arpeggio</string>

@@ -106,6 +106,7 @@
     {"source": "traffic", "destination": "arp_density", "amount": 0.4},
     {"source": "cpu", "destination": "arp_brightness", "amount": 0.3},
     {"source": "battery", "destination": "pad_volume", "amount": 0.3},
-    {"source": "load", "destination": "drum_density", "amount": 0.4}
+    {"source": "load", "destination": "drum_density", "amount": 0.4},
+    {"source": "tilt_side", "destination": "phaser", "amount": 0.5}
   ]
 }

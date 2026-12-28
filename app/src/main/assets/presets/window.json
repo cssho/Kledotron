@@ -106,6 +106,7 @@
     {"source": "light", "destination": "pad_brightness", "amount": 0.4},
     {"source": "traffic", "destination": "arp_density", "amount": 0.4},
     {"source": "load", "destination": "drum_density", "amount": 0.4},
-    {"source": "thermal", "destination": "bass_brightness", "amount": 0.3}
+    {"source": "thermal", "destination": "bass_brightness", "amount": 0.3},
+    {"source": "tilt_side", "destination": "delay_feedback", "amount": 0.7}
   ]
 }

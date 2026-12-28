@@ -1,5 +1,6 @@
 package io.github.cssho.kledotron.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -105,8 +106,32 @@ private fun SourceLinks(wiring: Wiring, holder: PatchHolder, source: Source) {
 /** 何を、どれだけ、どちら向きに変えるか。 */
 @Composable
 private fun Effects(wiring: Wiring, holder: PatchHolder, source: Source, section: Section) {
+    val (effects, others) = Destination.entries.filter { it.section == section }.partition { it.movesEffect }
+    if (effects.isEmpty()) {
+        Destinations(others, wiring, holder, source)
+    } else {
+        // 数が多いので、分けて並べる。
+        Caption(R.string.wire_song)
+        Destinations(others, wiring, holder, source)
+        Caption(R.string.timbre_effects)
+        Destinations(effects, wiring, holder, source)
+    }
+    val chosen = wiring.destination ?: return
+    val amount = holder.connections[Route(source.id, chosen)] ?: return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CenteredSlider(amount, stringResource(R.string.amount), UserColor, wiring::setAmount, holder::saveLastState, Modifier.weight(1f))
+        Text(percent(amount), color = UserColor, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@Composable
+private fun Caption(@StringRes text: Int) =
+    Text(stringResource(text), Modifier.padding(top = 4.dp), QuietText, style = MaterialTheme.typography.bodySmall)
+
+@Composable
+private fun Destinations(destinations: List<Destination>, wiring: Wiring, holder: PatchHolder, source: Source) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (destination in Destination.entries.filter { it.section == section }) {
+        for (destination in destinations) {
             val isConnected = Route(source.id, destination) in holder.connections
             val isChosen = destination == wiring.destination
             FrameButton(
@@ -120,12 +145,6 @@ private fun Effects(wiring: Wiring, holder: PatchHolder, source: Source, section
                 Text(stringResource(destination.label), color = color, style = MaterialTheme.typography.labelMedium)
             }
         }
-    }
-    val chosen = wiring.destination ?: return
-    val amount = holder.connections[Route(source.id, chosen)] ?: return
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CenteredSlider(amount, stringResource(R.string.amount), UserColor, wiring::setAmount, holder::saveLastState, Modifier.weight(1f))
-        Text(percent(amount), color = UserColor, style = MaterialTheme.typography.titleSmall)
     }
 }
 

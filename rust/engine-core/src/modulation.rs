@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 pub const MAX_SOURCES: usize = 32;
-const DESTINATIONS: usize = 24;
+const DESTINATIONS: usize = 30;
 
 /// 変調の送り先。番号は Kotlin 側の `Destination` と一致させる。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +31,12 @@ pub enum Destination {
     SampleVolume = 21,
     SampleBrightness = 22,
     SampleDensity = 23,
+    Drive = 24,
+    Crush = 25,
+    Chorus = 26,
+    Phaser = 27,
+    Gate = 28,
+    DelayFeedback = 29,
 }
 
 impl Destination {
@@ -59,6 +65,12 @@ impl Destination {
         Self::SampleVolume,
         Self::SampleBrightness,
         Self::SampleDensity,
+        Self::Drive,
+        Self::Crush,
+        Self::Chorus,
+        Self::Phaser,
+        Self::Gate,
+        Self::DelayFeedback,
     ];
 
     pub fn from_index(index: usize) -> Option<Self> {

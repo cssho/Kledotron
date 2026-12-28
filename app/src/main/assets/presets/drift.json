@@ -87,6 +87,7 @@
     {"source": "wifi_signal", "destination": "pad_brightness", "amount": 0.5},
     {"source": "load", "destination": "drum_density", "amount": 0.4},
     {"source": "battery", "destination": "arp_density", "amount": 0.35},
-    {"source": "memory", "destination": "arp_pitch", "amount": -0.4}
+    {"source": "memory", "destination": "arp_pitch", "amount": -0.4},
+    {"source": "tilt_side", "destination": "chorus", "amount": 0.7}
   ]
 }

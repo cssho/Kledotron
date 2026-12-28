@@ -89,6 +89,7 @@
     {"source": "load", "destination": "pad_brightness", "amount": 0.4},
     {"source": "light", "destination": "arp_brightness", "amount": 0.3},
     {"source": "wifi_signal", "destination": "arp_send", "amount": 0.35},
-    {"source": "cpu", "destination": "drum_brightness", "amount": -0.3}
+    {"source": "cpu", "destination": "drum_brightness", "amount": -0.3},
+    {"source": "tilt_side", "destination": "phaser", "amount": 0.7}
   ]
 }

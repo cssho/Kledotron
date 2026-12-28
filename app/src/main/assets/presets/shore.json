@@ -231,6 +231,11 @@
       "source": "memory",
       "destination": "arp_pitch",
       "amount": -0.4
+    },
+    {
+      "source": "tilt_side",
+      "destination": "chorus",
+      "amount": 0.6
     }
   ]
 }

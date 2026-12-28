@@ -114,6 +114,8 @@
     {"source": "traffic", "destination": "arp_density", "amount": 0.4},
     {"source": "light", "destination": "pad_volume", "amount": 0.5},
     {"source": "thermal", "destination": "bass_wobble", "amount": 0.3},
-    {"source": "battery", "destination": "arp_send", "amount": 0.5}
+    {"source": "battery", "destination": "arp_send", "amount": 0.5},
+    {"source": "tilt_side", "destination": "gate", "amount": 0.7},
+    {"source": "shake", "destination": "drive", "amount": 0.8}
   ]
 }

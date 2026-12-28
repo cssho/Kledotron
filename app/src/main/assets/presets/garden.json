@@ -108,6 +108,7 @@
     {"source": "wifi_signal", "destination": "arp_send", "amount": 0.4},
     {"source": "battery", "destination": "reverb_depth", "amount": 0.4},
     {"source": "thermal", "destination": "tempo", "amount": 0.15},
-    {"source": "load", "destination": "bass_volume", "amount": 0.4}
+    {"source": "load", "destination": "bass_volume", "amount": 0.4},
+    {"source": "tilt_side", "destination": "chorus", "amount": 0.6}
   ]
 }

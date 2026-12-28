@@ -35,6 +35,12 @@ const DESTINATIONS: [&str; Destination::ALL.len()] = [
     "sample_volume",
     "sample_brightness",
     "sample_density",
+    "drive",
+    "crush",
+    "chorus",
+    "phaser",
+    "gate",
+    "delay_feedback",
 ];
 
 /// マクロを端まで回した状態にする。

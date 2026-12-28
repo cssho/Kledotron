@@ -39,4 +39,14 @@ enum class Destination(val id: String, val section: Section, @param:StringRes va
     SAMPLE_VOLUME("sample_volume", Section.SAMPLES, R.string.destination_volume),
     SAMPLE_BRIGHTNESS("sample_brightness", Section.SAMPLES, R.string.destination_brightness),
     SAMPLE_DENSITY("sample_density", Section.SAMPLES, R.string.destination_density),
+    DRIVE("drive", Section.GLOBAL, R.string.timbre_drive),
+    CRUSH("crush", Section.GLOBAL, R.string.timbre_crush),
+    CHORUS("chorus", Section.GLOBAL, R.string.timbre_chorus),
+    PHASER("phaser", Section.GLOBAL, R.string.destination_phaser),
+    GATE("gate", Section.GLOBAL, R.string.destination_gate),
+    DELAY_FEEDBACK("delay_feedback", Section.GLOBAL, R.string.timbre_delay_feedback),
+    ;
+
+    /** 曲全体にかけるエフェクトを動かすか。 */
+    val movesEffect get() = section == Section.GLOBAL && this != TEMPO && this != REVERB_DEPTH
 }
