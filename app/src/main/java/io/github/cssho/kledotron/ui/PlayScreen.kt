@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -46,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -290,6 +292,9 @@ fun PlayControls(
         return
     }
     val density = LocalDensity.current
+    // 重ねる面の後ろから、つまみやセンサーの端がのぞかないようにする。
+    var knobsHeight by remember { mutableStateOf(0.dp) }
+    var pagesHeight by remember { mutableStateOf(0.dp) }
     val routes = rememberPlayRoutes(anchors, sources, holder, wiring)
     // 線を押すと、そのつながりを開く。何もない所を押すと、選ぶのをやめる。
     val picksLines = Modifier.pointerInput(anchors, wiring) {
@@ -306,18 +311,20 @@ fun PlayControls(
             val chosen = sources.all.firstOrNull { it.id == wiring.sourceId && wiring.pointer == null }
             val isKnob = chosen in sources.macros
             Box(Modifier.fillMaxWidth(), Alignment.BottomCenter) {
-                MacroKnobs(sources.macros, holder, anchors, wiring)
-                if (chosen != null && !isKnob) WiringPanel(wiring, holder, chosen, Modifier.fillMaxWidth())
+                MacroKnobs(sources.macros, holder, anchors, wiring, Modifier.onSizeChanged { knobsHeight = with(density) { it.height.toDp() } })
+                if (chosen != null && !isKnob) WiringPanel(wiring, holder, chosen, Modifier.fillMaxWidth().heightIn(min = knobsHeight))
             }
             Spacer(Modifier.height(KnobBusHeight))
             Ports(sources, holder, wiring, drawer, isPlaying, frame, anchors)
             Box(Modifier.onSizeChanged { drawer.fitTo(with(density) { it.height.toDp() }, available) }) {
                 Column {
                     Spacer(Modifier.height(BusHeight))
-                    SourcePages(shelf, sources, wiring, frame, anchors, onEnable)
+                    Box(Modifier.onSizeChanged { pagesHeight = with(density) { it.height.toDp() } }) {
+                        SourcePages(shelf, sources, wiring, frame, anchors, onEnable)
+                    }
                     footer()
                 }
-                if (chosen != null && isKnob) WiringPanel(wiring, holder, chosen, Modifier.fillMaxWidth().padding(top = BusHeight / 2))
+                if (chosen != null && isKnob) WiringPanel(wiring, holder, chosen, Modifier.padding(top = BusHeight / 2).fillMaxWidth().heightIn(min = pagesHeight + BusHeight / 2))
             }
         }
     }
