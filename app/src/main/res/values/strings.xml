@@ -357,6 +357,8 @@
     <string name="show_only">Picture only</string>
     <string name="record_start">Start recording</string>
     <string name="record_busy">You can record video after the audio recording ends.</string>
+    <string name="settings_rest">Time without touching until only the picture shows</string>
+    <string name="settings_rest_never">Never</string>
     <string name="settings_picture">Picture</string>
     <string name="patch_next">Next patch</string>
     <string name="patch_previous">Previous patch</string>

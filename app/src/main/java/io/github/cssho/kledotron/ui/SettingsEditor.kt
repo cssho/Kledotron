@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.REST_CHOICES
 import io.github.cssho.kledotron.Settings
 import io.github.cssho.kledotron.midi.MidiOutput
 import io.github.cssho.kledotron.play.Playback
@@ -28,7 +29,17 @@ fun SettingsEditor(
     onEnable: (Source) -> Unit,
     onGuide: () -> Unit,
 ) {
-    EditorSection(stringResource(R.string.settings_picture)) { PictureChoice(options) }
+    EditorSection(stringResource(R.string.settings_picture)) {
+        PictureChoice(options)
+        Picker(
+            stringResource(R.string.settings_rest),
+            settings.restSeconds,
+            REST_CHOICES,
+            { if (it == 0) stringResource(R.string.settings_rest_never) else stringResource(R.string.unit_seconds, it.toString()) },
+            settings::restAfter,
+            Modifier.fillMaxWidth(),
+        )
+    }
     PlaybackSection(settings.continuesAway, playback::setContinuesAway)
     SensorSection(sources, settings, frame, isWide = false, onEnable)
     MidiSection(midi)

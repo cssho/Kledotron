@@ -355,6 +355,8 @@
     <string name="show_only">絵だけにする</string>
     <string name="record_start">録画を始める</string>
     <string name="record_busy">録音が終わると、録画できます。</string>
+    <string name="settings_rest">触らない時、絵だけになるまで</string>
+    <string name="settings_rest_never">しない</string>
     <string name="settings_picture">絵</string>
     <string name="patch_next">次の曲</string>
     <string name="patch_previous">前の曲</string>

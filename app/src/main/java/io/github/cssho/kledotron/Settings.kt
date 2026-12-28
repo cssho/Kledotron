@@ -2,6 +2,7 @@ package io.github.cssho.kledotron
 
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
@@ -10,10 +11,14 @@ import io.github.cssho.kledotron.show.Picture
 private const val OUTSIDE_CHORDS = "outside_chords"
 private const val CONTINUES_AWAY = "continues_away"
 private const val PICTURE = "picture"
+private const val REST_SECONDS = "rest_seconds"
 private const val HAS_SEEN_GUIDE = "has_seen_guide"
 private const val HEARS_ROOM = "hears_room"
 private const val MIDI_DESTINATIONS = "midi_destinations"
 private const val UNUSED_SOURCES = "unused_sources"
+
+/** 触らない時に絵だけにするまでの、選べる秒数。0 は、絵だけにしない。 */
+val REST_CHOICES = listOf(5, 10, 30, 60, 0)
 
 /** パッチには入れない、アプリの設定。 */
 class Settings(private val preferences: SharedPreferences) {
@@ -27,6 +32,10 @@ class Settings(private val preferences: SharedPreferences) {
 
     /** 後ろで動く絵と、録画に使う絵。 */
     var picture by mutableStateOf(Picture.entries.firstOrNull { it.name == preferences.getString(PICTURE, null) } ?: Picture.ORBIT)
+        private set
+
+    /** 触らない時に絵だけにするまでの秒数。0 は、絵だけにしない。 */
+    var restSeconds by mutableIntStateOf(preferences.getInt(REST_SECONDS, 10))
         private set
 
     /** 初回の案内を見終えたか。 */
@@ -64,6 +73,11 @@ class Settings(private val preferences: SharedPreferences) {
     fun choosePicture(next: Picture) {
         picture = next
         preferences.edit { putString(PICTURE, next.name) }
+    }
+
+    fun restAfter(seconds: Int) {
+        restSeconds = seconds
+        preferences.edit { putInt(REST_SECONDS, seconds) }
     }
 
     fun seeGuide(hasSeen: Boolean) {

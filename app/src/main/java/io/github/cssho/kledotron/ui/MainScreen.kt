@@ -118,7 +118,8 @@ fun MainScreen(
     // 曲を替えたら、前の曲のつながりを開いたままにしない。
     LaunchedEffect(patchHolder.currentId) { wiring.close() }
     val isIdle = !wiring.isOpen && !drawer.isOpen
-    val rest = rememberRest(isReady = isPlaying && !isShowing && !playback.hasError && isIdle && settings.hasSeenGuide)
+    val isReadyToRest = isPlaying && !isShowing && !playback.hasError && isIdle && settings.hasSeenGuide
+    val rest = rememberRest(isReadyToRest, settings.restSeconds)
     if (isShowing) {
         ShowScreen(
             renderer,

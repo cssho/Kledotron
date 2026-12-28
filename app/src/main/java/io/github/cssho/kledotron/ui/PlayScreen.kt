@@ -113,8 +113,6 @@ private const val PORT_STEPS = 50
 /** 何も届いていない受け口の、枠の明るさ。 */
 private const val QUIET_PORT = 0.22f
 
-/** 触らない間も演奏している時に、操作を隠すまでの時間。 */
-private const val REST_MILLIS = 10_000L
 private const val FADE_MILLIS = 600
 
 /** 横長の画面で、右側の操作に使う幅の割合。 */
@@ -155,8 +153,9 @@ class Rest(private val isTouched: MutableState<Boolean>, private val touches: Mu
     }
 }
 
+/** @param seconds 操作を隠すまでの秒数。0 なら隠さない。 */
 @Composable
-fun rememberRest(isReady: Boolean): Rest {
+fun rememberRest(isReady: Boolean, seconds: Int): Rest {
     val isTouched = remember { mutableStateOf(false) }
     val touches = remember { mutableIntStateOf(0) }
     val resting = remember { mutableStateOf(false) }
@@ -165,13 +164,14 @@ fun rememberRest(isReady: Boolean): Rest {
     val accessibility = LocalAccessibilityManager.current
     // 一覧などを開いている間は、後ろで隠さない。
     val isFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(isReady, isFocused, isTouched.value, touches.intValue) {
+    LaunchedEffect(isReady, seconds, isFocused, isTouched.value, touches.intValue) {
         resting.value = false
-        if (!isReady || !isFocused || isTouched.value) return@LaunchedEffect
+        if (!isReady || seconds == 0 || !isFocused || isTouched.value) return@LaunchedEffect
         // 画面の読み上げでは、触らずに操作を探すので隠さない。
         if (context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) return@LaunchedEffect
         // 「操作する時間」を長くしている端末では、それに従う。
-        delay(accessibility?.calculateRecommendedTimeoutMillis(REST_MILLIS, containsControls = true) ?: REST_MILLIS)
+        val millis = seconds * 1000L
+        delay(accessibility?.calculateRecommendedTimeoutMillis(millis, containsControls = true) ?: millis)
         resting.value = true
     }
     return rest
