@@ -114,12 +114,12 @@ private enum class Drum(vararg val items: TimbreItem) {
     OPEN_HAT(TimbreItem.DRUM_OPEN_HAT, TimbreItem.DRUM_OPEN_HAT_DECAY),
     CLAP(TimbreItem.DRUM_CLAP, TimbreItem.DRUM_CLAP_DECAY),
     COWBELL(TimbreItem.DRUM_COWBELL, TimbreItem.DRUM_COWBELL_DECAY, TimbreItem.DRUM_COWBELL_TONE),
-    RAIN(TimbreItem.DRUM_RAIN),
 }
 
-/** どの楽器にも属さない、ドラム全体の項目。 */
+/** どの楽器にも属さない、ドラム全体の項目。雨は拍を刻まないので、分けて出す。 */
 private val DRUMS_IN_COMMON =
-    TimbreItem.entries.filter { it.part == TimbrePart.DRUMS } - Drum.entries.flatMap { it.items.asList() }.toSet()
+    TimbreItem.entries.filter { it.part == TimbrePart.DRUMS } - Drum.entries.flatMap { it.items.asList() }.toSet() -
+        TimbreItem.DRUM_RAIN
 
 /** 全体に効く項目、比べながら決める音量、楽器ごとの細かい項目の順に並べる。 */
 @Composable
@@ -134,6 +134,9 @@ private fun DrumItems(holder: PatchHolder, columns: Int) {
         val details = drum.items.drop(1)
         if (details.isEmpty()) continue
         Group(stringResource(drum.items.first().label)) { Items(holder, details, columns) { it.shortLabel } }
+    }
+    if (holder.hasRain) {
+        Group(stringResource(R.string.timbre_background)) { Items(holder, listOf(TimbreItem.DRUM_RAIN), columns) }
     }
 }
 

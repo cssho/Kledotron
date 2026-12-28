@@ -92,6 +92,7 @@
     <string name="timbre_snare">スネア</string>
     <string name="timbre_hat">ハイハット</string>
     <string name="timbre_rain">雨の音</string>
+    <string name="timbre_background">背景</string>
     <string name="timbre_kick_decay">キックの長さ</string>
     <string name="timbre_snare_decay">スネアの長さ</string>
     <string name="timbre_hat_decay">ハイハットの長さ</string>
@@ -307,9 +308,10 @@
     <string name="sample_1">サンプル 1</string>
     <string name="sample_2">サンプル 2</string>
     <string name="sample_empty">なし</string>
-    <string name="sample_hint">マイクで録った音や、音声ファイルを、曲のリズムに合わせて鳴らせます。手拍子や声、物を叩く音などを、最大 8 秒まで入れられます。</string>
+    <string name="sample_hint">内蔵の音、マイクで録った音、音声ファイルを、曲に重ねて鳴らせます。長さは最大 8 秒です。</string>
     <string name="sample_record">録音</string>
-    <string name="sample_pick">ファイルを選択</string>
+    <string name="sample_pick">ファイル</string>
+    <string name="sample_built_in">内蔵の音</string>
     <string name="sample_remove">外す</string>
     <string name="sample_hit">打つ</string>
     <string name="sample_sing">歌う</string>

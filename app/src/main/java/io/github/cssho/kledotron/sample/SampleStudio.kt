@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.patch.BuiltInSample
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.Sample
 import io.github.cssho.kledotron.play.Playback
@@ -44,6 +45,9 @@ class SampleStudio(
 
         /** 長いファイルの、使う所を選んでいる。 */
         class Choosing(val pcm: Pcm, val peaks: FloatArray, internal val slot: Int, internal val label: String) : Stage
+
+        /** アプリに入っている音を選んでいる。 */
+        data class Browsing(internal val slot: Int, val picked: BuiltInSample? = null) : Stage
     }
 
     var stage by mutableStateOf<Stage>(Stage.Idle)
@@ -121,9 +125,36 @@ class SampleStudio(
     /** 選んでいる所を鳴らす。演奏は止める。 */
     fun listenTo(start: Int) {
         val choosing = stage as? Stage.Choosing ?: return
+        preview(choosing.pcm.cut(start))
+    }
+
+    fun browse(slot: Int) {
+        if (stage == Stage.Idle) begin(Stage.Browsing(slot))
+    }
+
+    /** 選んで、鳴らしてみる。 */
+    fun pick(sample: BuiltInSample) {
+        val picked = (stage as? Stage.Browsing ?: return).copy(picked = sample)
+        stage = picked
+        worker.execute {
+            val pcm = store.read(sample.file)
+            // 読んでいる間に、閉じたり別の音を選んだりしたら鳴らさない。
+            main.post { if (pcm != null && stage === picked) preview(pcm) }
+        }
+    }
+
+    fun usePicked() {
+        val browsing = stage as? Stage.Browsing ?: return
+        val sample = browsing.picked ?: return
+        stopPreview()
+        stage = Stage.Idle
+        holder.setSample(browsing.slot, sample)
+        resume()
+    }
+
+    private fun preview(part: Pcm) {
         quiet()
         stopPreview()
-        val part = choosing.pcm.cut(start)
         val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(part.rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)

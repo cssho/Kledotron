@@ -68,4 +68,20 @@ class SamplesTest {
         assertEquals(0f, movedEdge(-1f, 0.5f, isStart = true), 0f)
         assertEquals(1f, movedEdge(2f, 0.5f, isStart = false), 0f)
     }
+
+    @Test
+    fun aBuiltInSoundBringsItsOwnSettings() {
+        for (sample in BuiltInSample.entries) {
+            val pcm = Pcm.fromWav(File("src/main/assets/samples/${sample.file}.wav").readBytes())!!
+            assertTrue(sample.file, pcm.seconds in 0.1f..8f)
+            val added = sample.addTo(SOUND, 0)
+            assertEquals(Sample(sample.file, sample.label, sample.mode), samplesOf(added)[0])
+        }
+        val sung = Timbre.from(BuiltInSample.MUSIC_BOX.addTo(SOUND, 0))
+        assertEquals(72f, sung[TimbreItem.SAMPLE_1_ROOT])
+        assertEquals(0.45f, sung[TimbreItem.SAMPLE_1_LEVEL])
+        // 入れ替えた時は、自分で決めた音量を変えない。
+        val louder = Timbre.edit(BuiltInSample.CLAP.addTo(SOUND, 0), TimbreItem.SAMPLE_1_LEVEL, 0.9f)
+        assertEquals(0.9f, Timbre.from(BuiltInSample.RAIN.addTo(louder, 0))[TimbreItem.SAMPLE_1_LEVEL])
+    }
 }

@@ -14,7 +14,7 @@ class PresetNamesTest {
     }.toSet()
 
     @Test
-    fun everyPresetNameHasAnEnglishName() = assertEquals(names, ENGLISH_NAMES.keys)
+    fun everyPresetNameHasAnEnglishName() = assertEquals(names + BuiltInSample.entries.map { it.label }, ENGLISH_NAMES.keys)
 
     @Test
     fun songsKeepDifferentNames() {

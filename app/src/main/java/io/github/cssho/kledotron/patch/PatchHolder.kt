@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import org.json.JSONObject
 
 /** 音声エンジンとつまみに、パッチの中身を反映する。 */
 interface PatchOutput {
@@ -127,6 +128,9 @@ class PatchHolder(
         if (value != timbre[item]) editSound(Timbre.edit(patch.sound, item, value))
     }
 
+    /** ドラムの中の雨を使うパッチか。新しく足す時は、サンプルの「雨」を使う。 */
+    val hasRain by derivedStateOf { JSONObject(patch.sound).optJSONObject("drums")?.has("rain") == true }
+
     /** つなぐ画面に出す送り先のまとまり。サンプルは、使っている時だけ出す。 */
     val sections by derivedStateOf {
         val usesSamples = samples.any { it != null } || connections.keys.any { it.destination.section == Section.SAMPLES }
@@ -136,6 +140,10 @@ class PatchHolder(
     /** 録った音やファイルの音を入れる。 */
     fun setSample(slot: Int, sample: Sample, shape: SampleShape) {
         if (editSound(withSample(patch.sound, slot, sample, shape))) saveLastState()
+    }
+
+    fun setSample(slot: Int, sample: BuiltInSample) {
+        if (editSound(sample.addTo(patch.sound, slot))) saveLastState()
     }
 
     fun setSampleMode(slot: Int, mode: SampleMode) {

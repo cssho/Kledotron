@@ -94,6 +94,7 @@
     <string name="timbre_snare">Snare</string>
     <string name="timbre_hat">Hi-hat</string>
     <string name="timbre_rain">Rain</string>
+    <string name="timbre_background">Background</string>
     <string name="timbre_kick_decay">Kick decay</string>
     <string name="timbre_snare_decay">Snare decay</string>
     <string name="timbre_hat_decay">Hi-hat decay</string>
@@ -309,9 +310,10 @@
     <string name="sample_1">Sample 1</string>
     <string name="sample_2">Sample 2</string>
     <string name="sample_empty">Empty</string>
-    <string name="sample_hint">Play sounds from the microphone or an audio file in time with the song. Try claps, your voice or a knock, up to 8 seconds.</string>
+    <string name="sample_hint">Layer built-in sounds, your own recordings or audio files over the song, up to 8 seconds each.</string>
     <string name="sample_record">Record</string>
-    <string name="sample_pick">Choose a file</string>
+    <string name="sample_pick">File</string>
+    <string name="sample_built_in">Built-in</string>
     <string name="sample_remove">Remove</string>
     <string name="sample_hit">Hit</string>
     <string name="sample_sing">Sing</string>

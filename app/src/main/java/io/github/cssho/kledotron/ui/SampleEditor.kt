@@ -1,17 +1,12 @@
 package io.github.cssho.kledotron.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.draw.clip
-import io.github.cssho.kledotron.patch.movedEdge
-import kotlin.math.ceil
-import kotlin.math.floor
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -45,11 +44,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cssho.kledotron.R
+import io.github.cssho.kledotron.patch.BuiltInSample
 import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.patch.SAMPLE_SLOTS
 import io.github.cssho.kledotron.patch.SampleMode
@@ -57,12 +58,15 @@ import io.github.cssho.kledotron.patch.TimbreItem
 import io.github.cssho.kledotron.patch.TimbrePart
 import io.github.cssho.kledotron.patch.Track
 import io.github.cssho.kledotron.patch.localName
+import io.github.cssho.kledotron.patch.movedEdge
 import io.github.cssho.kledotron.sample.MAX_SAMPLE_SECONDS
 import io.github.cssho.kledotron.sample.SampleStore
 import io.github.cssho.kledotron.sample.SampleStudio
 import io.github.cssho.kledotron.sample.SampleStudio.Stage
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -150,6 +154,7 @@ private fun Sources(studio: SampleStudio, slot: Int, hasSample: Boolean) {
             },
             Modifier.weight(1f),
         )
+        ChoiceCell(stringResource(R.string.sample_built_in), false, { studio.browse(slot) }, Modifier.weight(1f))
         if (hasSample) FrameButton({ studio.remove(slot) }) { Symbol(Symbols.Trash, R.string.sample_remove) }
     }
 }
@@ -366,7 +371,43 @@ private fun StudioDialog(studio: SampleStudio) {
             confirmButton = {},
         )
         is Stage.Choosing -> Chooser(studio, stage)
+        is Stage.Browsing -> Browser(studio, stage)
     }
+}
+
+/** アプリに入っている音から選ぶ。押すと鳴る。 */
+@Composable
+private fun Browser(studio: SampleStudio, stage: Stage.Browsing) {
+    val language = stringResource(R.string.language)
+    AlertDialog(
+        onDismissRequest = studio::cancel,
+        modifier = DialogFrame,
+        title = { Text(stringResource(R.string.sample_built_in)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                for ((mode, samples) in BuiltInSample.entries.groupBy { it.mode }) {
+                    Text(
+                        stringResource(mode.label),
+                        Modifier.padding(top = 8.dp).semantics { heading() },
+                        QuietText,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    EvenRows(samples, 2) { _, sample ->
+                        ChoiceCell(
+                            localName(sample.label, language),
+                            sample == stage.picked,
+                            { studio.pick(sample) },
+                            Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextAction(studio::usePicked, enabled = stage.picked != null) { Text(stringResource(R.string.sample_use)) }
+        },
+        dismissButton = { TextAction(studio::cancel) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 /** 長いファイルの、使う 8 秒を選ぶ。 */
