@@ -275,7 +275,7 @@ fun Resting(isShown: Boolean, content: @Composable () -> Unit) = AnimatedVisibil
 /**
  * 上から、広げている間だけ並べるソース、パートの受け口、ライン、ソース、つまみ。つなぐ操作の間は、つまみの所に面を重ねる。
  *
- * 引き出しを開いている間は、受け口より下を [sheet] に替える。
+ * 引き出しを開いている間は、受け口より下を [sheet] に替える。[footer] は、その中の一番下にも置く。
  */
 @Composable
 fun PlayControls(

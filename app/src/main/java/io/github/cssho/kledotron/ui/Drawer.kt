@@ -121,7 +121,8 @@ class Drawer(private val scope: CoroutineScope) {
     /** 音色のスライダーは低くても収まる。段やコードを並べるものは、絵を縮めて高く開く。 */
     private val restingHeight
         get() = when (sheet) {
-            Sheet.Record -> low
+            // 始めるボタンまで、送らずに見せる。
+            Sheet.Record -> (low + 0.1f).coerceAtMost(TALL)
             Sheet.Settings -> TALL
             else -> when (section) {
                 Section.PAD -> low
@@ -132,7 +133,9 @@ class Drawer(private val scope: CoroutineScope) {
         }
 
     /** 開いているパートをもう一度選ぶと、閉じる。 */
-    fun toggle(next: Section) = if (section == next) close() else open(Sheet.Part(next))
+    fun toggle(next: Section) = toggle(Sheet.Part(next))
+
+    fun toggle(next: Sheet) = if (sheet == next) close() else open(next)
 
     fun open(next: Sheet) {
         val isOpening = sheet == null
@@ -217,10 +220,18 @@ class EditorTools(
 /**
  * @param available 受け口と引き出しに使える高さ。
  * @param isWide 横長の画面。絵は左にあるので、高さいっぱいに開いたままにする。
+ * @param footer 開いている間も、一番下の同じ位置に残すもの。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DrawerSheet(drawer: Drawer, available: Dp, isWide: Boolean, header: @Composable RowScope.() -> Unit, content: @Composable (columns: Int) -> Unit) {
+fun DrawerSheet(
+    drawer: Drawer,
+    available: Dp,
+    isWide: Boolean,
+    footer: @Composable () -> Unit,
+    header: @Composable RowScope.() -> Unit,
+    content: @Composable (columns: Int) -> Unit,
+) {
     val density = LocalDensity.current
     val height = if (isWide) available - PortsHeight - DrawerGap else available * drawer.height.value
     val inset = with(density) { WindowInsets.systemBarsIgnoringVisibility.getBottom(this).toDp() }
@@ -241,7 +252,7 @@ fun DrawerSheet(drawer: Drawer, available: Dp, isWide: Boolean, header: @Composa
             .background(Panel)
             // 面の上のタッチを、後ろの絵に通さない。
             .pointerInput(Unit) { detectTapGestures {} }
-            .padding(bottom = inset),
+            .padding(bottom = inset + ScreenMargin),
     ) {
         Column(drags.fillMaxWidth()) {
             if (isWide) {
@@ -264,7 +275,7 @@ fun DrawerSheet(drawer: Drawer, available: Dp, isWide: Boolean, header: @Composa
             }
         }
         key(drawer.sheet, drawer.showsRhythm, drawer.showsEffects) {
-            BoxWithConstraints(Modifier.verticalScroll(rememberScrollState())) {
+            BoxWithConstraints(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 // 文字が大きい時は、名前と値が重ならないように 1 列にする。
                 val columns = if ((maxWidth - ScreenMargin * 2) / density.fontScale < 320.dp) 1 else 2
                 Column(
@@ -275,6 +286,8 @@ fun DrawerSheet(drawer: Drawer, available: Dp, isWide: Boolean, header: @Composa
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(QuietLine))
+        Box(Modifier.padding(horizontal = ScreenMargin)) { footer() }
     }
 }
 
@@ -288,11 +301,11 @@ private fun Modifier.reachesEdges(side: Dp, below: Dp) = layout { measurable, co
 
 /** パートの音色、リズム、曲を編集する引き出し。 */
 @Composable
-fun PartSheet(drawer: Drawer, section: Section, holder: PatchHolder, tools: EditorTools, available: Dp, isWide: Boolean) {
+fun PartSheet(drawer: Drawer, section: Section, holder: PatchHolder, tools: EditorTools, available: Dp, isWide: Boolean, footer: @Composable () -> Unit) {
     var part by rememberSaveable(section) { mutableStateOf(section.timbre) }
     // 消したままのパートに気づかず、音が出ないと迷わせない。
     DisposableEffect(holder, section) { onDispose { holder.soloOnly(null) } }
-    DrawerSheet(drawer, available, isWide, header = { PartHeader(drawer, section, part, holder) }) { columns ->
+    DrawerSheet(drawer, available, isWide, footer, header = { PartHeader(drawer, section, part, holder) }) { columns ->
         when {
             section == Section.GLOBAL && !drawer.showsEffects -> SongEditor(drawer, holder, tools)
             section.tracks.isNotEmpty() && drawer.showsRhythm -> RhythmEditor(section.tracks, holder, tools.songStep)

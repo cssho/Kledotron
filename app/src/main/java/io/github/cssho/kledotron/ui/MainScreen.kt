@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -165,15 +166,18 @@ fun MainScreen(
         Backdrop(renderer, sources, isWide, isResting, headerBottom, controlsTop, showsPosition)
         // 絵だけの間は時計などを隠すので、出入りのたびに操作の位置がずれないようにする。
         val margins = Modifier.windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)).imePadding()
-        Column(margins.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        val status = @Composable {
             Resting(!isResting) {
                 Box(Modifier.onGloballyPositioned { headerBottom = with(density) { (it.positionInRoot().y + it.size.height).toDp() } }) {
-                    Header(isPlaying, onToggle, recordButton = { SoundButton(sound, isPlaying) }, patchPicker = { PatchPicker(patchHolder) })
+                    PatchPicker(patchHolder)
                 }
             }
             RecordingMessage(recorded, sound::dismiss)
             if (playback.hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        }
+        val footer = @Composable { Footer(isPlaying, onToggle, drawer) { SoundButton(sound, isPlaying) } }
+        val controls = @Composable { modifier: Modifier ->
+            BoxWithConstraints(modifier) {
                 val available = maxHeight
                 val place = if (isWide) Modifier.align(Alignment.CenterEnd).fillMaxWidth(WIDE_CONTROLS) else Modifier.align(Alignment.BottomCenter)
                 Box(place) {
@@ -205,8 +209,8 @@ fun MainScreen(
                                 Modifier.padding(top = 8.dp),
                                 sheet = {
                                     when (it) {
-                                        is Sheet.Part -> PartSheet(drawer, it.section, patchHolder, tools, available, isWide)
-                                        Sheet.Record -> DrawerSheet(drawer, available, isWide, { DrawerTitle(R.string.show_record) }) {
+                                        is Sheet.Part -> PartSheet(drawer, it.section, patchHolder, tools, available, isWide, footer)
+                                        Sheet.Record -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.show_record) }) {
                                             RecordEditor(
                                                 options,
                                                 patchHolder,
@@ -225,7 +229,7 @@ fun MainScreen(
                                                 },
                                             )
                                         }
-                                        Sheet.Settings -> DrawerSheet(drawer, available, isWide, { DrawerTitle(R.string.tab_settings) }) {
+                                        Sheet.Settings -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.tab_settings) }) {
                                             SettingsEditor(options, sources, settings, midi, playback, frame, onEnable) {
                                                 drawer.close()
                                                 settings.seeGuide(false)
@@ -233,15 +237,22 @@ fun MainScreen(
                                         }
                                     }
                                 },
-                            ) {
-                                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly) {
-                                    SymbolAction(Symbols.Settings, R.string.tab_settings, { drawer.open(Sheet.Settings) })
-                                    SymbolAction(Symbols.Video, R.string.show_record, { drawer.open(Sheet.Record) })
-                                }
-                            }
+                            ) { footer() }
                         }
                     }
                 }
+            }
+        }
+        if (isWide) {
+            // 曲名は絵の側だけに置き、操作は画面の上まで使う。
+            Box(margins.padding(16.dp)) {
+                controls(Modifier.fillMaxSize())
+                Column(Modifier.fillMaxWidth(1f - WIDE_CONTROLS), Arrangement.spacedBy(12.dp)) { status() }
+            }
+        } else {
+            Column(margins.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                status()
+                controls(Modifier.weight(1f).fillMaxWidth())
             }
         }
         // 使ってみている間は、じゃまをしない。
@@ -251,22 +262,18 @@ fun MainScreen(
     }
 }
 
+/** 一番下の並び。録音の時間が出て幅が変わっても、ほかのボタンが動かないように、左右に分ける。 */
 @Composable
-private fun Header(
-    isPlaying: Boolean,
-    onToggle: () -> Unit,
-    recordButton: @Composable () -> Unit,
-    patchPicker: @Composable () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        // 名前が長い時は、残りの幅に収めて省略する。
-        Box(Modifier.weight(1f)) { patchPicker() }
+private fun Footer(isPlaying: Boolean, onToggle: () -> Unit, drawer: Drawer, recordButton: @Composable () -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        SymbolAction(Symbols.Settings, R.string.tab_settings, { drawer.toggle(Sheet.Settings) })
+        SymbolAction(Symbols.Video, R.string.show_record, { drawer.toggle(Sheet.Record) })
+        Spacer(Modifier.weight(1f))
         recordButton()
         MainButton(onToggle) {
             if (isPlaying) Symbol(Symbols.Stop, R.string.stop) else Symbol(Symbols.Play, R.string.play)
         }
     }
-}
 
 /** 流れる動きのための時計。止めている間と、端末の設定で動きを切っている間は 0。 */
 @Composable
