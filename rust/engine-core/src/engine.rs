@@ -717,16 +717,26 @@ impl Engine {
         let passing = i32::from(written.kind == ArpStep::PASSING);
         let shift = (targets.get(Destination::ArpPitch) * ARP_RANGE_DEGREES).round() as i32;
         let sound = &self.patch.arp_sound;
-        let note = self.key.melody_note(
-            &self.chord,
-            sound.register as i32,
-            self.last_arp_index,
-            shift + passing,
-            on_beat || passing == 0,
-        ) - i32::from(written.kind == ArpStep::FLAT && !is_rest);
+        let tone = |above: i32| {
+            self.key.melody_note(
+                &self.chord,
+                sound.register as i32,
+                self.last_arp_index + above,
+                shift + passing,
+                on_beat || passing == 0,
+            )
+        };
+        let note = tone(0) - i32::from(written.kind == ArpStep::FLAT && !is_rest);
+        let stab = (written.kind == ArpStep::STAB).then(|| [tone(1), tone(2)]);
         let velocity = if on_beat { ACCENTED } else { UNACCENTED };
         self.arpeggio.note_on(midi_to_hz(note), velocity, sound);
         self.notes.arpeggio(note, velocity, sound.decay);
+        if let Some(rest) = stab {
+            for note in rest {
+                self.arpeggio.note_on(midi_to_hz(note), velocity, sound);
+            }
+            self.notes.stab(rest, velocity, sound.decay);
+        }
         // 休符のない並びでも、密度を上げた違いが分かるようにする。
         if doubling < density * DOUBLE_PROBABILITY {
             self.arpeggio.double(midi_to_hz(note), velocity, sound);

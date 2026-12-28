@@ -99,3 +99,37 @@ fn the_progression_songs_change_chords_on_the_written_beats() {
     ];
     assert_eq!(pad_chords("march.json", 16), march);
 }
+
+#[test]
+fn a_stab_strikes_three_chord_tones_at_once() {
+    let json = r#"{"root":"A","mode":"aeolian","chords":[{"degree":1,"tones":3,"bars":1}],
+        "patterns":{"arp":". . 0* ."},"arp":{"register":60}}"#;
+    let controls = Controls::new();
+    controls.set_patch(&Patch::from_json(json).unwrap());
+    let mut engine = Engine::new(48_000.0);
+    engine.set_playing(true);
+    let mut struck = Vec::<Vec<u8>>::new();
+    let mut held = 0_i32;
+    let mut out = [0.0; 128];
+    for _ in 0..1500 {
+        engine.render(&mut out, 1, &controls);
+        // アルペジオは 2 番目のチャンネル。
+        let mut now: Vec<u8> = Vec::new();
+        for event in engine.notes() {
+            match event.message {
+                [0x91, note, _] => now.push(note % 12),
+                [0x81, ..] => held -= 1,
+                _ => {}
+            }
+        }
+        held += now.len() as i32;
+        assert!((0..=3).contains(&held), "{held} notes held");
+        if !now.is_empty() {
+            now.sort_unstable();
+            struck.push(now);
+        }
+    }
+    assert!(struck.len() > 4);
+    // A、C、E
+    assert!(struck.iter().all(|notes| *notes == [0, 4, 9]), "{struck:?}");
+}

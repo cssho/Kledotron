@@ -33,7 +33,7 @@ pub(crate) struct Notes {
     sample_rate: f32,
     pad: [Held; MAX_PAD_VOICES],
     /// アルペジオの音と、1 オクターブ上に重ねる音。
-    arp: [Held; 2],
+    arp: [Held; 4],
     drums: [Held; DRUMS],
     bass: Option<u8>,
     /// 歌わせているサンプル。
@@ -58,7 +58,7 @@ impl Notes {
             frame: 0,
             sample_rate,
             pad: [Held::default(); MAX_PAD_VOICES],
-            arp: [Held::default(); 2],
+            arp: [Held::default(); 4],
             drums: [Held::default(); DRUMS],
             bass: None,
             samples: [Held::default(); SAMPLES],
@@ -143,6 +143,13 @@ impl Notes {
     /// 1 オクターブ上に重ねる音。[`Self::arpeggio`] のすぐ後に呼ぶ。
     pub fn double(&mut self, note: i32, velocity: f32, seconds: f32) {
         self.arp[1] = self.start_for(ARP_CHANNEL, midi_note(note), velocity * 0.5, seconds);
+    }
+
+    /// 和音として同時に打つ、残りの音。[`Self::arpeggio`] のすぐ後に呼ぶ。
+    pub fn stab(&mut self, notes: [i32; 2], velocity: f32, seconds: f32) {
+        for (held, note) in [2, 3].into_iter().zip(notes) {
+            self.arp[held] = self.start_for(ARP_CHANNEL, midi_note(note), velocity * 0.85, seconds);
+        }
     }
 
     /// 前の音を止めて、次に [`Self::rest_bass`] を呼ぶまで伸ばす。

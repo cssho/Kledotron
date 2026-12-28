@@ -19,7 +19,8 @@ val ENGLISH_NAMES = mapOf(
     "咆哮" to "Roar", "牙" to "Fangs", "群れ" to "Pack", "洞窟" to "Cavern",
     "石庭" to "Stone Garden", "風" to "Wind", "波紋" to "Ripples", "静けさ" to "Stillness",
     "潮騒" to "Sea Murmur", "波" to "Waves", "歌声" to "Voices", "沖" to "Offshore", "声" to "Voice",
-    "手拍子" to "Claps", "指パッチン" to "Finger snap", "木" to "Wood", "ガラス" to "Glass",
+    "日だまり" to "Sunny Spot", "日ざし" to "Sunlight", "ゆらぎ" to "Sway", "こだま" to "Dub Echo",
+    "手拍子" to "Claps", "指パッチン" to "Finger snap", "木" to "Wood", "ガラス" to "Glass", "スクラッチ" to "Scratch", "ホーン" to "Air horn",
     "オルゴール" to "Music box", "弦" to "String", "雨" to "Rain", "たき火" to "Campfire", "レコードのノイズ" to "Vinyl noise",
 )
 

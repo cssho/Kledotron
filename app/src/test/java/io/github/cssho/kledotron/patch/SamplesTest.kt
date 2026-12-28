@@ -43,10 +43,10 @@ class SamplesTest {
             val json = JSONObject(File("src/main/assets/presets/$file.json").readText())
             samplesOf(json.getJSONObject("sound").toString()).mapNotNull { it?.name }
         }
-        assertEquals(setOf("choir", "shore"), names.toSet())
+        assertEquals(setOf("choir", "shore", "scratch", "horn"), names.toSet())
         for (name in names) {
             val pcm = checkNotNull(Pcm.fromWav(File("src/main/assets/samples/$name.wav").readBytes()))
-            assertTrue(name, pcm.seconds in 1f..8f && pcm.peaks(1)[0] > 0.5f)
+            assertTrue(name, pcm.seconds in 0.1f..8f && pcm.peaks(1)[0] > 0.5f)
         }
     }
 

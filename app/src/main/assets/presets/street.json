@@ -17,7 +17,8 @@
       "clap": "....X.......X.......X.......X...",
       "hat": "X.x.X.x.X.xxX.x.X.x.X.x.X.xxXoxo",
       "open_hat": "..............x.................",
-      "cowbell": "x..x..x.........x..x..x...x.x..."
+      "cowbell": "x..x..x.........x..x..x...x.x...",
+      "sample_1": "..........................X.x.X."
     },
     "pad": {
       "level": 0.08,
@@ -78,6 +79,9 @@
       "drive": 0.7,
       "glide": 0.1
     },
+    "samples": [
+      {"name": "scratch", "label": "スクラッチ", "mode": "hit", "sound": {"level": 0.5, "reverb": 0.12}}
+    ],
     "effects": {
       "delay_steps": 3,
       "delay_feedback": 0.3,
@@ -95,6 +99,7 @@
   "connections": [
     {"source": "macro_1", "destination": "drum_density", "amount": 1},
     {"source": "macro_1", "destination": "arp_density", "amount": 0.4},
+    {"source": "macro_1", "destination": "sample_density", "amount": 0.6},
     {"source": "macro_2", "destination": "drum_brightness", "amount": -0.7},
     {"source": "macro_2", "destination": "tempo", "amount": -0.2},
     {"source": "macro_3", "destination": "drum_send", "amount": 1},
@@ -103,6 +108,7 @@
     {"source": "touch_x", "destination": "drum_density", "amount": 1},
     {"source": "touch_y", "destination": "drum_brightness", "amount": 1},
     {"source": "shake", "destination": "drum_density", "amount": 0.8},
+    {"source": "shake", "destination": "sample_density", "amount": 1},
     {"source": "tilt_side", "destination": "bass_volume", "amount": 0.6},
     {"source": "tilt_forward", "destination": "drum_send", "amount": 0.6},
     {"source": "load", "destination": "bass_density", "amount": 0.4},

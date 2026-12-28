@@ -1,0 +1,116 @@
+{
+  "version": 2,
+  "name": "日だまり",
+  "color": "#FFD000",
+  "sound": {
+    "tempo": 76,
+    "swing": 0.1,
+    "root": "A",
+    "mode": "aeolian",
+    "chords": [
+      {"degree": 1, "tones": 3, "bars": 2},
+      {"degree": 4, "tones": 3, "bars": 1},
+      {"degree": 7, "tones": 3, "bars": 1}
+    ],
+    "patterns": {
+      "arp": ". . 0* . . . 0* . . . 0* . . . 0* . . . 0* . . . 0* . . . 0* . . . 0* 0*",
+      "bass": ". . 0 - 0 . 2 . 4 - - . 2 . 0 . . . 0 - 0 . 4 . 2 - 0 - - . . .",
+      "kick": "....X.......X.......X.......X...",
+      "snare": "....X.......X.......X.......X..o",
+      "hat": "x.o.x.oxx.o.x.o.x.o.x.oxx.o.xoo.",
+      "open_hat": "..............o.................",
+      "sample_1": "........................x..X...."
+    },
+    "pad": {
+      "level": 0.42,
+      "attack": 0.03,
+      "release": 0.4,
+      "cutoff": 1300,
+      "register": 57,
+      "detune": 0.06,
+      "soft": 0.9,
+      "reverb": 0.2
+    },
+    "arp": {
+      "level": 1.0,
+      "attack": 0.003,
+      "decay": 0.14,
+      "cutoff": 900,
+      "sweep": 3600,
+      "damping": 1.1,
+      "register": 60,
+      "soft": 0.25,
+      "width": 0.35,
+      "delay": 0.18,
+      "reverb": 0.15
+    },
+    "drums": {
+      "level": 0.8,
+      "cutoff": 12000,
+      "kick": 0.8,
+      "snare": 1.0,
+      "hat": 0.7,
+      "open_hat": 0.5,
+      "kick_decay": 0.2,
+      "snare_decay": 0.07,
+      "hat_decay": 0.03,
+      "open_hat_decay": 0.18,
+      "kick_tone": 52,
+      "kick_sweep": 120,
+      "snare_ring": 1,
+      "delay": 0.05,
+      "reverb": 0.14
+    },
+    "bass": {
+      "level": 0.56,
+      "attack": 0.006,
+      "decay": 0.9,
+      "sustain": 0.55,
+      "release": 0.08,
+      "cutoff": 420,
+      "sweep": 260,
+      "register": 28,
+      "detune": 0,
+      "soft": 0.9,
+      "sub": 0.55,
+      "drive": 0.35,
+      "glide": 0.05
+    },
+    "samples": [
+      {"name": "horn", "label": "ホーン", "mode": "hit", "sound": {"level": 0.55, "cutoff": 7000, "decay": 1.6, "delay": 0.45, "reverb": 0.2}}
+    ],
+    "effects": {
+      "delay_steps": 3,
+      "delay_feedback": 0.5,
+      "delay_cutoff": 2200,
+      "reverb_level": 0.45,
+      "reverb_seconds": 1.8,
+      "reverb_cutoff": 4200
+    }
+  },
+  "macros": [
+    {"name": "日ざし", "position": 0.5},
+    {"name": "ゆらぎ", "position": 0.5},
+    {"name": "こだま", "position": 0.5}
+  ],
+  "connections": [
+    {"source": "macro_1", "destination": "arp_brightness", "amount": 0.9},
+    {"source": "macro_1", "destination": "pad_brightness", "amount": 0.8},
+    {"source": "macro_1", "destination": "drum_brightness", "amount": 0.5},
+    {"source": "macro_2", "destination": "drum_density", "amount": 0.8},
+    {"source": "macro_2", "destination": "sample_density", "amount": 0.6},
+    {"source": "macro_2", "destination": "bass_density", "amount": 0.4},
+    {"source": "macro_3", "destination": "arp_send", "amount": 1},
+    {"source": "macro_3", "destination": "drum_send", "amount": 0.7},
+    {"source": "macro_3", "destination": "reverb_depth", "amount": 0.7},
+    {"source": "touch_x", "destination": "arp_pitch", "amount": 0.6},
+    {"source": "touch_y", "destination": "arp_brightness", "amount": 0.8},
+    {"source": "shake", "destination": "sample_density", "amount": 1},
+    {"source": "tilt_forward", "destination": "arp_send", "amount": 0.7},
+    {"source": "tilt_side", "destination": "bass_brightness", "amount": 0.5},
+    {"source": "light", "destination": "pad_brightness", "amount": 0.4},
+    {"source": "traffic", "destination": "drum_density", "amount": 0.4},
+    {"source": "load", "destination": "drum_send", "amount": 0.4},
+    {"source": "tilt_side", "destination": "delay_feedback", "amount": 0.7}
+  ]
+}

@@ -104,6 +104,8 @@ impl ArpStep {
     pub const PASSING: u32 = 2;
     /// コードトーンを半音下げる。5 度につけると、不安定な響きになる。
     pub const FLAT: u32 = 3;
+    /// `index` 番目から上へ 3 つのコードトーンを、同時に打つ。
+    pub const STAB: u32 = 4;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -673,6 +675,8 @@ fn parse_arp_step(token: &str) -> Result<ArpStep, String> {
         (digits, ArpStep::PASSING)
     } else if let Some(digits) = token.strip_suffix('b') {
         (digits, ArpStep::FLAT)
+    } else if let Some(digits) = token.strip_suffix('*') {
+        (digits, ArpStep::STAB)
     } else {
         (token, ArpStep::CHORD)
     };

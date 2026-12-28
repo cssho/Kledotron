@@ -20,6 +20,8 @@ enum class BuiltInSample(
     SNAP("snap", "指パッチン", SampleMode.HIT, 0.5f),
     WOOD("wood", "木", SampleMode.HIT, 0.5f),
     GLASS("glass", "ガラス", SampleMode.HIT, 0.4f),
+    SCRATCH("scratch", "スクラッチ", SampleMode.HIT, 0.5f),
+    HORN("horn", "ホーン", SampleMode.HIT, 0.55f),
     CHOIR("choir", "声", SampleMode.SING, 0.55f, 57f),
     MUSIC_BOX("musicbox", "オルゴール", SampleMode.SING, 0.45f, 72f),
     STRING("pluck", "弦", SampleMode.SING, 0.55f, 64f),
