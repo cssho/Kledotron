@@ -145,7 +145,7 @@ class Playback(
 
     /** BGM を始める。止まっていたら、鳴らし始める。 */
     fun startBgm(plan: BgmPlan) {
-        bgm.start(plan, isSounding)
+        bgm.start(plan)
         if (!bgm.isOn) return
         NativeEngine.setRelaxed(true)
         if (isPlaying) countBgm.begin() else play()

@@ -58,6 +58,8 @@ pub enum Leave {
     AtLapEnd,
     /// すぐに、短く消す。
     Now,
+    /// 次に届いた別の曲を、今の曲が消えて一息おいてから、頭から始める。1 度使うと `Stay` に戻る。
+    Pass,
 }
 
 /// 前の曲と次の曲の、つなぎ方。
@@ -123,10 +125,19 @@ impl Controls {
         self.has_left.load(Ordering::Relaxed) != 0
     }
 
+    /// `Pass` で頼まれた曲を始めた。その間に別の頼みが来ていたら、そちらを残す。
+    pub(crate) fn finish_pass(&self) {
+        let (pass, stay) = (Leave::Pass as u32, Leave::Stay as u32);
+        let _ = self
+            .leave
+            .compare_exchange(pass, stay, Ordering::AcqRel, Ordering::Relaxed);
+    }
+
     pub(crate) fn leave(&self) -> Leave {
         match self.leave.load(Ordering::Acquire) {
             1 => Leave::AtLapEnd,
             2 => Leave::Now,
+            3 => Leave::Pass,
             _ => Leave::Stay,
         }
     }

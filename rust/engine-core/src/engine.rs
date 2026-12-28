@@ -1,7 +1,7 @@
 use crate::arpeggio::Arpeggio;
 use crate::bass::Bass;
 use crate::clock::Clock;
-use crate::controls::Loop;
+use crate::controls::{Leave, Loop};
 use crate::delay::Delay;
 use crate::dsp::{Random, Smoothed, CONTROL_FRAMES};
 use crate::ear::Ear;
@@ -235,6 +235,11 @@ impl Engine {
     }
 
     /// 1 秒に進む 16 分音符の数。
+    /// 曲と曲の間の、無音の所か。
+    pub fn is_between_songs(&self) -> bool {
+        self.transition.is_between()
+    }
+
     pub fn steps_per_second(&self) -> f32 {
         self.clock.steps_per_second() as f32
     }
@@ -268,11 +273,22 @@ impl Engine {
             self.transition.rest();
         }
         let is_replaced = self.next_patch.is_some_and(|p| p.song != self.patch.song);
-        if self.fade == 0.0 || self.transition.is_silent() && is_replaced {
+        // パッチより後に読む。パッチは、頼みごとの後に届く。
+        let passes = controls.leave() == Leave::Pass;
+        let is_ready = if passes {
+            self.transition.pass(is_replaced)
+        } else {
+            self.transition.is_silent() && is_replaced
+        };
+        if self.fade == 0.0 || is_ready {
             // 鳴り始めは、前の値から滑らせずに今の値で始める。
             self.sampler.silence();
             if let Some(patch) = self.next_patch.take() {
                 self.take_patch(patch, self.clock.next_step());
+            }
+            if passes && is_replaced {
+                self.transition.arrive();
+                controls.finish_pass();
             }
             let steps = self.patch.effects.delay_steps;
             self.patch.set_timbre(&self.timbre);
@@ -612,7 +628,11 @@ impl Engine {
 
     fn play_step(&mut self, step: u64, targets: &Targets, bank: &SampleBank) {
         if step.is_multiple_of(STEPS_PER_BEAT) {
-            if let Some(patch) = self.next_patch.take() {
+            let song = self.patch.song;
+            let is_passing = self.transition.is_passing();
+            // 一息おいてから始める曲は、拍では替えない。
+            let next = self.next_patch.take_if(|p| !is_passing || p.song == song);
+            if let Some(patch) = next {
                 self.take_patch(patch, step);
             }
         }

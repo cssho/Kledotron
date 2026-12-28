@@ -250,6 +250,7 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setLeav
     output::CONTROLS.set_leave(match leave {
         1 => Leave::AtLapEnd,
         2 => Leave::Now,
+        3 => Leave::Pass,
         _ => Leave::Stay,
     });
 }

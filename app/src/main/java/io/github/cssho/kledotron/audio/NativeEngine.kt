@@ -90,7 +90,7 @@ object NativeEngine {
     /** 端末からだけ、音を出さない。録音と Cast には、そのまま届く。 */
     external fun setMuted(isMuted: Boolean)
 
-    /** 今の曲を終わらせる。0 = 終えない、1 = ひと回りの終わりで、2 = すぐに。 */
+    /** 今の曲を終わらせる。0 = 終えない、1 = ひと回りの終わりで、2 = すぐに、3 = 次に届く曲を、消えてから頭で始める。 */
     external fun setLeave(leave: Int)
 
     /** 曲のつなぎ方。0 = フェード、1 = フィルター、2 = エコー。 */

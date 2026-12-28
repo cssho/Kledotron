@@ -29,7 +29,9 @@ const RELAXED_FRAMES: u32 = 2048;
 /// 出力先を替えている間は、すき間が短くなるように細かく見る。
 const SWITCH_INTERVAL: Duration = Duration::from_millis(5);
 /// 次の出力先の準備が、これより長くかかったら、替えるのをやめる。
-const SWITCH_TIMEOUT: Duration = Duration::from_secs(3);
+const SWITCH_TIMEOUT: Duration = Duration::from_secs(6);
+/// 曲と曲の間の無音を、これだけ待っても来なければ、鳴っている途中で替える。
+const QUIET_WAIT: Duration = Duration::from_secs(4);
 const RETRY_BASE_DELAY: Duration = Duration::from_millis(150);
 /// これだけ続けて鳴ったら、過去の失敗回数を忘れる。
 const STABLE_AFTER: Duration = Duration::from_secs(5);
@@ -323,7 +325,11 @@ impl Controller {
         {
             self.has_given_up |= output.is_relaxed != self.is_relaxed;
             self.cancel_switch();
-        } else if next.bridge.is_wanted() {
+        } else if next.bridge.is_wanted()
+            && (output.shared.leaving.load(Ordering::Relaxed)
+                || output.shared.is_quiet.load(Ordering::Relaxed)
+                || next.output.opened_at.elapsed() > QUIET_WAIT)
+        {
             output.shared.leaving.store(true, Ordering::Relaxed);
             if output.has_left() {
                 self.hand_over();
@@ -396,6 +402,8 @@ struct Shared {
     playing: AtomicBool,
     silent: AtomicBool,
     failed: AtomicBool,
+    /// 曲と曲の間で、音が出ていない。
+    is_quiet: AtomicBool,
     /// 演奏を次の出力先へ渡すので、音を絞る。
     leaving: AtomicBool,
     /// 絞りきった音が耳に届くまでの時間(ナノ秒)に 1 を足した値。まだなら 0。
@@ -449,6 +457,7 @@ impl Output {
             playing: AtomicBool::new(true),
             silent: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            is_quiet: AtomicBool::new(false),
             leaving: AtomicBool::new(false),
             left_after: AtomicU64::new(0),
             left: Slot::new(),
@@ -536,6 +545,8 @@ impl Output {
                 PEAK_LOAD.fetch_max(load as u32, Ordering::Relaxed);
                 let is_silent = player.engine.is_silent();
                 held.shared.silent.store(is_silent, Ordering::Relaxed);
+                let is_quiet = player.engine.is_between_songs();
+                held.shared.is_quiet.store(is_quiet, Ordering::Relaxed);
             },
             // Xrun は音声コールバックの中から届くので、ここでも atomic しか使わない。
             move |error: cpal::Error| match error.kind() {

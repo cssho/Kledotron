@@ -8,7 +8,7 @@ import io.github.cssho.kledotron.patch.PatchHolder
 import io.github.cssho.kledotron.show.Picture
 
 /** 曲を替える前に、今の曲をどう終えるか。順番は Rust 側の `Leave` と合わせる。 */
-enum class Leave { STAY, AT_LAP_END, NOW }
+enum class Leave { STAY, AT_LAP_END, NOW, PASS }
 
 /** 前の曲と次の曲の、つなぎ方。順番は Rust 側の `Join` と合わせる。 */
 enum class Join { FADE, FILTER, ECHO }
@@ -66,7 +66,8 @@ class Bgm(private val patches: PatchHolder, private val output: BgmOutput, priva
         private set
     private var upcoming: String? = null
 
-    fun start(plan: BgmPlan, isSounding: Boolean) {
+    /** 今の曲を消して一息おいてから、1 曲目を頭から始める。 */
+    fun start(plan: BgmPlan) {
         if (isOn || plan.songs.isEmpty()) return
         this.plan = plan
         picture = plan.picture
@@ -76,17 +77,21 @@ class Bgm(private val patches: PatchHolder, private val output: BgmOutput, priva
         restartTimer()
         val current = patches.currentId?.takeIf { it in plan.songs }
         queue.start(current)
-        if (current == null) skip(isSounding)
+        output.leave(Leave.PASS)
+        val first = if (staysOnSong && current != null) null else queue.next(plan.songs, current, plan.shuffles)
+        // 曲を替えない時は、編集中の曲を、そのまま頭から流す。
+        val hasStarted = if (first == null || first == current) patches.restart() else patches.visit(first)
+        if (!hasStarted) output.leave(Leave.STAY)
     }
 
-    /** 終えて、始める前の曲に戻す。 */
+    /** 終えて、始める前の曲を、頭から鳴らす。 */
     fun stop() {
         if (!isOn) return
         plan = null
         isChanging = false
         output.useVariation(null)
-        patches.endVisit()
-        output.leave(Leave.STAY)
+        output.leave(Leave.PASS)
+        if (!patches.endVisit()) output.leave(Leave.STAY)
     }
 
     /** 待たずに次の曲へ替える。 */

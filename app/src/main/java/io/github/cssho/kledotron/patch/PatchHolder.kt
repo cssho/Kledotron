@@ -189,15 +189,18 @@ class PatchHolder(
 
     fun visit(id: String): Boolean = home != null && play(id)
 
-    /** 預かっていた曲に、保存していない変更も含めて戻す。 */
-    fun endVisit() {
-        val kept = home ?: return
+    /** 今の曲を、頭から鳴らし直す。 */
+    fun restart(): Boolean = output.setSound(patch.sound)
+
+    /** 預かっていた曲に、保存していない変更も含めて戻す。曲を替えたら true。 */
+    fun endVisit(): Boolean {
+        val kept = home ?: return false
         home = null
-        if (patch === kept.patch) return
-        if (!output.setSound(kept.patch.sound)) return
+        if (!output.setSound(kept.patch.sound)) return false
         currentId = kept.id
         saved = kept.saved
         show(kept.patch)
+        return true
     }
 
     fun saveLastState() {

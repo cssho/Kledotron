@@ -352,22 +352,26 @@ class PatchTest {
         val home = holder.currentId
         val sound = FakeBgm()
         val bgm = Bgm(holder, sound)
-        bgm.start(BgmPlan(songs, minutes = 1, shuffles = false, variation = 1, join = Join.ECHO, picture = Picture.HORIZON, changesPicture = true), isSounding = true)
+        bgm.start(BgmPlan(songs, minutes = 1, shuffles = false, variation = 1, join = Join.ECHO, picture = Picture.HORIZON, changesPicture = true))
         assertEquals(1, sound.level)
         assertEquals(Join.ECHO, sound.join)
-        assertEquals(edited, holder.patch)
+        // 始める前の曲を消してから、次の曲を頭で始める。
+        assertEquals(listOf(Leave.PASS), sound.asked)
+        val first = songs[(songs.indexOf(home) + 1) % 3]
+        assertEquals(first, holder.currentId)
         val stored = state.patch
 
+        sound.asked.clear()
         bgm.tick(59_000)
         assertEquals(emptyList<Leave>(), sound.asked)
         bgm.tick(1_000)
         assertEquals(listOf(Leave.AT_LAP_END), sound.asked)
         bgm.tick(5_000)
-        assertEquals(home, holder.currentId)
+        assertEquals(first, holder.currentId)
         assertEquals(Picture.HORIZON, bgm.picture)
         sound.isSilent = true
         bgm.tick(200)
-        assertEquals(songs[(songs.indexOf(home) + 1) % 3], holder.currentId)
+        assertEquals(songs[(songs.indexOf(home) + 2) % 3], holder.currentId)
         assertEquals(Leave.STAY, sound.asked.last())
         assertFalse(bgm.picture == Picture.HORIZON)
         assertEquals(60_000, bgm.remainingMillis)
@@ -378,6 +382,7 @@ class PatchTest {
         assertEquals(home, state.entryId)
 
         bgm.stop()
+        assertEquals(Leave.PASS, sound.asked.last())
         assertNull(sound.level)
         assertEquals(home, holder.currentId)
         assertEquals(edited, holder.patch)
@@ -391,7 +396,7 @@ class PatchTest {
         val songs = holder.entries.map { it.id }
         val sound = FakeBgm()
         val bgm = Bgm(holder, sound)
-        bgm.start(BgmPlan(songs, minutes = 0, shuffles = true, variation = null), isSounding = false)
+        bgm.start(BgmPlan(songs, minutes = 0, shuffles = true, variation = null))
         val first = holder.currentId
         bgm.tick(10_000_000)
         assertFalse(bgm.isChanging)
@@ -400,7 +405,7 @@ class PatchTest {
         bgm.stop()
         assertEquals(first, holder.currentId)
 
-        bgm.start(BgmPlan(listOf(songs[2]), minutes = 1, shuffles = true, variation = null, picture = Picture.KALEIDO), isSounding = false)
+        bgm.start(BgmPlan(listOf(songs[2]), minutes = 1, shuffles = true, variation = null, picture = Picture.KALEIDO))
         assertEquals(songs[2], holder.currentId)
         bgm.tick(60_000)
         assertFalse(bgm.isChanging)

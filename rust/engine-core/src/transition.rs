@@ -31,6 +31,14 @@ struct Times {
     arrive: f32,
 }
 
+/// BGM の始めと終わり。一息おく間に、音の出力先も替える。
+const PASS: Times = Times {
+    hold: 0.0,
+    leave: 1.5,
+    rest: 0.7,
+    arrive: 0.02,
+};
+
 impl Times {
     fn of(join: Join, is_hurried: bool) -> Self {
         let (hold, leave, rest, arrive) = match (join, is_hurried) {
@@ -55,6 +63,8 @@ pub struct Transition {
     join: Join,
     leave: Leave,
     is_leaving: bool,
+    /// [`Leave::Pass`] で替えている。次の曲が元の音量になるまで続く。
+    is_passing: bool,
     /// 終え始めてからの秒数。
     elapsed: f32,
     /// 前後の曲がどれだけ出ているか。ふだんは 1。
@@ -71,6 +81,7 @@ impl Transition {
             join: Join::Fade,
             leave: Leave::Stay,
             is_leaving: false,
+            is_passing: false,
             elapsed: 0.0,
             level: 1.0,
             filters: Default::default(),
@@ -83,7 +94,11 @@ impl Transition {
     pub fn follow(&mut self, leave: Leave, join: Join, steps_per_second: f32) {
         self.leave = leave;
         self.join = join;
+        if matches!(leave, Leave::AtLapEnd | Leave::Now) {
+            self.is_passing = false;
+        }
         match leave {
+            Leave::Pass => {}
             Leave::Stay => self.is_leaving = false,
             Leave::AtLapEnd => {}
             Leave::Now => self.begin(steps_per_second),
@@ -107,18 +122,57 @@ impl Transition {
         }
     }
 
+    /// `Pass` で頼まれている間、ブロックごとに呼ぶ。`waits` は、次の曲が届いていること。
+    /// 次の曲を始めてよくなったら true を返す。
+    pub fn pass(&mut self, waits: bool) -> bool {
+        if waits && !self.is_leaving {
+            self.is_leaving = true;
+            self.elapsed = 0.0;
+        }
+        self.is_passing |= waits;
+        self.is_leaving &= waits;
+        waits && self.is_silent() && self.elapsed >= PASS.leave + PASS.rest
+    }
+
+    /// 次の曲を始めた。
+    pub fn arrive(&mut self) {
+        self.is_leaving = false;
+    }
+
+    pub fn is_passing(&self) -> bool {
+        self.is_passing
+    }
+
+    /// `Pass` の途中で、どちらの曲も出ていないか。
+    pub fn is_between(&self) -> bool {
+        self.is_passing && self.is_silent()
+    }
+
+    fn times(&self) -> Times {
+        if self.is_passing {
+            PASS
+        } else {
+            Times::of(self.join, self.leave == Leave::Now)
+        }
+    }
+
     /// 演奏が止まっている間に呼ぶ。次に鳴らす時は、普通の音量から始める。
     pub fn rest(&mut self) {
         self.echo.gain = 0.0;
-        if self.leave == Leave::Stay {
+        if matches!(self.leave, Leave::Stay | Leave::Pass) {
+            self.is_leaving = false;
+            self.is_passing = false;
             self.level = 1.0;
         }
     }
 
     /// 前の曲が消えて、次の曲を始めてよいか。
     pub fn has_left(&self) -> bool {
-        let times = Times::of(self.join, self.leave == Leave::Now);
-        self.is_leaving && self.is_silent() && self.elapsed >= times.hold + times.leave + times.rest
+        let times = self.times();
+        self.is_leaving
+            && !self.is_passing
+            && self.is_silent()
+            && self.elapsed >= times.hold + times.leave + times.rest
     }
 
     /// 前の曲も次の曲も出ていないか。エコーの響きは残っていることがある。
@@ -131,7 +185,7 @@ impl Transition {
         if self.level == 1.0 && !self.is_leaving && self.echo.gain == 0.0 {
             return frame;
         }
-        let times = Times::of(self.join, self.leave == Leave::Now);
+        let times = self.times();
         let second = 1.0 / self.sample_rate;
         if self.is_leaving {
             self.elapsed += second;
@@ -141,17 +195,25 @@ impl Transition {
         } else {
             if !waits {
                 self.level = (self.level + second / times.arrive).min(1.0);
+                self.is_passing &= self.level < 1.0;
             }
+        }
+        if !self.is_leaving || self.is_passing {
             self.echo.gain = (self.echo.gain - second * ECHO_GAIN / ECHO_TAIL_SECONDS).max(0.0);
         }
         let dry = match self.join {
+            _ if self.is_passing => frame.map(|s| s * smooth(self.level)),
             Join::Fade | Join::Echo => frame.map(|s| s * smooth(self.level)),
             Join::Filter => self.filter(frame),
         };
         if self.echo.gain == 0.0 {
             return dry;
         }
-        let input = if self.is_leaving { dry } else { [0.0; 2] };
+        let input = if self.is_leaving && !self.is_passing {
+            dry
+        } else {
+            [0.0; 2]
+        };
         let wet = self.echo.process(input);
         [dry[0] + wet[0], dry[1] + wet[1]]
     }

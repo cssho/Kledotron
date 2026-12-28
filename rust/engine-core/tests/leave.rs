@@ -188,3 +188,43 @@ fn every_join_is_free_of_jumps_and_ends_as_the_plain_song() {
         }
     }
 }
+
+#[test]
+fn passing_fades_out_and_starts_the_next_song_from_its_top() {
+    let mut player = Player::new(&preset("neon"));
+    let normal = player.peak(300);
+    player.controls.set_leave(Leave::Pass);
+    player.controls.set_patch(&preset("street"));
+    // 1.5 秒で消えるまでは、元の曲のまま。拍でも替わらない。
+    let before = player.engine.song_step();
+    assert!(player.peak(60) > normal * 0.2);
+    player.peak(85);
+    assert!(player.engine.song_step() > before);
+    player.peak(10);
+    assert!(player.engine.is_between_songs());
+    assert_eq!(player.peak(60), 0.0);
+    // 次の曲は、頭から元の大きさで始まる。
+    player.peak(10);
+    assert!(player.engine.song_step() <= 1);
+    assert!(player.peak(20) > normal * 0.3);
+    assert!(!player.engine.is_between_songs());
+
+    // 1 度きり。次に選んだ曲は、いつもどおり拍で替わる。
+    player.controls.set_patch(&preset("window"));
+    player.peak(100);
+    assert!(!player.engine.is_between_songs());
+    assert!(player.engine.song_step() < 8);
+}
+
+#[test]
+fn passing_while_stopped_starts_at_once() {
+    let mut player = Player::new(&preset("neon"));
+    player.peak(100);
+    player.controls.set_leave(Leave::Pass);
+    player.controls.set_patch(&preset("street"));
+    player.peak(20);
+    player.engine.set_playing(false);
+    player.peak(200);
+    player.engine.set_playing(true);
+    assert!(player.peak(20) > 0.1);
+}
