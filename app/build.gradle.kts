@@ -5,6 +5,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+/** Play へ送る時の鍵。リポジトリには入れない。ない PC では、署名なしで作る。 */
+val uploadKeys = File(System.getProperty("user.home"), "keys/kledotron")
+val uploadPassword = providers.fileContents(layout.projectDirectory.file(uploadKeys.resolve("password.txt").path)).asText
+
 android {
     namespace = "io.github.cssho.kledotron"
     compileSdk = 37
@@ -18,6 +22,15 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
+    }
+    if (uploadPassword.isPresent) {
+        val upload = signingConfigs.create("upload") {
+            storeFile = uploadKeys.resolve("upload.p12")
+            storePassword = uploadPassword.get().trim()
+            keyAlias = "upload"
+            keyPassword = storePassword
+        }
+        buildTypes.getByName("release") { signingConfig = upload }
     }
     buildFeatures { compose = true }
     // 端末の設定で、このアプリだけ言語を変えられるようにする(Android 13 以降)。
@@ -78,6 +91,13 @@ abstract class CargoNdkBuild @Inject constructor(private val execOps: ExecOperat
             workingDir = workspace.get().asFile
             environment("ANDROID_NDK_HOME", ndkDirectory.get().asFile.path)
             environment("PATH", searchPath.joinToString(File.pathSeparator))
+            // 作った PC のフォルダ名を、配るアプリに残さない。区切りは、空白を含む名前でも切れない文字。
+            val home = File(System.getProperty("user.home")).path
+            environment(
+                "CARGO_ENCODED_RUSTFLAGS",
+                listOf(home to "home", workspace.get().asFile.path to "rust")
+                    .joinToString("\u001f") { (path, name) -> "--remap-path-prefix=$path=/$name" },
+            )
             // デバッグ版のアプリでも、音声が間に合うように Rust は常に最適化する。
             commandLine(
                 cargo.path, "ndk",

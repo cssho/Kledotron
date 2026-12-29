@@ -20,6 +20,7 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 ```
 
 - ビルドと、接続中の全実機へのインストール: `.\gradlew installDebug`(Rust も cargo-ndk で一緒にビルドされる)
+- ストアに送る形のアプリ: `.\gradlew bundleRelease`(`app/build/outputs/bundle/release/app-release.aab`)。署名の鍵は `~/keys/kledotron` にあり、リポジトリには入れない
 - ソース層のテスト(PC 上): `.\gradlew testDebugUnitTest`
 - 音楽ロジックのテスト(PC 上): `cargo test --manifest-path rust/Cargo.toml -p engine-core`
 - Rust の静的チェック: `rust` フォルダで `cargo clippy -p engine-core --all-targets -- -D warnings` と `cargo clippy -p engine-android --target aarch64-linux-android -- -D warnings`
