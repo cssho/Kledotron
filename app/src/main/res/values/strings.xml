@@ -2,6 +2,8 @@
 <!-- 数の付いた言葉を plurals にしない理由は、ui/EditorParts.kt の counted に書いた。 -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
     <string name="app_name" translatable="false">KLEDOTRON</string>
+    <!-- ホーム画面での名前。開発用の版だけ変える。 -->
+    <string name="launcher_name" translatable="false">KLEDOTRON</string>
     <string name="language">en</string>
     <string name="play">Play</string>
     <string name="stop">Stop</string>

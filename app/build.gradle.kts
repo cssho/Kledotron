@@ -23,6 +23,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
     }
+    // Play から入れた版と、同じ端末に並べて置けるようにする。
+    buildTypes.getByName("debug") { applicationIdSuffix = ".dev" }
     if (uploadPassword.isPresent) {
         val upload = signingConfigs.create("upload") {
             storeFile = uploadKeys.resolve("upload.p12")

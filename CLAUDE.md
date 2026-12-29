@@ -20,6 +20,7 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 ```
 
 - ビルドと、接続中の全実機へのインストール: `.\gradlew installDebug`(Rust も cargo-ndk で一緒にビルドされる)
+- 開発用の版は、名前が「KLEDOTRON dev」、パッケージ名が `io.github.cssho.kledotron.dev`。Play から入れた版と並べて置ける
 - ストアに送る形のアプリ: `.\gradlew bundleRelease`(`app/build/outputs/bundle/release/app-release.aab`)。署名の鍵は `~/keys/kledotron` にあり、リポジトリには入れない
 - ソース層のテスト(PC 上): `.\gradlew testDebugUnitTest`
 - 音楽ロジックのテスト(PC 上): `cargo test --manifest-path rust/Cargo.toml -p engine-core`
@@ -27,7 +28,7 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 - 接続中の実機の確認: `adb devices`(ワイヤレスデバッグで接続する)
 - 実機のログ: `adb -s <端末> logcat -s Kledotron`。画面を離れるたびに、音が途切れた回数(`xrunCount`)と、音声処理の負荷の平均と最大を出す
 - MIDI 出力を PC で受けて確かめる: 端末の USB の用途を「MIDI」にして、`rust` フォルダで `cargo run --release -p midi-monitor -- "MIDI function" --seconds 30`。引数を省くと、入力の一覧を出す
-- MIDI 機器としての実機テスト: `.\gradlew assembleDebugAndroidTest` の後、テスト用 APK を `adb install -r -t` で入れて `adb shell am instrument -w io.github.cssho.kledotron.test/androidx.test.runner.AndroidJUnitRunner`。**`connectedAndroidTest` は、アプリと保存したパッチを消すので使わない**
+- MIDI 機器としての実機テスト: `.\gradlew assembleDebugAndroidTest` の後、テスト用 APK を `adb install -r -t` で入れて `adb shell am instrument -w io.github.cssho.kledotron.dev.test/androidx.test.runner.AndroidJUnitRunner`。**`connectedAndroidTest` は、アプリと保存したパッチを消すので使わない**
 - プリセットの音量を PC で比べる: `rust` フォルダで `cargo run --release -p engine-core --example render -- ..\app\src\main\assets\presets\neon.json`
 
 必要なもの: Rust(ターゲット `aarch64-linux-android`)、cargo-ndk、NDK 28.2.13676358。
