@@ -6,7 +6,7 @@ local.properties
 *.iml
 rust/target/
 
-# SNS などに使う、撮った動画の原本
+# 撮った動画の原本
 /media/
 # 署名の鍵。リポジトリの外に置くが、紛れ込んでも入らないようにする。
 *.p12
