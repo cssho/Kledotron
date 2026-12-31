@@ -12,3 +12,6 @@ rust/target/
 *.p12
 *.jks
 *.keystore
+
+# 手元だけの指示。
+CLAUDE.local.md
