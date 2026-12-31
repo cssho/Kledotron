@@ -27,7 +27,7 @@ private const val RELEASE_ALL = 0xFF
 /** 止める音を送ってから、つながりを切るまでの時間。 */
 private const val CLOSE_DELAY_MILLIS = 300L
 
-/** MIDI を受け取れる機器。[isFailed] は、選んだがつなげなかったことを表す。 */
+/** MIDI を受け取れる機器の受け口。[isFailed] は、選んだがつなげなかったことを表す。 */
 data class MidiDestination(val name: String, val isOn: Boolean, val isFailed: Boolean)
 
 /**
@@ -40,8 +40,8 @@ class MidiOutput(context: Context, private val settings: Settings) {
     private val main = Handler(Looper.getMainLooper())
     private val sender = Handler(HandlerThread("midi").apply { start() }.looper)
 
-    private val opened = mutableMapOf<Int, Connection>()
-    private val failed = mutableSetOf<Int>()
+    private val opened = mutableMapOf<Input, Connection>()
+    private val failed = mutableSetOf<Input>()
     private var isActive = false
 
     var destinations by mutableStateOf(emptyList<MidiDestination>())
@@ -66,8 +66,8 @@ class MidiOutput(context: Context, private val settings: Settings) {
         override fun onDeviceAdded(device: MidiDeviceInfo) = sync()
 
         override fun onDeviceRemoved(device: MidiDeviceInfo) {
-            failed -= device.id
-            opened.remove(device.id)?.let(::close)
+            failed.removeAll { it.deviceId == device.id }
+            for (input in opened.keys.filter { it.deviceId == device.id }) opened.remove(input)?.let(::close)
             sync()
         }
     }
@@ -106,30 +106,32 @@ class MidiOutput(context: Context, private val settings: Settings) {
     private fun sync() {
         if (!isActive) return
         @Suppress("DEPRECATION")
-        val devices = manager?.devices.orEmpty().filter { it.inputPortCount > 0 }
-        for (info in devices) {
-            val isWanted = info.name in settings.midiDestinations
-            if (isWanted && info.id !in opened && info.id !in failed) open(info)
-            if (!isWanted) opened.remove(info.id)?.let(::close)
+        val inputs = manager?.devices.orEmpty().flatMap { info -> info.inputs().map { info to it } }
+        for ((info, input) in inputs) {
+            val isWanted = input.name in settings.midiDestinations
+            if (isWanted && input !in opened && input !in failed) open(info, input)
+            if (!isWanted) opened.remove(input)?.let(::close)
         }
-        destinations = devices.map { MidiDestination(it.name, it.name in settings.midiDestinations, it.id in failed) }
+        destinations = inputs.map { (_, input) ->
+            MidiDestination(input.name, input.name in settings.midiDestinations, input in failed)
+        }
     }
 
-    private fun open(info: MidiDeviceInfo) {
+    private fun open(info: MidiDeviceInfo, input: Input) {
         val connection = Connection()
-        opened[info.id] = connection
+        opened[input] = connection
         manager?.openDevice(info, { device ->
             // 開くのを待つ間に、選ぶのをやめたり、画面を離れたりしたかもしれない。
-            if (opened[info.id] !== connection) {
+            if (opened[input] !== connection) {
                 device?.closeQuietly()
                 return@openDevice
             }
-            val port = device?.openInputPort(0)
+            val port = device?.openInputPort(input.port)
             if (port == null) {
                 Log.w("Kledotron", "MIDI device could not be opened")
                 device?.closeQuietly()
-                opened -= info.id
-                failed += info.id
+                opened -= input
+                failed += input
                 sync()
                 return@openDevice
             }
@@ -199,6 +201,13 @@ class MidiOutput(context: Context, private val settings: Settings) {
 
     /** 先の時刻を付けて送ってある音より、必ず後にする。 */
     private fun releaseNanos() = maxOf(lastNanos, System.nanoTime()) + 1
+
+    private data class Input(val deviceId: Int, val port: Int, val name: String)
+
+    /** 受け口が 2 つ以上ある機器は、音源につながるものがどれか分からないので、番号を付けて分ける。 */
+    private fun MidiDeviceInfo.inputs() = List(inputPortCount) { port ->
+        Input(id, port, if (inputPortCount == 1) name else "$name (${port + 1})")
+    }
 
     private class Connection {
         var device: MidiDevice? = null
