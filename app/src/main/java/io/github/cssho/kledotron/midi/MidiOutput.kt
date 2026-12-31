@@ -24,7 +24,7 @@ private const val POLL_MILLIS = 5L
 private const val BATCH = 64
 /** Rust 側の「全部止める」の合図。 */
 private const val RELEASE_ALL = 0xFF
-/** 止める音を送ってから、つながりを切るまでの時間。 */
+/** 止める音が鳴る時刻から、つながりを切るまでの余裕。先に切ると、止める音が捨てられて鳴り続ける。 */
 private const val CLOSE_DELAY_MILLIS = 300L
 
 /** MIDI を受け取れる機器の受け口。[isFailed] は、選んだがつなげなかったことを表す。 */
@@ -42,6 +42,8 @@ class MidiOutput(context: Context, private val settings: Settings) {
 
     private val opened = mutableMapOf<Input, Connection>()
     private val failed = mutableSetOf<Input>()
+    /** 止める音が届くのを待っているもの。閉じ終わるまで、開き直せない。 */
+    private val closing = mutableSetOf<Input>()
     private var isActive = false
 
     var destinations by mutableStateOf(emptyList<MidiDestination>())
@@ -67,7 +69,7 @@ class MidiOutput(context: Context, private val settings: Settings) {
 
         override fun onDeviceRemoved(device: MidiDeviceInfo) {
             failed.removeAll { it.deviceId == device.id }
-            for (input in opened.keys.filter { it.deviceId == device.id }) opened.remove(input)?.let(::close)
+            for (input in opened.keys.filter { it.deviceId == device.id }) opened.remove(input)?.let { close(input, it) }
             sync()
         }
     }
@@ -84,7 +86,7 @@ class MidiOutput(context: Context, private val settings: Settings) {
     fun stop() {
         isActive = false
         manager?.unregisterDeviceCallback(deviceCallback)
-        for (connection in opened.values) close(connection)
+        for ((input, connection) in opened) close(input, connection)
         opened.clear()
     }
 
@@ -96,7 +98,7 @@ class MidiOutput(context: Context, private val settings: Settings) {
 
     /** ほかのアプリがつながった時と、離れた時に呼ばれる。 */
     fun onAppChanged(receiver: MidiReceiver?) {
-        appReceiver?.let(::remove)
+        appReceiver?.let { remove(it) }
         appReceiver = receiver
         isUsedByApp = receiver != null
         receiver?.let(::add)
@@ -109,8 +111,8 @@ class MidiOutput(context: Context, private val settings: Settings) {
         val inputs = manager?.devices.orEmpty().flatMap { info -> info.inputs().map { info to it } }
         for ((info, input) in inputs) {
             val isWanted = input.name in settings.midiDestinations
-            if (isWanted && input !in opened && input !in failed) open(info, input)
-            if (!isWanted) opened.remove(input)?.let(::close)
+            if (isWanted && input !in opened && input !in closing && input !in failed) open(info, input)
+            if (!isWanted) opened.remove(input)?.let { close(input, it) }
         }
         destinations = inputs.map { (_, input) ->
             MidiDestination(input.name, input.name in settings.midiDestinations, input in failed)
@@ -141,12 +143,18 @@ class MidiOutput(context: Context, private val settings: Settings) {
         }, main)
     }
 
-    private fun close(connection: Connection) {
-        connection.port?.let(::remove)
-        main.postDelayed({
-            connection.port?.closeQuietly()
-            connection.device?.closeQuietly()
-        }, CLOSE_DELAY_MILLIS)
+    private fun close(input: Input, connection: Connection) {
+        // まだ開いていなければ、開いた時に [open] が閉じる。
+        val port = connection.port ?: return
+        closing += input
+        remove(port) { waitMillis ->
+            main.postDelayed({
+                port.closeQuietly()
+                connection.device?.closeQuietly()
+                closing -= input
+                sync()
+            }, waitMillis + CLOSE_DELAY_MILLIS)
+        }
     }
 
     private fun add(receiver: MidiReceiver) {
@@ -162,11 +170,14 @@ class MidiOutput(context: Context, private val settings: Settings) {
         }
     }
 
-    private fun remove(receiver: MidiReceiver) {
+    /** [onRemoved] には、止める音が鳴るまでの時間を渡す。 */
+    private fun remove(receiver: MidiReceiver, onRemoved: (waitMillis: Long) -> Unit = {}) {
         sender.post {
             receivers -= receiver
             // 残っている相手には、続きを送る。この相手だけ、鳴っている音を止める。
-            for (message in held.releases()) receiver.sendMessage(message, releaseNanos())
+            val nanos = releaseNanos()
+            for (message in held.releases()) receiver.sendMessage(message, nanos)
+            onRemoved((nanos - System.nanoTime()).coerceAtLeast(0) / 1_000_000)
         }
     }
 
