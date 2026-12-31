@@ -25,6 +25,8 @@ android {
     }
     // Play から入れた版と、同じ端末に並べて置けるようにする。
     buildTypes.getByName("debug") { applicationIdSuffix = ".dev" }
+    // 使っていないコードを除き、名前を短くする。Play の基準(2027 年 2 月から)を満たすため。
+    buildTypes.getByName("release") { optimization { enable = true } }
     if (uploadPassword.isPresent) {
         val upload = signingConfigs.create("upload") {
             storeFile = uploadKeys.resolve("upload.p12")
@@ -48,6 +50,9 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.mediarouter)
     implementation(libs.play.services.cast)
+    constraints {
+        implementation(libs.androidx.fragment) { because("Cast のライブラリが、古い 1.1.0 を使おうとするため") }
+    }
     testImplementation(libs.junit)
     // 単体テストでは Android の org.json が空の実装なので、本物を使う。
     testImplementation(libs.json)

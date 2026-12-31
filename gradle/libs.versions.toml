@@ -4,10 +4,11 @@ kotlin = "2.5.0"
 composeBom = "2026.09.00"
 activityCompose = "1.13.1"
 junit = "4.13.2"
-json = "20250517"
+json = "20261213"
 androidxTestRunner = "1.7.0"
 playServicesCast = "23.0.0"
 mediarouter = "1.9.1"
+fragment = "1.9.2"
 ndk = "28.2.13676358"
 
 [libraries]
@@ -17,6 +18,7 @@ androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = 
 androidx-compose-foundation = { module = "androidx.compose.foundation:foundation" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-mediarouter = { module = "androidx.mediarouter:mediarouter", version.ref = "mediarouter" }
+androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
 play-services-cast = { module = "com.google.android.gms:play-services-cast-framework", version.ref = "playServicesCast" }
 json = { module = "org.json:json", version.ref = "json" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
