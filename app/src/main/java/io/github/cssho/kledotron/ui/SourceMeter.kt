@@ -1,9 +1,14 @@
 package io.github.cssho.kledotron.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,27 +64,33 @@ fun SourceMeter(
     modifier: Modifier = Modifier,
 ) {
     val needsPermission = source.availability == Availability.NEEDS_PERMISSION
-    Column(
+    val presses = remember { MutableInteractionSource() }
+    Box(
         modifier
             .anchor(anchors, Part.Cell(source.id))
-            .clip(ItemShape)
-            .clickable(role = Role.Button, onClick = if (needsPermission) onEnable else onSelect)
+            .clickable(presses, indication = null, role = Role.Button, onClick = if (needsPermission) onEnable else onSelect)
             .semantics(mergeDescendants = true) { selected = isSelected },
-        // 円弧の下の開いた所まで、名前を寄せる。
-        verticalArrangement = Arrangement.spacedBy(-diameter * 0.12f, Alignment.Top),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Alignment.TopCenter,
     ) {
-        MeterDial(source, frame, diameter, Modifier.anchor(anchors, Part.Dial(source.id)))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                source.displayName,
-                color = source.textColor,
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            StatusText(source, R.string.source_enable)
+        // 押した時の反応だけを角丸に収める。全体を切り抜くと、円弧の光まで切れる。
+        Spacer(Modifier.matchParentSize().clip(ItemShape).indication(presses, LocalIndication.current))
+        Column(
+            // 円弧の下の開いた所まで、名前を寄せる。
+            verticalArrangement = Arrangement.spacedBy(-diameter * 0.12f, Alignment.Top),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            MeterDial(source, frame, diameter, Modifier.anchor(anchors, Part.Dial(source.id)))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    source.displayName,
+                    color = source.textColor,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                StatusText(source, R.string.source_enable)
+            }
         }
     }
 }

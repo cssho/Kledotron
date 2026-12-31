@@ -141,7 +141,7 @@ fun rememberPlayRoutes(anchors: Anchors, sources: SourceRegistry, holder: PatchH
 /** プレイ画面の、つまみとセンサーから、パートの受け口へのライン。引いている途中の線も描く。 */
 @Composable
 fun PlayLines(
-    routes: List<LineRoute>,
+    routes: State<List<LineRoute>>,
     anchors: Anchors,
     sources: SourceRegistry,
     holder: PatchHolder,
@@ -151,8 +151,7 @@ fun PlayLines(
     animationFrame: LongState,
     modifier: Modifier = Modifier,
 ) {
-    // 経路が変わったら、古い線の動きは捨てる。
-    val motion = remember(routes) { PlayMotion() }
+    val drawn = remember(routes) { DrawnRoutes() }
     val byId = remember(sources) { sources.all.associateBy { it.id } }
     val changes = {
         watch(isPlaying, frame, animationFrame)
@@ -162,10 +161,13 @@ fun PlayLines(
     }
     GlowCanvas(changes = { changes().let {} }, modifier, isLayered = true) {
         changes()
+        // 経路は描く時に読む。組み立ての時に受け取ると、部品が動いた最初の 1 コマだけ、線が前の位置に残る。
+        val current = routes.value
+        val motion = drawn.motionOf(current)
         motion.advance(animationFrame.longValue)
         val focus = wiring.focusId
         val section = wiring.section
-        for (route in routes) {
+        for (route in current) {
             val link = route.link
             val contribution = if (isPlaying) byId.getValue(link.sourceId).contribution else 0f
             val level = holder.patch.linkMovement(link.sourceId, link.section, contribution)
@@ -189,6 +191,18 @@ fun PlayLines(
             val path = listOf(start, Offset(start.x, turn), Offset(pointer.x, turn), pointer)
             for ((a, b) in cutCorners(path, Corner.toPx()).zipWithNext()) line(a, b, byId.getValue(focus).origin.color, 1f, 2.dp)
         }
+    }
+}
+
+/** 経路が変わったら、古い線の動きは捨てる。 */
+private class DrawnRoutes {
+    private var routes = emptyList<LineRoute>()
+    private var motion = PlayMotion()
+
+    fun motionOf(current: List<LineRoute>): PlayMotion {
+        if (current !== routes && current != routes) motion = PlayMotion()
+        routes = current
+        return motion
     }
 }
 

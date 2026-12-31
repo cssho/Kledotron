@@ -303,7 +303,7 @@ fun PlayControls(
     }
     Box(modifier.anchor(anchors, Part.Surface).then(picksLines)) {
         // 文字が読めるように、ラインは一番下に敷く。
-        PlayLines(routes.value, anchors, sources, holder, wiring, isPlaying, frame, animationFrame, Modifier.matchParentSize())
+        PlayLines(routes, anchors, sources, holder, wiring, isPlaying, frame, animationFrame, Modifier.matchParentSize())
         Column {
             // 引いている間は、狙っているパートを動かさないように、面を出さない。
             val chosen = sources.all.firstOrNull { it.id == wiring.sourceId && wiring.pointer == null }
