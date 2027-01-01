@@ -6,7 +6,7 @@ A semi-modular synthesizer for Android that turns the changes around you into mu
 
 ![KLEDOTRON](docs/feature.png)
 
-- 14 built-in songs, with parts for pad, arpeggio, drums, bass and samples
+- Built-in songs, with parts for pad, arpeggio, drums, bass and samples
 - Notes stay in key, so you can play without knowing music theory
 - Scales, chord progressions and rhythms you can edit
 - Audio and video recording, BGM mode, Google Cast and MIDI output

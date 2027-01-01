@@ -92,7 +92,7 @@ fn every_song_keeps_sounding_while_it_changes() {
     std::thread::scope(|scope| {
         for name in [
             "neon", "dawn", "circuit", "drift", "crown", "outage", "street", "window", "march",
-            "roar", "garden", "shore", "sunny", "alley",
+            "roar", "garden", "shore", "sunny", "alley", "ballroom",
         ] {
             scope.spawn(move || {
                 let take = play(&preset(name, "wide"), 128 * 13, None);
