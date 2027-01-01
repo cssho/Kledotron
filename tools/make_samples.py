@@ -73,6 +73,22 @@ def shore(rate=24_000, seconds=8.0):
     return rate, out
 
 
+def tom(rate=32_000, seconds=0.75, hertz=118.0):
+    """胴の鳴る太鼓。叩いた瞬間だけ高く、皮の響きが重なる。"""
+    rand = random.Random(11)
+    # 皮の響きの高さの比、強さ、消えるまでの速さ。
+    modes = ((1.0, 1.0, 6.5), (1.59, 0.5, 11.0), (2.14, 0.28, 16.0), (2.65, 0.16, 22.0), (3.5, 0.08, 34.0))
+    out, turns, low = [], 0.0, 0.0
+    for i in range(int(rate * seconds)):
+        t = i / rate
+        turns += hertz * (1 + 0.45 * math.exp(-t * 38)) / rate
+        skin = sum(a * math.exp(-t * d) * math.sin(TAU * turns * r) for r, a, d in modes)
+        low += 0.35 * (rand.uniform(-1, 1) - low)
+        stick = low * 1.1 * math.exp(-t * 130)
+        out.append(math.tanh(1.5 * (skin * min(1, t * 1500) + stick)) * min(1, (seconds - t) * 20))
+    return rate, out
+
+
 if __name__ == "__main__":
-    for name, (rate, samples) in {"choir": choir(), "shore": shore()}.items():
+    for name, (rate, samples) in {"choir": choir(), "shore": shore(), "tom": tom()}.items():
         write(name, rate, samples)

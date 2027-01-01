@@ -19,6 +19,7 @@ enum class BuiltInSample(
     CLAP("clap", "手拍子", SampleMode.HIT, 0.5f),
     SNAP("snap", "指パッチン", SampleMode.HIT, 0.5f),
     WOOD("wood", "木", SampleMode.HIT, 0.5f),
+    TOM("tom", "タム", SampleMode.HIT, 0.6f),
     GLASS("glass", "ガラス", SampleMode.HIT, 0.4f),
     SCRATCH("scratch", "スクラッチ", SampleMode.HIT, 0.5f),
     HORN("horn", "ホーン", SampleMode.HIT, 0.55f),
