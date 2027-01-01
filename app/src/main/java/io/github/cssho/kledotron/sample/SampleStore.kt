@@ -8,8 +8,17 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 
-/** 録った音とファイルの音の置き場所。アプリの中だけに置く。 */
-class SampleStore(private val assets: AssetManager, private val folder: File, private val worker: ExecutorService) {
+/**
+ * 録った音とファイルの音の置き場所。アプリの中だけに置く。
+ *
+ * @param received 配信で受け取った曲の音。なければ null。
+ */
+class SampleStore(
+    private val assets: AssetManager,
+    private val folder: File,
+    private val worker: ExecutorService,
+    private val received: (String) -> ByteArray?,
+) {
     private var prepared = emptyList<String>()
 
     /** 書いて、その名前を返す。書けなければ null。 */
@@ -31,7 +40,7 @@ class SampleStore(private val assets: AssetManager, private val folder: File, pr
     /** 見つからないか、壊れていれば null。画面のスレッドでは呼ばない。 */
     fun read(name: String): Pcm? = try {
         val file = file(name)
-        Pcm.fromWav(if (file.exists()) file.readBytes() else assets.open("samples/$name$SUFFIX").use { it.readBytes() })
+        Pcm.fromWav(if (file.exists()) file.readBytes() else received(name) ?: assets.open("samples/$name$SUFFIX").use { it.readBytes() })
     } catch (_: IOException) {
         null
     }

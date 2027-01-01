@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"漂流": "Drift", "潮位": "Tide", "ざわめき": "Murmur", "深さ": "Depths"},
   "name": "漂流",
   "color": "#A555FF",
   "sound": {

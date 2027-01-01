@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"行進": "Procession", "歩み": "Steps", "光": "Light", "広間": "Hall"},
   "name": "行進",
   "color": "#8CFFC8",
   "sound": {

@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"停電": "Blackout", "電流": "Current", "破片": "Shards", "暗闇": "Darkness"},
   "name": "停電",
   "color": "#C9D2E8",
   "sound": {

@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"咆哮": "Roar", "牙": "Fangs", "群れ": "Pack", "洞窟": "Cavern"},
   "name": "咆哮",
   "color": "#6B4DFF",
   "sound": {

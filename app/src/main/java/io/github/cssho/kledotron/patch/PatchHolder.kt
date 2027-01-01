@@ -223,6 +223,13 @@ class PatchHolder(
         return true
     }
 
+    /** 曲が届いた後に、一覧を読み直す。鳴っている曲は変えない。 */
+    fun refreshEntries() {
+        entries = library.entries()
+    }
+
+    fun infoOf(song: String) = library.infoOf(song)
+
     fun saveAs(name: String): Boolean {
         val named = patch.copy(name = name)
         val id = library.add(named) ?: return false

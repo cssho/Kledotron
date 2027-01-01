@@ -1,5 +1,9 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"路地裏": "Back Alley", "煙": "Haze", "怒り": "Fury", "余韻": "Afterglow"},
+  "note": {"ja": "タムとスネアが打ち合う、激しいジャズ", "en": "Fiery jazz with toms and snare trading blows"},
   "name": "路地裏",
   "color": "#C68B59",
   "sound": {

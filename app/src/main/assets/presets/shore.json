@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"潮騒": "Sea Murmur", "波": "Waves", "歌声": "Voices", "沖": "Offshore"},
   "name": "潮騒",
   "color": "#38D6FF",
   "sound": {

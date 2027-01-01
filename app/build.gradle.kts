@@ -18,13 +18,18 @@ android {
         applicationId = "io.github.cssho.kledotron"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
+        buildConfigField("String", "SONGS_URL", "\"https://kledotron.cssho.dev/songs/\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
     }
     // Play から入れた版と、同じ端末に並べて置けるようにする。
-    buildTypes.getByName("debug") { applicationIdSuffix = ".dev" }
+    buildTypes.getByName("debug") {
+        applicationIdSuffix = ".dev"
+        // 曲の配信を、PC のサーバーで試す時に使う(-PsongsUrl=http://127.0.0.1:8978/)。
+        providers.gradleProperty("songsUrl").orNull?.let { buildConfigField("String", "SONGS_URL", "\"$it\"") }
+    }
     // 使っていないコードを除き、名前を短くする。Play の基準(2027 年 2 月から)を満たすため。
     buildTypes.getByName("release") { optimization { enable = true } }
     if (uploadPassword.isPresent) {
@@ -36,7 +41,10 @@ android {
         }
         buildTypes.getByName("release") { signingConfig = upload }
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     // 端末の設定で、このアプリだけ言語を変えられるようにする(Android 13 以降)。
     androidResources { generateLocaleConfig = true }
     // アプリの中で言語を替えられるように、端末の言語以外の文言も配る。

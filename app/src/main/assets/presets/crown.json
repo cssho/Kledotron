@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"王冠": "Crown", "玉座": "Throne", "重さ": "Weight", "残響": "Reverb"},
   "name": "王冠",
   "color": "#FF2E4D",
   "sound": {

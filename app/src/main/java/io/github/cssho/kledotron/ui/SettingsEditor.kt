@@ -34,6 +34,7 @@ fun SettingsEditor(
     frame: LongState,
     onLanguage: (Language) -> Unit,
     onEnable: (Source) -> Unit,
+    onNews: () -> Unit,
     onGuide: () -> Unit,
 ) {
     val links = LocalUriHandler.current
@@ -76,6 +77,7 @@ fun SettingsEditor(
         onLanguage,
         Modifier.fillMaxWidth(),
     )
+    FrameButton(onNews, Modifier.fillMaxWidth()) { Text(stringResource(R.string.news_title)) }
     FrameButton(onGuide, Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_again)) }
     FrameButton({ links.openOrIgnore(policyUrl) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.privacy_policy)) }
     FrameButton({ showsLicenses = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.licenses)) }
@@ -83,7 +85,7 @@ fun SettingsEditor(
 }
 
 /** ブラウザのない端末では、何もしない。 */
-private fun UriHandler.openOrIgnore(url: String) {
+internal fun UriHandler.openOrIgnore(url: String) {
     try {
         openUri(url)
     } catch (error: IllegalArgumentException) {

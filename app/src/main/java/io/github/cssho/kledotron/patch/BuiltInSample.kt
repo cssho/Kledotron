@@ -5,7 +5,7 @@ import org.json.JSONObject
 /**
  * アプリに入っている音。`assets/samples` の WAV と同じ名前にする。
  *
- * @param label 日本語の名前。英語は [ENGLISH_NAMES] で置き換える。
+ * @param label 日本語の名前。英語は [SAMPLE_NAMES] で置き換える。
  * @param root 音の高さ(MIDI ノート番号)。「歌う」で使う。
  * @param level 初めて入れる時の音量。
  */

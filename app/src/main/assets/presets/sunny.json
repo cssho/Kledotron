@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"日だまり": "Sunny Spot", "日ざし": "Sunlight", "ゆらぎ": "Sway", "こだま": "Dub Echo"},
   "name": "日だまり",
   "color": "#FFD000",
   "sound": {

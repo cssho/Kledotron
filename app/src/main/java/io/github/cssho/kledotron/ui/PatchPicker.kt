@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,9 +80,13 @@ private sealed interface PickerDialog {
 /** 横に払ったとみなす幅。 */
 private val SwipeLength = 48.dp
 
-/** 今のパッチの名前。押すと、選ぶ、保存する、名前を変える、削除するを行える。横に払うと、前後の曲へ替える。 */
+/**
+ * 今のパッチの名前。押すと、選ぶ、保存する、名前を変える、削除するを行える。横に払うと、前後の曲へ替える。
+ *
+ * @param wanted ほかの場所で選んだ曲の ID。保存していない変更があれば、ここで確かめてから替える。
+ */
 @Composable
-fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
+fun PatchPicker(holder: PatchHolder, wanted: String?, onTaken: () -> Unit, modifier: Modifier = Modifier) {
     var dialog by remember { mutableStateOf<PickerDialog?>(null) }
     val close = { dialog = null }
     fun finish(succeeded: Boolean, next: PickerDialog? = null) {
@@ -95,6 +100,11 @@ fun PatchPicker(holder: PatchHolder, modifier: Modifier = Modifier) {
         holder.isModified -> dialog = PickerDialog.Unsaved(entry)
         entry.id == holder.currentId -> close()
         else -> finish(holder.select(entry.id))
+    }
+    LaunchedEffect(wanted) {
+        if (wanted == null) return@LaunchedEffect
+        holder.entries.find { it.id == wanted }?.let(::choose)
+        onTaken()
     }
     /** 一覧の順に進む。端まで行ったら、反対の端へ回る。 */
     fun move(by: Int) {
@@ -321,7 +331,7 @@ private fun PatchName(entry: PatchEntry, currentId: String?, modifier: Modifier,
 
 /** ショー画面での、そのパッチの色。 */
 @Composable
-private fun PatchDot(color: Int?, root: Int, modifier: Modifier = Modifier) {
+internal fun PatchDot(color: Int?, root: Int, modifier: Modifier = Modifier) {
     val tint = remember(color, root) { showColors(color, root).main }
     Box(modifier.size(8.dp).background(Color(tint.red, tint.green, tint.blue), CircleShape))
 }

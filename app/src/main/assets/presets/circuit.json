@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"回路": "Circuit", "電圧": "Voltage", "負荷": "Load", "反響": "Echoes"},
   "name": "回路",
   "color": "#4DFF88",
   "sound": {

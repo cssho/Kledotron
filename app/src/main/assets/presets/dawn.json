@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"夜明け": "Dawn", "光": "Light", "ささやき": "Whisper", "奥行き": "Depth"},
   "name": "夜明け",
   "color": "#FF8FB0",
   "sound": {

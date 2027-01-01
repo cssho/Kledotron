@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"ネオン": "Neon", "きらめき": "Sparkle", "にぎやかさ": "Bustle", "奥行き": "Depth"},
   "name": "ネオン",
   "color": "#FF35B8",
   "sound": {

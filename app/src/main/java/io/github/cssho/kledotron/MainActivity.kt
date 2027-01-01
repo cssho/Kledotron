@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 MainScreen(
                     playback = playback,
                     bgm = (application as KledotronApp).bgm,
+                    news = (application as KledotronApp).news,
                     sources = sources,
                     patchHolder = patchHolder,
                     settings = settings,
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         syncLanguage(settings)
         playback.show()
+        (application as KledotronApp).refreshSongs()
     }
 
     override fun onStop() {

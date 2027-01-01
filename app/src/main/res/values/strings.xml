@@ -417,4 +417,16 @@
     <string name="bgm_join_echo">Echo</string>
     <string name="settings_return_touch">Return touch to center on release</string>
     <string name="bgm_picture_with_song">Change with song</string>
+    <string name="news_title">What\'s new</string>
+    <string name="news_songs">Songs</string>
+    <string name="news_new">New</string>
+    <string name="news_revised">Revised</string>
+    <string name="news_version">Version %1$s</string>
+    <string name="news_update_title">App update</string>
+    <string name="news_update">Update the app to play %1$s.</string>
+    <string name="news_update_action">Update the app</string>
+    <string-array name="release_3">
+        <item>New songs now arrive without an app update.</item>
+        <item>Added a tom to the built-in sounds.</item>
+    </string-array>
 </resources>

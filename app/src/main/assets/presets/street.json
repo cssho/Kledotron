@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"街角": "Street Corner", "人だかり": "Crowd", "夜更け": "Late Night", "反射": "Reflections"},
   "name": "街角",
   "color": "#D6FF3D",
   "sound": {

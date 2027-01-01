@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"窓辺": "Window Seat", "夕暮れ": "Dusk", "足どり": "Footsteps", "余韻": "Afterglow"},
   "name": "窓辺",
   "color": "#FFE9A8",
   "sound": {

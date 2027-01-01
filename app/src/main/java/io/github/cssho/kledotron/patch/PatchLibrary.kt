@@ -2,6 +2,7 @@ package io.github.cssho.kledotron.patch
 
 import android.content.res.AssetManager
 import android.util.AtomicFile
+import io.github.cssho.kledotron.songs.SongStore
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -24,6 +25,11 @@ data class PatchEntry(
 interface PatchFiles {
     fun readPreset(name: String): String
 
+    /** 配信で受け取った曲。 */
+    fun receivedSongs(): List<String> = emptyList()
+
+    fun readReceived(name: String): String? = null
+
     fun userFiles(): List<String>
 
     fun readUser(name: String): String?
@@ -37,19 +43,30 @@ interface PatchFiles {
 /** 内蔵プリセットと、ユーザーが保存したパッチ。 */
 class PatchLibrary(private val files: PatchFiles, private val knownSources: Set<String>) {
     fun entries(): List<PatchEntry> {
-        val presets = PRESETS.mapNotNull { file -> entry(PRESET_PREFIX + file) }
+        val presets = (PRESETS + files.receivedSongs()).distinct().mapNotNull { song -> entry(presetId(song)) }
         val own = files.userFiles().mapNotNull { file -> entry(USER_PREFIX + file) }
         return presets + own.sortedBy { it.name }
     }
 
     fun load(id: String): Patch? {
         val text = when {
-            id.startsWith(PRESET_PREFIX) -> id.removePrefix(PRESET_PREFIX).takeIf { it in PRESETS }?.let(files::readPreset)
+            id.startsWith(PRESET_PREFIX) -> newestSong(id.removePrefix(PRESET_PREFIX))
             id.startsWith(USER_PREFIX) -> files.readUser(id.removePrefix(USER_PREFIX))
             else -> null
         }
         return text?.let { patchFromJson(it, knownSources) }
     }
+
+    /** その曲の、今持っている版。持っていなければ 0。 */
+    fun revisionOf(song: String): Int = infoOf(song)?.revision ?: 0
+
+    fun infoOf(song: String): SongInfo? = newestSong(song)?.let(::songInfo)
+
+    /** 内蔵と配信の両方にあれば、新しい方。同じなら内蔵。 */
+    private fun newestSong(song: String): String? =
+        listOfNotNull(if (song in PRESETS) files.readPreset(song) else null, files.readReceived(song))
+            .maxByOrNull { songInfo(it)?.revision ?: 0 }
+            ?.also { text -> songInfo(text)?.let { learnNames(it.english) } }
 
     /** 新しいパッチとして保存し、その ID を返す。書けなければ null。 */
     fun add(patch: Patch): String? {
@@ -81,13 +98,19 @@ class PatchLibrary(private val files: PatchFiles, private val knownSources: Set<
 
         /** 一覧に出す順。先頭が、初めて起動した時に鳴る曲。 */
         val PRESETS = listOf("neon", "dawn", "circuit", "drift", "crown", "outage", "street", "window", "march", "roar", "garden", "shore", "sunny", "alley")
-        val FIRST = PRESET_PREFIX + PRESETS.first()
+        val FIRST = presetId(PRESETS.first())
+
+        fun presetId(song: String) = PRESET_PREFIX + song
     }
 }
 
-class AndroidPatchFiles(private val assets: AssetManager, private val folder: File) : PatchFiles {
+class AndroidPatchFiles(private val assets: AssetManager, private val folder: File, private val songs: SongStore) : PatchFiles {
     override fun readPreset(name: String): String =
         assets.open("presets/$name.json").bufferedReader().use { it.readText() }
+
+    override fun receivedSongs() = songs.names()
+
+    override fun readReceived(name: String) = songs.read(name)
 
     override fun userFiles(): List<String> =
         folder.list().orEmpty().filter { it.endsWith(SUFFIX) }.map { it.removeSuffix(SUFFIX) }

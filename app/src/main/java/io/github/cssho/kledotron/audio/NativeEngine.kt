@@ -127,6 +127,9 @@ object NativeEngine {
      */
     external fun setSound(json: String, restarts: Boolean): Boolean
 
+    /** 鳴らさずに、[setSound] が受け取れる中身かだけを調べる。 */
+    external fun canPlay(json: String): Boolean
+
     /** エンジンに [name] の音があるか。あれば、使ったことにして残りやすくする。 */
     external fun keepSample(name: String): Boolean
 

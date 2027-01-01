@@ -22,6 +22,7 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 - ビルドと、接続中の全実機へのインストール: `.\gradlew installDebug`(Rust も cargo-ndk で一緒にビルドされる)
 - 開発用の版は、名前が「KLEDOTRON dev」、パッケージ名が `io.github.cssho.kledotron.dev`。Play から入れた版と並べて置ける
 - ストアに送る形のアプリ: `.\gradlew bundleRelease`(`app/build/outputs/bundle/release/app-release.aab`)。署名の鍵は `~/keys/kledotron` にあり、リポジトリには入れない
+- 曲の配信を手元で試す: `.\gradlew installDebug -PsongsUrl=http://127.0.0.1:8978/` で入れ、曲を置いたフォルダで `python -m http.server 8978 --bind 127.0.0.1` を動かし、`adb reverse tcp:8978 tcp:8978` でつなぐ
 - ソース層のテスト(PC 上): `.\gradlew testDebugUnitTest`
 - 音楽ロジックのテスト(PC 上): `cargo test --manifest-path rust/Cargo.toml -p engine-core`
 - Rust の静的チェック: `rust` フォルダで `cargo clippy -p engine-core --all-targets -- -D warnings` と `cargo clippy -p engine-android --target aarch64-linux-android -- -D warnings`
@@ -39,6 +40,8 @@ $env:PATH += ";$env:ANDROID_HOME\platform-tools;$env:USERPROFILE\.cargo\bin"
 - 各フェーズの完了条件は実機で確認する。音が正しく鳴っているかは人が耳で確かめるので、確認を依頼して待つ。
 - 仕様にない判断が必要になったら、実装の前に質問する。決まったら SPEC.md を直す。
 - 動く状態になるたびにコミットする。
+- 曲を直したら、曲のファイルの `revision` を 1 つ増やす(SPEC.md の「曲の配信」)。
+- アプリの版を上げる時は、`songs/News.kt` の `RELEASES` に更新内容を足し、ストアに出したコミットに `app-<versionCode>` のタグを付ける。
 
 ## 守ること
 

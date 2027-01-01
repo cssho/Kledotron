@@ -412,4 +412,16 @@
     <string name="bgm_join_echo">エコー</string>
     <string name="settings_return_touch">指を離すと中央に戻る</string>
     <string name="bgm_picture_with_song">曲ごとに切り替え</string>
+    <string name="news_title">更新内容</string>
+    <string name="news_songs">曲</string>
+    <string name="news_new">新曲</string>
+    <string name="news_revised">手直し</string>
+    <string name="news_version">バージョン %1$s</string>
+    <string name="news_update_title">アプリの更新</string>
+    <string name="news_update">%1$s は、アプリを更新すると遊べます。</string>
+    <string name="news_update_action">アプリを更新</string>
+    <string-array name="release_3">
+        <item>新しい曲が、アプリを更新しなくても届きます。</item>
+        <item>内蔵の音に「タム」を足しました。</item>
+    </string-array>
 </resources>

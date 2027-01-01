@@ -362,6 +362,19 @@ pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_setSoun
     .resolve::<LogErrorAndDefault>()
 }
 
+/// 鳴らさずに、読めるパッチかだけを調べる。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_canPlay<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    json: JString<'local>,
+) -> jboolean {
+    env.with_env(|env| -> jni::errors::Result<jboolean> {
+        Ok(Patch::from_json(&json.try_to_string(env)?).is_ok())
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
 /// 置き場に音があるか。あれば、残りやすくする。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_cssho_kledotron_audio_NativeEngine_keepSample<'local>(

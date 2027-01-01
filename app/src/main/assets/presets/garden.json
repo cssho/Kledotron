@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "revision": 1,
+  "min_app": 3,
+  "english": {"石庭": "Stone Garden", "風": "Wind", "波紋": "Ripples", "静けさ": "Stillness"},
   "name": "石庭",
   "color": "#B9C9A4",
   "sound": {

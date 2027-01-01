@@ -93,6 +93,9 @@ sealed interface Sheet {
     data object Bgm : Sheet
 
     data object Settings : Sheet
+
+    /** 新しい曲と、アプリの変更。 */
+    data object News : Sheet
 }
 
 /** 受け口より下に重ねて開く面。絵と音は、上で動き続ける。 */

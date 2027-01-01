@@ -73,6 +73,7 @@ import io.github.cssho.kledotron.show.ShowScreen
 import io.github.cssho.kledotron.show.SoundButton
 import io.github.cssho.kledotron.show.captionImage
 import io.github.cssho.kledotron.show.rememberShowRenderer
+import io.github.cssho.kledotron.songs.News
 import io.github.cssho.kledotron.source.Source
 import io.github.cssho.kledotron.source.SourceRegistry
 import io.github.cssho.kledotron.ui.MainButton
@@ -93,6 +94,7 @@ private val NarrowestMeter = 60.dp
 fun MainScreen(
     playback: Playback,
     bgm: Bgm,
+    news: News,
     sources: SourceRegistry,
     patchHolder: PatchHolder,
     settings: Settings,
@@ -158,6 +160,15 @@ fun MainScreen(
     BackHandler(enabled = drawer.isOpen, onBack = drawer::close)
 
     val isResting = rest.isResting
+    /** 更新内容で選んだ曲の ID。 */
+    var wanted by remember { mutableStateOf<String?>(null) }
+    val canShowNews = isIdle && !isResting && settings.hasSeenGuide && recorded != Recording.Running
+    LaunchedEffect(news.isUnseen, canShowNews) {
+        if (news.isUnseen && canShowNews) {
+            drawer.open(Sheet.News)
+            news.see()
+        }
+    }
     if (isResting) HideSystemBars()
     val appName = stringResource(R.string.app_name)
     val patchName = patchHolder.shownName
@@ -178,7 +189,7 @@ fun MainScreen(
         val status = @Composable {
             Resting(!isResting) {
                 Box(Modifier.onGloballyPositioned { headerBottom = with(density) { (it.positionInRoot().y + it.size.height).toDp() } }) {
-                    PatchPicker(patchHolder)
+                    PatchPicker(patchHolder, wanted, { wanted = null })
                 }
             }
             RecordingMessage(recorded, sound::dismiss)
@@ -245,8 +256,11 @@ fun MainScreen(
                                                 playback.startBgm(it)
                                             }
                                         }
+                                        Sheet.News -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.news_title) }) {
+                                            NewsEditor(news, patchHolder) { wanted = it }
+                                        }
                                         Sheet.Settings -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.tab_settings) }) {
-                                            SettingsEditor(options, sources, settings, midi, playback, frame, onLanguage, onEnable) {
+                                            SettingsEditor(options, sources, settings, midi, playback, frame, onLanguage, onEnable, { drawer.open(Sheet.News) }) {
                                                 drawer.close()
                                                 settings.seeGuide(false)
                                             }
