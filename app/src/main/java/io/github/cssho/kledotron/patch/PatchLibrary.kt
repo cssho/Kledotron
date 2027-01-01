@@ -80,7 +80,7 @@ class PatchLibrary(private val files: PatchFiles, private val knownSources: Set<
         private const val USER_PREFIX = "user:"
 
         /** 一覧に出す順。先頭が、初めて起動した時に鳴る曲。 */
-        val PRESETS = listOf("neon", "dawn", "circuit", "drift", "crown", "outage", "street", "window", "march", "roar", "garden", "shore", "sunny")
+        val PRESETS = listOf("neon", "dawn", "circuit", "drift", "crown", "outage", "street", "window", "march", "roar", "garden", "shore", "sunny", "amber")
         val FIRST = PRESET_PREFIX + PRESETS.first()
     }
 }
