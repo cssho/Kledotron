@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "revision": 1,
+  "revision": 2,
   "min_app": 3,
   "english": {"路地裏": "Back Alley", "煙": "Haze", "怒り": "Fury", "余韻": "Afterglow"},
   "note": {"ja": "タムとスネアが打ち合う、激しいジャズ", "en": "Fiery jazz with toms and snare trading blows"},
@@ -29,7 +29,7 @@
       "sample_2": "..X....X..x..X.Xx..X..X...X.xX.X"
     },
     "pad": {
-      "level": 0.33,
+      "level": 0.281,
       "attack": 0.03,
       "release": 0.6,
       "cutoff": 520,
@@ -40,7 +40,7 @@
       "reverb": 0.45
     },
     "arp": {
-      "level": 0.62,
+      "level": 0.527,
       "attack": 0.02,
       "decay": 0.6,
       "cutoff": 600,
@@ -54,7 +54,7 @@
       "reverb": 0.45
     },
     "drums": {
-      "level": 0.65,
+      "level": 0.552,
       "cutoff": 13000,
       "kick": 0.82,
       "snare": 0.9,
@@ -71,17 +71,17 @@
       "reverb": 0.3
     },
     "bass": {
-      "level": 0.39,
+      "level": 0.9,
       "attack": 0.006,
-      "decay": 0.5,
-      "sustain": 0.3,
+      "decay": 0.6,
+      "sustain": 0.45,
       "release": 0.07,
-      "cutoff": 420,
-      "sweep": 900,
+      "cutoff": 600,
+      "sweep": 1000,
       "damping": 1.1,
       "register": 28,
       "detune": 0,
-      "soft": 0.7,
+      "soft": 0.5,
       "sub": 0.45,
       "glide": 0.04,
       "reverb": 0.06
@@ -92,7 +92,7 @@
         "label": "タム",
         "mode": "hit",
         "sound": {
-          "level": 0.34,
+          "level": 0.289,
           "pitch": 6,
           "reverb": 0.35
         }
@@ -102,7 +102,7 @@
         "label": "タム",
         "mode": "hit",
         "sound": {
-          "level": 0.43,
+          "level": 0.365,
           "pitch": -5,
           "reverb": 0.35
         }
