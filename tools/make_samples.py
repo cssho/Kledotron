@@ -85,7 +85,7 @@ def tom(rate=32_000, seconds=0.75, hertz=118.0):
         skin = sum(a * math.exp(-t * d) * math.sin(TAU * turns * r) for r, a, d in modes)
         low += 0.35 * (rand.uniform(-1, 1) - low)
         stick = low * 1.1 * math.exp(-t * 130)
-        out.append(math.tanh(1.5 * (skin * min(1, t * 1500) + stick)) * min(1, (seconds - t) * 20))
+        out.append(math.tanh(0.5 * (skin * min(1, t * 1500) + stick)) * min(1, (seconds - t) * 20))
     return rate, out
 
 

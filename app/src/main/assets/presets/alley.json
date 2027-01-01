@@ -29,7 +29,7 @@
       "sample_2": "..X....X..x..X.Xx..X..X...X.xX.X"
     },
     "pad": {
-      "level": 0.5,
+      "level": 0.33,
       "attack": 0.03,
       "release": 0.6,
       "cutoff": 520,
@@ -40,7 +40,7 @@
       "reverb": 0.45
     },
     "arp": {
-      "level": 0.95,
+      "level": 0.62,
       "attack": 0.02,
       "decay": 0.6,
       "cutoff": 600,
@@ -54,7 +54,7 @@
       "reverb": 0.45
     },
     "drums": {
-      "level": 1.0,
+      "level": 0.65,
       "cutoff": 13000,
       "kick": 0.82,
       "snare": 0.9,
@@ -71,7 +71,7 @@
       "reverb": 0.3
     },
     "bass": {
-      "level": 0.6,
+      "level": 0.39,
       "attack": 0.006,
       "decay": 0.5,
       "sustain": 0.3,
@@ -83,7 +83,6 @@
       "detune": 0,
       "soft": 0.7,
       "sub": 0.45,
-      "drive": 0.5,
       "glide": 0.04,
       "reverb": 0.06
     },
@@ -93,7 +92,7 @@
         "label": "タム",
         "mode": "hit",
         "sound": {
-          "level": 0.52,
+          "level": 0.34,
           "pitch": 6,
           "reverb": 0.35
         }
@@ -103,7 +102,7 @@
         "label": "タム",
         "mode": "hit",
         "sound": {
-          "level": 0.66,
+          "level": 0.43,
           "pitch": -5,
           "reverb": 0.35
         }
@@ -115,8 +114,7 @@
       "delay_cutoff": 1800,
       "reverb_level": 0.6,
       "reverb_seconds": 1.5,
-      "reverb_cutoff": 3400,
-      "drive": 0.22
+      "reverb_cutoff": 3400
     }
   },
   "macros": [
