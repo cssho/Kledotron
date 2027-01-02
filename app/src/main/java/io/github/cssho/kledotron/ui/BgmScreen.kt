@@ -100,7 +100,7 @@ fun BgmScreen(bgm: Bgm, playback: Playback, renderer: ShowRenderer, sources: Sou
             }
         },
     ) {
-        Backdrop(renderer, sources, maxWidth > maxHeight, isResting = true, headerBottom = 0.dp, controlsTop = maxHeight, showsPosition = false)
+        Backdrop(renderer, sources, maxWidth > maxHeight, isResting = true, headerBottom = 0.dp, controlsTop = maxHeight, footerTop = 0.dp, showsPosition = false)
         Box(Modifier.matchParentSize().drawBehind { if (veil.value > 0f) drawRect(Color.Black, alpha = veil.value) })
         val margins = Modifier
             .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout))

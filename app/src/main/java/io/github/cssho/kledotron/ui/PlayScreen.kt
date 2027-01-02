@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -31,7 +32,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +61,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
@@ -101,7 +104,12 @@ private const val PORT_STEPS = 50
 private const val QUIET_PORT = 0.22f
 
 /** 横長の画面で、右側の操作に使う幅の割合。 */
-const val WIDE_CONTROLS = 0.36f
+private const val WIDE_CONTROLS = 0.36f
+/** 横向きのスマホでも、パートの名前が読める幅。 */
+private val LeastControls = 328.dp
+
+/** 横長の画面で、右側の操作に使う幅。 */
+fun wideControls(total: Dp) = maxOf(total * WIDE_CONTROLS, minOf(LeastControls, total / 2))
 /** 横長の画面での、画面の高さに対する絵の幅の割合。 */
 private const val WIDE_PICTURE = 0.875f
 /** なぞれる範囲と、周りの操作の間。 */
@@ -167,6 +175,7 @@ fun rememberRest(isReady: Boolean, seconds: Int): Rest {
  *
  * @param headerBottom 曲名などの下端。なぞれる範囲は、ここから始まる。
  * @param controlsTop 縦画面で、操作が始まる高さ。まだ分からない時は 0。
+ * @param footerTop 横向きのスマホで、絵の下に置く並びの上端。なければ 0。
  * @param showsPosition なぞって決めた今の位置を、絵の上に示すか。
  */
 @Composable
@@ -177,12 +186,13 @@ fun BoxWithConstraintsScope.Backdrop(
     isResting: Boolean,
     headerBottom: Dp,
     controlsTop: Dp,
+    footerTop: Dp,
     showsPosition: Boolean,
 ) {
     val motion = tween<Float>(SLOW_MILLIS)
     val rested by animateFloatAsState(if (isResting) 1f else 0f, motion, label = "rest")
     val top by animateDpAsState(if (controlsTop > 0.dp) controlsTop else maxHeight * 0.6f, tween(MOVE_MILLIS), label = "top")
-    val area = maxWidth * (1f - WIDE_CONTROLS)
+    val area = maxWidth - wideControls(maxWidth)
     val width = if (isWide) minOf(area, maxHeight * WIDE_PICTURE) else maxWidth
     val height = width * ShowSize.height / ShowSize.width
     val left = if (isWide) lerp((area - width) / 2, (maxWidth - width) / 2, rested) else 0.dp
@@ -190,7 +200,12 @@ fun BoxWithConstraintsScope.Backdrop(
     val pictureTop = center - height / 2
     // なぞれる範囲。端まで動かしても、今の位置の点が操作や曲名に隠れないようにする。
     val padTop = headerBottom + PadMargin
-    val padBottom = maxOf(padTop + PadMargin, if (isWide) maxHeight - PadMargin * 2 else top - PadMargin)
+    val lowest = when {
+        !isWide -> top - PadMargin
+        footerTop > 0.dp -> footerTop - PadMargin
+        else -> maxHeight - PadMargin * 2
+    }
+    val padBottom = maxOf(padTop + PadMargin, lowest)
     SideEffect { renderer.reach = (padTop - pictureTop) / height..(padBottom - pictureTop) / height }
     // 絵は画面より縦に長いので、はみ出す大きさのまま置く。
     Box(Modifier.matchParentSize().clipToBounds()) {
@@ -212,6 +227,12 @@ fun BoxWithConstraintsScope.Backdrop(
             to to Color.Black,
         )
         Box(Modifier.matchParentSize().background(sides))
+        if (footerTop > 0.dp) {
+            // 絵に重なるボタンが読めるようにする。
+            val from = (footerTop - PadMargin * 2) / maxHeight
+            val shade = Brush.verticalGradient(from to Color.Transparent, footerTop / maxHeight to Color.Black.copy(alpha = 0.7f), 1f to Color.Black)
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - rested }.background(shade))
+        }
     } else {
         val at = top / maxHeight
         val shade = Brush.verticalGradient(
@@ -261,6 +282,8 @@ fun Resting(isShown: Boolean, content: @Composable () -> Unit) = AnimatedVisibil
  * つなぐ操作の面は、線をふさがないように、センサーをつなぐ時はつまみに、つまみをつなぐ時はセンサーに重ねる。
  *
  * 引き出しを開いている間は、受け口より下を [sheet] に替える。[footer] は、その中の一番下にも置く。
+ *
+ * 画面に収まらない時は [scroll] で送る。停止などの [footer] は送らず、いつも見えるようにする。
  */
 @Composable
 fun PlayControls(
@@ -274,9 +297,11 @@ fun PlayControls(
     frame: LongState,
     animationFrame: LongState,
     onEnable: (Source) -> Unit,
+    scroll: ScrollState,
+    places: GuidePlaces,
     modifier: Modifier = Modifier,
     sheet: @Composable (Sheet) -> Unit,
-    footer: @Composable () -> Unit,
+    footer: (@Composable () -> Unit)?,
 ) {
     val anchors = remember { Anchors() }
     val shelf = rememberShelf(sources, holder, settings)
@@ -301,31 +326,56 @@ fun PlayControls(
             if (link != null) wiring.open(link) else wiring.close()
         }
     }
-    Box(modifier.anchor(anchors, Part.Surface).then(picksLines)) {
-        // 文字が読めるように、ラインは一番下に敷く。
-        PlayLines(routes, anchors, sources, holder, wiring, isPlaying, frame, animationFrame, Modifier.matchParentSize())
-        Column {
-            // 引いている間は、狙っているパートを動かさないように、面を出さない。
-            val chosen = sources.all.firstOrNull { it.id == wiring.sourceId && wiring.pointer == null }
-            val isKnob = chosen in sources.macros
-            Box(Modifier.fillMaxWidth(), Alignment.BottomCenter) {
-                MacroKnobs(sources.macros, holder, anchors, wiring, Modifier.onSizeChanged { knobsHeight = with(density) { it.height.toDp() } })
-                if (chosen != null && !isKnob) WiringPanel(wiring, holder, chosen, Modifier.fillMaxWidth().heightIn(min = knobsHeight))
-            }
-            Spacer(Modifier.height(KnobBusHeight))
-            Ports(sources, holder, wiring, drawer, isPlaying, frame, anchors)
-            Box(Modifier.onSizeChanged { drawer.fitTo(with(density) { it.height.toDp() }, available) }) {
-                Column {
-                    Spacer(Modifier.height(BusHeight))
-                    Box(Modifier.onSizeChanged { pagesHeight = with(density) { it.height.toDp() } }) {
-                        SourcePages(shelf, sources, wiring, frame, anchors, onEnable)
-                    }
-                    footer()
+    val below = remember(available) { BelowPorts { drawer.fitTo(with(density) { it.toDp() }, available) } }
+    Column {
+        Box(
+            Modifier
+                .weight(1f, fill = false)
+                .onGloballyPositioned { places.controls = it.boundsInRoot() }
+                .verticalScroll(scroll)
+                .then(modifier)
+                .anchor(anchors, Part.Surface)
+                .then(picksLines),
+        ) {
+            // 文字が読めるように、ラインは一番下に敷く。
+            PlayLines(routes, anchors, sources, holder, wiring, isPlaying, frame, animationFrame, Modifier.matchParentSize())
+            Column {
+                // 引いている間は、狙っているパートを動かさないように、面を出さない。
+                val chosen = sources.all.firstOrNull { it.id == wiring.sourceId && wiring.pointer == null }
+                val isKnob = chosen in sources.macros
+                Box(Modifier.fillMaxWidth(), Alignment.BottomCenter) {
+                    MacroKnobs(sources.macros, holder, anchors, wiring, Modifier.onSizeChanged { knobsHeight = with(density) { it.height.toDp() } })
+                    if (chosen != null && !isKnob) WiringPanel(wiring, holder, chosen, Modifier.fillMaxWidth().heightIn(min = knobsHeight))
                 }
-                if (chosen != null && isKnob) WiringPanel(wiring, holder, chosen, Modifier.padding(top = BusHeight / 2).fillMaxWidth().heightIn(min = pagesHeight + BusHeight / 2))
+                Spacer(Modifier.height(KnobBusHeight))
+                Ports(sources, holder, wiring, drawer, isPlaying, frame, anchors, Modifier.onGloballyPositioned { places.parts = it.boundsInRoot() })
+                Box(Modifier.onSizeChanged { below.sources = it.height }) {
+                    Column {
+                        Spacer(Modifier.height(BusHeight))
+                        Box(Modifier.onSizeChanged { pagesHeight = with(density) { it.height.toDp() } }) {
+                            SourcePages(shelf, sources, wiring, frame, anchors, onEnable)
+                        }
+                    }
+                    if (chosen != null && isKnob) WiringPanel(wiring, holder, chosen, Modifier.padding(top = BusHeight / 2).fillMaxWidth().heightIn(min = pagesHeight + BusHeight / 2))
+                }
             }
         }
+        if (footer != null) Box(Modifier.onSizeChanged { below.footer = it.height }) { footer() }
     }
+}
+
+/** 受け口より下の高さ。引き出しは、ここからせり上がる。 */
+private class BelowPorts(private val onChange: (Int) -> Unit) {
+    var sources = 0
+        set(value) {
+            field = value
+            onChange(sources + footer)
+        }
+    var footer = 0
+        set(value) {
+            field = value
+            onChange(sources + footer)
+        }
 }
 
 /** 線を押したとみなす、線からの距離。 */
@@ -377,6 +427,8 @@ fun Modifier.drawsWireAfterLongPress(id: String, wiring: Wiring, anchors: Anchor
 private val PortGap = 8.dp
 /** 受け口の文字と枠の間に、少なくとも空ける幅。 */
 private val PortMargin = 6.dp
+/** 縮めた文字の幅は計算とぴったり同じにならないので、少し余らせる。 */
+private const val PORT_FIT = 0.97f
 /** ほかのソースを選んでいる間の、部品の濃さ。 */
 const val ASIDE_ALPHA = 0.35f
 
@@ -390,6 +442,7 @@ private fun Ports(
     isPlaying: Boolean,
     frame: LongState,
     anchors: Anchors,
+    modifier: Modifier = Modifier,
 ) {
     val byId = remember(sources) { sources.all.associateBy { it.id } }
     val style = MaterialTheme.typography.labelMedium
@@ -397,10 +450,12 @@ private fun Ports(
     // まだ使っていないサンプルを足す間も、どこを編集しているかを見せる。
     val sections = Section.entries.filter { it in holder.sections || it == drawer.section }
     val names = sections.map { stringResource(it.label) }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val widths = with(LocalDensity.current) {
-            names.map { measurer.measure(it, style, maxLines = 1).size.width.toDp() + PortMargin * 2 }
-        }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val texts = with(LocalDensity.current) { names.map { measurer.measure(it, style, maxLines = 1).size.width.toDp() } }
+        // 文字を大きくしている端末や細い画面では、全部の名前が収まるまで、同じ割合で縮める。
+        val room = maxWidth - PortGap * (names.size - 1) - PortMargin * 2 * names.size
+        val scale = (room / texts.fold(0.dp) { sum, it -> sum + it } * PORT_FIT).coerceAtMost(1f)
+        val widths = texts.map { it * scale + PortMargin * 2 }
         val share = (maxWidth - PortGap * (names.size - 1)) / names.size
         // 同じ幅で収まらない細い画面では、文字の長さに合わせて分ける。
         val isEven = widths.all { it <= share }
@@ -448,9 +503,8 @@ private fun Ports(
                         Modifier.padding(PortMargin, 10.dp),
                         color = Color.White,
                         maxLines = 1,
-                        style = style,
-                        // 文字を大きくしている端末では、枠に収まるまで縮める。
-                        autoSize = TextAutoSize.StepBased(8.sp, style.fontSize, 0.5.sp),
+                        softWrap = false,
+                        style = if (scale < 1f) style.copy(fontSize = style.fontSize * scale, letterSpacing = 0.sp) else style,
                     )
                 }
             }

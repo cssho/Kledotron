@@ -1,6 +1,7 @@
 package io.github.cssho.kledotron.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,14 +30,20 @@ import io.github.cssho.kledotron.play.BgmPlan
 import io.github.cssho.kledotron.play.Join
 import io.github.cssho.kledotron.show.Picture
 
-/** BGM の決めごとを選んで、流し始める。 */
+private fun Settings.chosenBgm(holder: PatchHolder) = bgmSongs ?: holder.entries.filter { it.isPreset }.map { it.id }.toSet()
+
+/** 流す曲の ID。消した曲が残っていることがあるので、今ある曲だけを使う。 */
+private fun Settings.bgmIds(holder: PatchHolder): List<String> {
+    val chosen = chosenBgm(holder)
+    return holder.entries.map { it.id }.filter { it in chosen }
+}
+
+/** BGM の決めごとを選ぶ。 */
 @Composable
-fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean, onStart: (BgmPlan) -> Unit) {
+fun BgmEditor(settings: Settings, holder: PatchHolder) {
     val entries = holder.entries
-    val presets = entries.filter { it.isPreset }.map { it.id }.toSet()
-    val chosen = settings.bgmSongs ?: presets
-    // 消した曲が残っていることがあるので、今ある曲だけを使う。
-    val songs = entries.map { it.id }.filter { it in chosen }
+    val chosen = settings.chosenBgm(holder)
+    val songs = settings.bgmIds(holder)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Picker(
             stringResource(R.string.bgm_every),
@@ -73,23 +80,6 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
             Modifier.weight(1f),
         )
     }
-    if (isRecordingSound) Text(stringResource(R.string.bgm_busy), color = QuietText, style = MaterialTheme.typography.bodySmall)
-    MainButton(
-        {
-            val plan = BgmPlan(
-                songs,
-                settings.bgmMinutes,
-                settings.bgmShuffles,
-                settings.bgmVariation?.ordinal,
-                settings.bgmJoin,
-                settings.bgmPicture ?: settings.picture,
-                changesPicture = settings.bgmPicture == null,
-            )
-            onStart(plan)
-        },
-        Modifier.fillMaxWidth(),
-        enabled = songs.isNotEmpty() && !isRecordingSound,
-    ) { Text(stringResource(R.string.bgm_start)) }
     SwitchRow(stringResource(R.string.show_caption), settings.bgmCaption, settings::captionBgm)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.bgm_songs), Modifier.weight(1f), QuietText, style = MaterialTheme.typography.labelMedium)
@@ -125,6 +115,31 @@ fun BgmEditor(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean
             }
         }
     }
+}
+
+/** BGM の引き出しの、始めるボタン。 */
+@Composable
+fun BgmActions(settings: Settings, holder: PatchHolder, isRecordingSound: Boolean, onStart: (BgmPlan) -> Unit) = Column(
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    val songs = settings.bgmIds(holder)
+    if (isRecordingSound) Text(stringResource(R.string.bgm_busy), color = QuietText, style = MaterialTheme.typography.bodySmall)
+    MainButton(
+        {
+            val plan = BgmPlan(
+                songs,
+                settings.bgmMinutes,
+                settings.bgmShuffles,
+                settings.bgmVariation?.ordinal,
+                settings.bgmJoin,
+                settings.bgmPicture ?: settings.picture,
+                changesPicture = settings.bgmPicture == null,
+            )
+            onStart(plan)
+        },
+        Modifier.fillMaxWidth(),
+        enabled = songs.isNotEmpty() && !isRecordingSound,
+    ) { Text(stringResource(R.string.bgm_start)) }
 }
 
 private val Join.label

@@ -21,9 +21,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,10 +44,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -88,6 +90,8 @@ import kotlinx.coroutines.flow.collectLatest
 private const val METER_FRAME_MILLIS = 33L
 /** 縦画面で、全部のソースが一度に見える列の数。 */
 private const val METER_COLUMNS = 5
+/** 横長でも、これより低い画面(横向きのスマホ)では、一番下の並びを絵の下に移し、操作に高さを全部使う。 */
+private val ShortScreen = 480.dp
 private val NarrowestMeter = 60.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -176,45 +180,40 @@ fun MainScreen(
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).then(rest.watching)) {
         val isWide = maxWidth > maxHeight
+        val isShort = isWide && maxHeight < ShortScreen
         val density = LocalDensity.current
         var controlsTop by remember { mutableStateOf(0.dp) }
-        var controlsBottom by remember { mutableStateOf(0.dp) }
+        var footerTop by remember { mutableStateOf(0.dp) }
         var headerBottom by remember { mutableStateOf(0.dp) }
+        val places = remember { GuidePlaces() }
         // つながっていなければ、なぞっても何も変わらないので示さない。
         val touches = listOf(sources.touchX, sources.touchY).filter { it in sources.shown }.map { it.id }
         val showsPosition = patchHolder.connections.keys.any { it.sourceId in touches }
-        Backdrop(renderer, sources, isWide, isResting, headerBottom, controlsTop, showsPosition)
+        Backdrop(renderer, sources, isWide, isResting, headerBottom, controlsTop, if (isShort) footerTop else 0.dp, showsPosition)
         // 絵だけの間は時計などを隠すので、出入りのたびに操作の位置がずれないようにする。
         val margins = Modifier.windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)).imePadding()
         val status = @Composable {
             Resting(!isResting) {
                 Box(Modifier.onGloballyPositioned { headerBottom = with(density) { (it.positionInRoot().y + it.size.height).toDp() } }) {
-                    PatchPicker(patchHolder, wanted, { wanted = null })
+                    PatchPicker(patchHolder, wanted, { wanted = null }, nameModifier = Modifier.onGloballyPositioned { places.song = it.boundsInRoot() })
                 }
             }
             RecordingMessage(recorded, sound::dismiss)
             if (playback.hasError) Text(stringResource(R.string.audio_error), color = MaterialTheme.colorScheme.error)
         }
         val footer = @Composable { Footer(isPlaying, onToggle, drawer) { SoundButton(sound, isPlaying) } }
+        val footerInControls = footer.takeIf { !isShort }
         val controls = @Composable { modifier: Modifier ->
             BoxWithConstraints(modifier) {
                 val available = maxHeight
-                val place = if (isWide) Modifier.align(Alignment.CenterEnd).fillMaxWidth(WIDE_CONTROLS) else Modifier.align(Alignment.BottomCenter)
+                val place = if (isWide) Modifier.align(Alignment.CenterEnd).width(wideControls(maxWidth)) else Modifier.align(Alignment.BottomCenter)
                 Box(place) {
                     Resting(!isResting) {
                         val scroll = rememberScrollState()
                         // 画面に収まらない時も、つなぐ面を見せる。引いている間は、狙っているパートを動かさない。
                         val showsPanel = wiring.isOpen && wiring.pointer == null
                         LaunchedEffect(showsPanel) { if (showsPanel) scroll.animateScrollTo(if (sources.macros.any { it.id == wiring.sourceId }) scroll.maxValue else 0) }
-                        Column(
-                            Modifier
-                                .onGloballyPositioned {
-                                    controlsTop = with(density) { it.positionInRoot().y.toDp() }
-                                    controlsBottom = controlsTop + with(density) { it.size.height.toDp() }
-                                }
-                                // 引き出しは中だけを送り、画面の端まではみ出させる。
-                                .then(if (drawer.isOpen) Modifier else Modifier.verticalScroll(scroll)),
-                        ) {
+                        Box(Modifier.onGloballyPositioned { controlsTop = with(density) { it.positionInRoot().y.toDp() } }) {
                             // 上の余白は、受け口の枠の光が、スクロールの境目で切れないようにするため。
                             PlayControls(
                                 sources,
@@ -227,16 +226,16 @@ fun MainScreen(
                                 frame,
                                 animationFrame,
                                 onEnable,
+                                scroll,
+                                places,
                                 Modifier.padding(top = 8.dp),
                                 sheet = {
                                     when (it) {
-                                        is Sheet.Part -> PartSheet(drawer, it.section, patchHolder, tools, available, isWide, footer)
-                                        Sheet.Record -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.show_record) }) {
-                                            RecordEditor(
-                                                options,
+                                        is Sheet.Part -> PartSheet(drawer, it.section, patchHolder, tools, available, isWide, footerInControls)
+                                        Sheet.Record -> DrawerSheet(drawer, available, isWide, footerInControls, { DrawerTitle(R.string.show_record) }, action = {
+                                            RecordActions(
                                                 patchHolder,
                                                 rounds,
-                                                onRounds = { rounds = it },
                                                 isRecordingSound = sound.state == Recording.Running,
                                                 onRecord = {
                                                     loop = it
@@ -249,17 +248,21 @@ fun MainScreen(
                                                     isShowing = true
                                                 },
                                             )
+                                        }) {
+                                            RecordEditor(options, patchHolder, rounds, onRounds = { rounds = it })
                                         }
-                                        Sheet.Bgm -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.bgm_title) }) {
-                                            BgmEditor(settings, patchHolder, sound.state == Recording.Running) {
+                                        Sheet.Bgm -> DrawerSheet(drawer, available, isWide, footerInControls, { DrawerTitle(R.string.bgm_title) }, action = {
+                                            BgmActions(settings, patchHolder, sound.state == Recording.Running) {
                                                 drawer.close()
                                                 playback.startBgm(it)
                                             }
+                                        }) {
+                                            BgmEditor(settings, patchHolder)
                                         }
-                                        Sheet.News -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.news_title) }) {
+                                        Sheet.News -> DrawerSheet(drawer, available, isWide, footerInControls, { DrawerTitle(R.string.news_title) }) {
                                             NewsEditor(news, patchHolder) { wanted = it }
                                         }
-                                        Sheet.Settings -> DrawerSheet(drawer, available, isWide, footer, { DrawerTitle(R.string.tab_settings) }) {
+                                        Sheet.Settings -> DrawerSheet(drawer, available, isWide, footerInControls, { DrawerTitle(R.string.tab_settings) }) {
                                             SettingsEditor(options, sources, settings, midi, playback, frame, onLanguage, onEnable, { drawer.open(Sheet.News) }) {
                                                 drawer.close()
                                                 settings.seeGuide(false)
@@ -267,7 +270,8 @@ fun MainScreen(
                                         }
                                     }
                                 },
-                            ) { footer() }
+                                footer = footerInControls,
+                            )
                         }
                     }
                 }
@@ -275,9 +279,18 @@ fun MainScreen(
         }
         if (isWide) {
             // 曲名は絵の側だけに置き、操作は画面の上まで使う。
-            Box(margins.padding(16.dp)) {
+            BoxWithConstraints(margins.padding(16.dp)) {
+                // 引き出しの面は、操作の幅より 16 dp 広い。
+                val beside = Modifier.width(maxWidth - wideControls(maxWidth) - 32.dp)
                 controls(Modifier.fillMaxSize())
-                Column(Modifier.fillMaxWidth(1f - WIDE_CONTROLS), Arrangement.spacedBy(12.dp)) { status() }
+                Column(beside, Arrangement.spacedBy(12.dp)) { status() }
+                if (isShort) {
+                    Box(beside.align(Alignment.BottomStart)) {
+                        Resting(!isResting) {
+                            Box(Modifier.onGloballyPositioned { footerTop = with(density) { it.positionInRoot().y.toDp() } }) { footer() }
+                        }
+                    }
+                }
             }
         } else {
             Column(margins.padding(16.dp), Arrangement.spacedBy(12.dp)) {
@@ -287,7 +300,13 @@ fun MainScreen(
         }
         // 使ってみている間は、じゃまをしない。
         if (!settings.hasSeenGuide && isIdle && controlsTop > 0.dp) {
-            Guide(headerBottom, controlsTop, controlsBottom, isWide) { settings.seeGuide(true) }
+            val right = places.controls?.takeIf { isWide }?.let { with(density) { it.left.toDp() } } ?: maxWidth
+            val bottom = when {
+                !isWide -> controlsTop
+                isShort -> footerTop
+                else -> maxHeight
+            }
+            Guide(places, DpRect(8.dp, headerBottom + 8.dp, right - 8.dp, bottom - 8.dp)) { settings.seeGuide(true) }
         }
     }
 }

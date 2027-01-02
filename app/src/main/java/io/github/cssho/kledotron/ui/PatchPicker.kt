@@ -83,10 +83,11 @@ private val SwipeLength = 48.dp
 /**
  * 今のパッチの名前。押すと、選ぶ、保存する、名前を変える、削除するを行える。横に払うと、前後の曲へ替える。
  *
+ * @param nameModifier 押せる曲名の部分に付ける。[modifier] は、払える範囲の全体。
  * @param wanted ほかの場所で選んだ曲の ID。保存していない変更があれば、ここで確かめてから替える。
  */
 @Composable
-fun PatchPicker(holder: PatchHolder, wanted: String?, onTaken: () -> Unit, modifier: Modifier = Modifier) {
+fun PatchPicker(holder: PatchHolder, wanted: String?, onTaken: () -> Unit, modifier: Modifier = Modifier, nameModifier: Modifier = Modifier) {
     var dialog by remember { mutableStateOf<PickerDialog?>(null) }
     val close = { dialog = null }
     fun finish(succeeded: Boolean, next: PickerDialog? = null) {
@@ -139,7 +140,7 @@ fun PatchPicker(holder: PatchHolder, wanted: String?, onTaken: () -> Unit, modif
     val previous = stringResource(R.string.patch_previous)
     Box(modifier.fillMaxWidth().clip(ItemShape).then(swipes)) {
         Row(
-            Modifier
+            nameModifier
                 .graphicsLayer {
                     translationX = slide.value
                     alpha = 1f - (abs(slide.value) / (SwipeLength.toPx() * 3)).coerceAtMost(0.8f)

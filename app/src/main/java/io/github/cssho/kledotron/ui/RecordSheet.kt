@@ -1,6 +1,7 @@
 package io.github.cssho.kledotron.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,12 +44,9 @@ fun RecordEditor(
     holder: PatchHolder,
     rounds: Int,
     onRounds: (Int) -> Unit,
-    isRecordingSound: Boolean,
-    onRecord: (Loop) -> Unit,
-    onPictureOnly: () -> Unit,
 ) {
     val loops = rememberLoops(holder)
-    val loop = loops.firstOrNull { it.rounds == rounds } ?: loops.first()
+    val loop = loops.chosen(rounds)
     PictureChoice(options)
     SwitchRow(stringResource(R.string.show_caption), options.hasCaption, options.onCaption)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -68,6 +66,16 @@ fun RecordEditor(
             }
         }
     }
+}
+
+private fun List<Loop>.chosen(rounds: Int) = firstOrNull { it.rounds == rounds } ?: first()
+
+/** 録画の引き出しの、始めるボタン。 */
+@Composable
+fun RecordActions(holder: PatchHolder, rounds: Int, isRecordingSound: Boolean, onRecord: (Loop) -> Unit, onPictureOnly: () -> Unit) = Column(
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    val loop = rememberLoops(holder).chosen(rounds)
     // 録音と録画は、同時にはできない。
     if (isRecordingSound) Text(stringResource(R.string.record_busy), color = QuietText, style = MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {

@@ -420,6 +420,11 @@
     <string name="news_update_title">アプリの更新</string>
     <string name="news_update">%1$s は、アプリを更新すると遊べます。</string>
     <string name="news_update_action">アプリを更新</string>
+    <string-array name="release_4">
+        <item>横画面でも、停止、REC、BGM が画面に収まります。</item>
+        <item>「BGM 開始」と「録画開始」が、いつも見えます。</item>
+        <item>最初の案内の枠が、操作する所にぴったり合います。</item>
+    </string-array>
     <string-array name="release_3">
         <item>新しい曲が、アプリを更新しなくても届きます。</item>
         <item>内蔵の音に「タム」を足しました。</item>

@@ -425,6 +425,11 @@
     <string name="news_update_title">App update</string>
     <string name="news_update">Update the app to play %1$s.</string>
     <string name="news_update_action">Update the app</string>
+    <string-array name="release_4">
+        <item>Stop, REC and BGM now stay on screen in landscape.</item>
+        <item>The Start BGM and Start recording buttons are always visible.</item>
+        <item>The first-run guide now frames the right controls.</item>
+    </string-array>
     <string-array name="release_3">
         <item>New songs now arrive without an app update.</item>
         <item>Added a tom to the built-in sounds.</item>

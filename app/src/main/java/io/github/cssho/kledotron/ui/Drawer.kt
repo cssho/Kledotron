@@ -202,7 +202,8 @@ class EditorTools(
 /**
  * @param available 受け口と引き出しに使える高さ。
  * @param isWide 横長の画面。絵は左にあるので、高さいっぱいに開いたままにする。
- * @param footer 開いている間も、一番下の同じ位置に残すもの。
+ * @param footer 開いている間も、一番下の同じ位置に残すもの。ほかの場所に出ている時は null。
+ * @param action 始めるボタン。中身を送っても、いつも見えるようにする。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -210,8 +211,9 @@ fun DrawerSheet(
     drawer: Drawer,
     available: Dp,
     isWide: Boolean,
-    footer: @Composable () -> Unit,
+    footer: (@Composable () -> Unit)?,
     header: @Composable RowScope.() -> Unit,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable (columns: Int) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -268,8 +270,9 @@ fun DrawerSheet(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(QuietLine))
-        Box(Modifier.padding(horizontal = ScreenMargin)) { footer() }
+        if (action != null || footer != null) Box(Modifier.fillMaxWidth().height(1.dp).background(QuietLine))
+        if (action != null) Box(Modifier.padding(start = ScreenMargin, top = 8.dp, end = ScreenMargin)) { action() }
+        if (footer != null) Box(Modifier.padding(horizontal = ScreenMargin)) { footer() }
     }
 }
 
@@ -283,7 +286,7 @@ private fun Modifier.reachesEdges(side: Dp, below: Dp) = layout { measurable, co
 
 /** パートの音色、リズム、曲を編集する引き出し。 */
 @Composable
-fun PartSheet(drawer: Drawer, section: Section, holder: PatchHolder, tools: EditorTools, available: Dp, isWide: Boolean, footer: @Composable () -> Unit) {
+fun PartSheet(drawer: Drawer, section: Section, holder: PatchHolder, tools: EditorTools, available: Dp, isWide: Boolean, footer: (@Composable () -> Unit)?) {
     var part by rememberSaveable(section) { mutableStateOf(section.timbre) }
     // 消したままのパートに気づかず、音が出ないと迷わせない。
     DisposableEffect(holder, section) { onDispose { holder.soloOnly(null) } }

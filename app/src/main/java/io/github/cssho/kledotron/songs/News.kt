@@ -15,7 +15,10 @@ import org.json.JSONObject
 class Release(val code: Int, val name: String, val songs: List<String>, @ArrayRes val changes: Int)
 
 /** 新しい順。版を上げる時に、先頭へ足す。 */
-val RELEASES = listOf(Release(3, "0.1.2", listOf("alley"), R.array.release_3))
+val RELEASES = listOf(
+    Release(4, "0.1.3", emptyList(), R.array.release_4),
+    Release(3, "0.1.2", listOf("alley"), R.array.release_3),
+)
 
 /** 更新内容に出す、届いた曲。 */
 data class NewsSong(val id: String, val isNew: Boolean)
